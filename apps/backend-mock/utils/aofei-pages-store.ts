@@ -475,17 +475,19 @@ export interface AofeiPowerGenerationRow {
 export const aofeiPowerGenerationRows: AofeiPowerGenerationRow[] = (() => {
   const rows: AofeiPowerGenerationRow[] = [];
   POWERSTATIONS.forEach((ps, idx) => {
-    for (let m = 1; m <= 4; m++) {
+    for (let day = 1; day <= 30; day++) {
       rows.push({
-        createdDate: `2026-09-${pad(10 + m)} 10:00:00`,
-        date: `2026-0${5 + m}`,
-        dph: Math.round((90 + m * 6) * 10) / 10,
-        generation: 48000 + m * 5200 + idx * 1500,
+        createdDate: `2026-09-${pad(day)} 10:00:00`,
+        date: `2026-09-${pad(day)}`,
+        dph: Math.round((90 + day * 0.8) * 10) / 10,
+        generation:
+          Math.round((48000 + day * 520 + idx * 1500) * 10) / 10,
         installCapacity: 500 + idx * 350,
-        lossEnergy: Math.round((600 + m * 80 + idx * 40) * 10) / 10,
+        lossEnergy: Math.round((600 + day * 8 + idx * 40) * 10) / 10,
         moduleType: idx % 2 === 0 ? '单晶硅' : '多晶硅',
         powerstationname: ps.name,
-        stringDispersion: Math.round((2.4 + ((m * 7 + idx) % 30) / 10) * 10) / 10,
+        stringDispersion:
+          Math.round((2.4 + ((day * 7 + idx) % 30) / 10) * 10) / 10,
       });
     }
   });

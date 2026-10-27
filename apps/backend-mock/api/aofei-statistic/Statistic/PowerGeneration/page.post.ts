@@ -47,7 +47,9 @@ export default eventHandler(async (event) => {
 
   let list = aofeiPowerGenerationRows.map((row, index) => {
     const date = normalizeDate(row.createdDate || row.date);
-    const total = 1200 + ((index * 173) % 2600);
+    const day = Number(date.slice(-2)) || 1;
+    const stationIndex = Math.floor(index / 30) % 10;
+    const total = 1200 + day * 85 + stationIndex * 62;
     const hours = buildHours(total, index);
     return {
       date,
@@ -59,12 +61,16 @@ export default eventHandler(async (event) => {
   });
 
   if (body.powerstationname) {
-    const keyword = String(body.powerstationname).toLowerCase();
-    list = list.filter((row) =>
-      String(row.powerstationname ?? '')
-        .toLowerCase()
-        .includes(keyword),
-    );
+    const names = (
+      Array.isArray(body.powerstationname)
+        ? body.powerstationname
+        : [body.powerstationname]
+    ).map((name: any) => String(name).toLowerCase());
+    if (names.length > 0) {
+      list = list.filter((row) =>
+        names.includes(String(row.powerstationname ?? '').toLowerCase()),
+      );
+    }
   }
 
   // 日期筛选：支持区间数组（日/月/年 单位下分别按天/月/年比较）或单个字符串

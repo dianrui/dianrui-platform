@@ -1,10 +1,14 @@
 <script lang="ts" setup>
 import type { StatisticApi } from '#/api/oam/statistic';
+import type { EchartsUIType } from '@vben/plugins/echarts';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+
+import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
   Button,
+  Empty,
   Form,
   FormItem,
   message,
@@ -27,14 +31,17 @@ type Unit = 'day' | 'month' | 'year';
 const loading = ref(false);
 const unit = ref<Unit>('day');
 const rows = ref<StatisticApi.PowerGenerationRow[]>([]);
+const chartRows = ref<StatisticApi.PowerGenerationRow[]>([]);
 const stationOptions = ref<Array<{ label: string; value: string }>>([]);
+const chartRef = ref<EchartsUIType>();
+const { renderEcharts } = useEcharts(chartRef);
 
 const filters = reactive<{
   date?: any;
-  powerstationname?: string;
+  powerstationname?: string[];
 }>({
   date: undefined,
-  powerstationname: undefined,
+  powerstationname: [],
 });
 
 const pagination = reactive({
@@ -149,7 +156,10 @@ async function fetchRows() {
       current: pagination.current,
       pageSize: pagination.pageSize,
       date: filters.date,
-      powerstationname: filters.powerstationname,
+      powerstationname:
+        filters.powerstationname && filters.powerstationname.length > 0
+          ? filters.powerstationname
+          : undefined,
       unit: unit.value,
     });
     rows.value = (body?.data ?? []).map((row) => normalizeRow(row));
@@ -159,23 +169,129 @@ async function fetchRows() {
   }
 }
 
+async function fetchChartRows() {
+  const body = await getPowerGenerationPage({
+    current: 1,
+    pageSize: 1000,
+    date: filters.date,
+    powerstationname:
+      filters.powerstationname && filters.powerstationname.length > 0
+        ? filters.powerstationname
+        : undefined,
+    unit: unit.value,
+  });
+  chartRows.value = body?.data ?? [];
+  await nextTick();
+  await renderChart();
+}
+
+async function renderChart() {
+  if (chartRows.value.length === 0) {
+    return;
+  }
+  const dates = [...new Set(chartRows.value.map((row) => row.date))].sort();
+  const stations = [
+    ...new Set(chartRows.value.map((row) => row.powerstationname)),
+  ];
+  const palette = [
+    '#1677ff',
+    '#13c2c2',
+    '#52c41a',
+    '#faad14',
+    '#ff7a45',
+    '#8b5cf6',
+    '#eb2f96',
+    '#2f54eb',
+    '#a0d911',
+    '#fa541c',
+  ];
+  const series: any[] = stations.map((name, index) => ({
+    barMaxWidth: 24,
+    data: dates.map((date) => {
+      const scoped = chartRows.value.filter(
+        (row) => row.date === date && row.powerstationname === name,
+      );
+      return Number(
+        scoped
+          .reduce((sum, row) => sum + Number(row.totalGeneration ?? 0), 0)
+          .toFixed(2),
+      );
+    }),
+    itemStyle: { color: palette[index % palette.length] },
+    name,
+    type: 'bar',
+  }));
+  series.push({
+    data: dates.map((date) => {
+      const scoped = chartRows.value.filter((row) => row.date === date);
+      return Number(
+        scoped
+          .reduce((sum, row) => sum + Number(row.totalGeneration ?? 0), 0)
+          .toFixed(2),
+      );
+    }),
+    itemStyle: { color: '#ff4d4f' },
+    lineStyle: { width: 2 },
+    name: '合计趋势',
+    smooth: true,
+    symbol: 'circle',
+    symbolSize: 5,
+    type: 'line',
+  });
+
+  await renderEcharts({
+    grid: { bottom: 48, left: 56, right: 24, top: 56 },
+    legend: {
+      data: [...stations, '合计趋势'],
+      top: 8,
+      type: 'scroll',
+    },
+    series,
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      axisLabel: {
+        formatter: (value: string) =>
+          unit.value === 'year'
+            ? value.slice(0, 4)
+            : unit.value === 'month'
+              ? value.slice(0, 7)
+              : value.slice(5),
+      },
+      axisLine: { lineStyle: { color: '#d9d9d9' } },
+      data: dates,
+      type: 'category',
+    },
+    yAxis: {
+      axisLine: { show: false },
+      name: '发电量(kWh)',
+      splitLine: { lineStyle: { color: '#f0f0f0' } },
+      type: 'value',
+    },
+  });
+}
+
+async function loadAll() {
+  await fetchRows();
+  await fetchChartRows();
+}
+
 function handleQuery() {
   pagination.current = 1;
-  fetchRows();
+  loadAll();
 }
 
 function handleReset() {
-  filters.powerstationname = undefined;
+  filters.powerstationname = [];
   filters.date = undefined;
   unit.value = 'day';
   pagination.current = 1;
-  fetchRows();
+  loadAll();
 }
 
 function handleUnitChange() {
   filters.date = undefined;
   pagination.current = 1;
-  fetchRows();
+  loadAll();
 }
 
 async function loadStations() {
@@ -191,7 +307,7 @@ async function loadStations() {
 }
 
 function handleRefresh() {
-  fetchRows();
+  loadAll();
   message.success('刷新成功');
 }
 
@@ -229,7 +345,7 @@ function exportCsv() {
 
 onMounted(async () => {
   await loadStations();
-  await fetchRows();
+  await loadAll();
 });
 </script>
 
@@ -242,8 +358,10 @@ onMounted(async () => {
             <Select
               v-model:value="filters.powerstationname"
               allow-clear
+              :max-tag-count="2"
+              mode="multiple"
               :options="stationOptions"
-              placeholder="请选择"
+              placeholder="请选择电站"
               show-search
             />
           </FormItem>
@@ -290,6 +408,17 @@ onMounted(async () => {
         row-key="_key"
         size="middle"
       />
+
+      <div class="generation-chart">
+        <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+          <div class="text-sm font-semibold">所选电站发电量</div>
+          <div class="text-xs text-muted-foreground">
+            柱状图：各电站发电量；曲线：所选电站合计趋势
+          </div>
+        </div>
+        <EchartsUI v-if="chartRows.length > 0" ref="chartRef" height="340px" />
+        <Empty v-else description="暂无发电量数据" />
+      </div>
   </OamTablePageLayout>
 </template>
 
@@ -315,7 +444,7 @@ onMounted(async () => {
 }
 
 .filter-item--station {
-  width: 320px;
+  width: 380px;
 }
 
 .filter-item--unit {
@@ -332,6 +461,12 @@ onMounted(async () => {
   align-items: center;
   margin-top: 0;
   margin-left: auto;
+}
+
+.generation-chart {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid hsl(var(--border));
 }
 
 @media (max-width: 640px) {

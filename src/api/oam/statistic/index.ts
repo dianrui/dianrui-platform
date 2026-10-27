@@ -32,7 +32,7 @@ export namespace StatisticApi {
   export interface PowerGenerationParams {
     current: number;
     pageSize: number;
-    powerstationname?: string;
+    powerstationname?: string[] | string;
     /** 日期区间，格式随 unit 变化 */
     date?: [string, string] | string;
     /** 统计单位：日 / 月 / 年 */
