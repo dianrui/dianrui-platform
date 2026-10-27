@@ -10,6 +10,7 @@ import {
   Form,
   FormItem,
   Input,
+  InputNumber,
   message,
   Modal,
   Select,
@@ -22,6 +23,8 @@ import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 import {
   getDevicePage,
   getPowerstationList,
+  getStringConfig,
+  setStringConfig,
 } from '#/api/oam/powerstation/device';
 import { $t } from '#/locales';
 
@@ -35,6 +38,66 @@ const stationName = ref<string | undefined>(undefined);
 const snKeyword = ref('');
 const suspectedOpen = ref(false);
 const tableSize = ref<'middle' | 'small'>('middle');
+const expandedRowKeys = ref<string[]>([]);
+const configRows = ref<Record<string, DeviceApi.StringConfigItem[]>>({});
+const configLoading = ref<string[]>([]);
+
+const stringColumns = [
+  { dataIndex: 'pvIndex', key: 'pvIndex', title: '组串号', width: 100 },
+  { dataIndex: 'moduleQuantity', key: 'moduleQuantity', title: '组件数量', width: 110 },
+  {
+    dataIndex: 'maxModulePower',
+    key: 'maxModulePower',
+    title: '组件最大功率(W)',
+    width: 150,
+  },
+  {
+    dataIndex: 'stringCapacity',
+    key: 'stringCapacity',
+    title: '组串容量(Wp)',
+    width: 140,
+  },
+  {
+    dataIndex: 'openCircuitVoltage',
+    key: 'openCircuitVoltage',
+    title: '开路电压(V)',
+    width: 120,
+  },
+  {
+    dataIndex: 'shortCircuitCurrent',
+    key: 'shortCircuitCurrent',
+    title: '短路电流(A)',
+    width: 120,
+  },
+  {
+    dataIndex: 'maxVoltage',
+    key: 'maxVoltage',
+    title: '最大电压(V)',
+    width: 120,
+  },
+  {
+    dataIndex: 'maxCurrent',
+    key: 'maxCurrent',
+    title: '最大电流(A)',
+    width: 120,
+  },
+  { key: 'operation', title: '操作', width: 120 },
+];
+
+const stringEditOpen = ref(false);
+const stringEditSaving = ref(false);
+const stringEditSn = ref('');
+const stringEditIndex = ref(-1);
+const stringEditForm = reactive({
+  maxCurrent: undefined as number | undefined,
+  maxModulePower: undefined as number | undefined,
+  maxVoltage: undefined as number | undefined,
+  moduleQuantity: undefined as number | undefined,
+  openCircuitVoltage: undefined as number | undefined,
+  pvIndex: '',
+  shortCircuitCurrent: undefined as number | undefined,
+  stringCapacity: undefined as number | undefined,
+});
 
 const page = reactive({
   current: 1,
@@ -154,6 +217,91 @@ async function loadDevices() {
   } finally {
     loading.value = false;
   }
+}
+
+async function loadStringConfig(sn: string) {
+  if (configRows.value[sn] || configLoading.value.includes(sn)) {
+    return;
+  }
+  configLoading.value = [...configLoading.value, sn];
+  try {
+    const list = (await getStringConfig(sn)) ?? [];
+    configRows.value = { ...configRows.value, [sn]: list };
+  } finally {
+    configLoading.value = configLoading.value.filter((item) => item !== sn);
+  }
+}
+
+function handleExpand(expanded: boolean, record: DeviceApi.DeviceRow) {
+  if (expanded) {
+    if (!expandedRowKeys.value.includes(record.sn)) {
+      expandedRowKeys.value = [...expandedRowKeys.value, record.sn];
+    }
+    loadStringConfig(record.sn);
+  } else {
+    expandedRowKeys.value = expandedRowKeys.value.filter(
+      (sn) => sn !== record.sn,
+    );
+  }
+}
+
+function openStringEdit(record: DeviceApi.DeviceRow, index: number) {
+  const item = configRows.value[record.sn]?.[index] as any;
+  if (!item) {
+    return;
+  }
+  stringEditSn.value = record.sn;
+  stringEditIndex.value = index;
+  Object.assign(stringEditForm, {
+    maxCurrent: item.maxCurrent,
+    maxModulePower: item.maxModulePower,
+    maxVoltage: item.maxVoltage,
+    moduleQuantity: item.moduleQuantity,
+    openCircuitVoltage: item.openCircuitVoltage,
+    pvIndex: item.pvIndex,
+    shortCircuitCurrent: item.shortCircuitCurrent,
+    stringCapacity: item.stringCapacity,
+  });
+  stringEditOpen.value = true;
+}
+
+async function saveStringEdit() {
+  const sn = stringEditSn.value;
+  const list = [...(configRows.value[sn] ?? [])];
+  const current = list[stringEditIndex.value];
+  if (!current) {
+    return;
+  }
+  list[stringEditIndex.value] = {
+    ...current,
+    ...stringEditForm,
+  } as DeviceApi.StringConfigItem;
+  stringEditSaving.value = true;
+  try {
+    await setStringConfig({ sn, stringConfigDTOList: list });
+    configRows.value = { ...configRows.value, [sn]: list };
+    stringEditOpen.value = false;
+    message.success('保存成功');
+  } finally {
+    stringEditSaving.value = false;
+  }
+}
+
+function handleDeleteString(record: DeviceApi.DeviceRow, index: number) {
+  Modal.confirm({
+    cancelText: '取消',
+    content: '确定删除该组串配置吗？',
+    okText: '删除',
+    okType: 'danger',
+    title: '删除组串配置',
+    async onOk() {
+      const list = [...(configRows.value[record.sn] ?? [])];
+      list.splice(index, 1);
+      await setStringConfig({ sn: record.sn, stringConfigDTOList: list });
+      configRows.value = { ...configRows.value, [record.sn]: list };
+      message.success('删除成功');
+    },
+  });
 }
 
 function handleQuery() {
@@ -322,13 +470,15 @@ onMounted(async () => {
         <Table
           :columns="columns"
           :data-source="pagedRows"
+          :expanded-row-keys="expandedRowKeys"
           :loading="loading"
           :pagination="pagination"
           :row-selection="rowSelection"
-          :scroll="{ x: 860 }"
-          row-key="id"
+          :scroll="{ x: 1000 }"
+          row-key="sn"
           :size="tableSize"
           @change="handleTableChange"
+          @expand="handleExpand"
         >
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'sn'">
@@ -341,7 +491,124 @@ onMounted(async () => {
               {{ record.powerStationName }}
             </template>
           </template>
+
+          <template #expandedRowRender="{ record }">
+            <div class="string-expanded">
+              <Table
+                :columns="stringColumns"
+                :data-source="configRows[record.sn] ?? []"
+                :loading="configLoading.includes(record.sn)"
+                :pagination="false"
+                :scroll="{ x: 1100 }"
+                row-key="id"
+                size="small"
+              >
+                <template #bodyCell="{ column, record: stringRow, index }">
+                  <template v-if="column.key === 'moduleQuantity'">
+                    {{ stringRow.moduleQuantity ?? '-' }}
+                  </template>
+                  <template v-else-if="column.key === 'maxModulePower'">
+                    {{
+                      stringRow.maxModulePower == null
+                        ? '-'
+                        : Number(stringRow.maxModulePower).toFixed(2)
+                    }}
+                  </template>
+                  <template v-else-if="column.key === 'stringCapacity'">
+                    {{
+                      stringRow.stringCapacity == null
+                        ? '-'
+                        : Number(stringRow.stringCapacity).toFixed(2)
+                    }}
+                  </template>
+                  <template v-else-if="column.key === 'openCircuitVoltage'">
+                    {{ stringRow.openCircuitVoltage ?? '-' }}
+                  </template>
+                  <template v-else-if="column.key === 'shortCircuitCurrent'">
+                    {{ stringRow.shortCircuitCurrent ?? '-' }}
+                  </template>
+                  <template v-else-if="column.key === 'maxVoltage'">
+                    {{ stringRow.maxVoltage ?? '-' }}
+                  </template>
+                  <template v-else-if="column.key === 'maxCurrent'">
+                    {{ stringRow.maxCurrent ?? '-' }}
+                  </template>
+                  <template v-else-if="column.key === 'operation'">
+                    <div class="string-actions">
+                      <a @click="openStringEdit(record, index)">编辑</a>
+                      <a class="danger" @click="handleDeleteString(record, index)">删除</a>
+                    </div>
+                  </template>
+                </template>
+              </Table>
+            </div>
+          </template>
         </Table>
+
+    <Modal
+      v-model:open="stringEditOpen"
+      :confirm-loading="stringEditSaving"
+      title="编辑组串"
+      :width="720"
+      @ok="saveStringEdit"
+    >
+      <Form layout="vertical">
+        <div class="string-edit-grid">
+          <FormItem label="组串号">
+            <Input v-model:value="stringEditForm.pvIndex" disabled />
+          </FormItem>
+          <FormItem label="组件数量">
+            <InputNumber
+              v-model:value="stringEditForm.moduleQuantity"
+              :min="0"
+              class="w-full"
+            />
+          </FormItem>
+          <FormItem label="组件最大功率(W)">
+            <InputNumber
+              v-model:value="stringEditForm.maxModulePower"
+              :min="0"
+              class="w-full"
+            />
+          </FormItem>
+          <FormItem label="组串容量(Wp)">
+            <InputNumber
+              v-model:value="stringEditForm.stringCapacity"
+              :min="0"
+              class="w-full"
+            />
+          </FormItem>
+          <FormItem label="开路电压(V)">
+            <InputNumber
+              v-model:value="stringEditForm.openCircuitVoltage"
+              :min="0"
+              class="w-full"
+            />
+          </FormItem>
+          <FormItem label="短路电流(A)">
+            <InputNumber
+              v-model:value="stringEditForm.shortCircuitCurrent"
+              :min="0"
+              class="w-full"
+            />
+          </FormItem>
+          <FormItem label="最大电压(V)">
+            <InputNumber
+              v-model:value="stringEditForm.maxVoltage"
+              :min="0"
+              class="w-full"
+            />
+          </FormItem>
+          <FormItem label="最大电流(A)">
+            <InputNumber
+              v-model:value="stringEditForm.maxCurrent"
+              :min="0"
+              class="w-full"
+            />
+          </FormItem>
+        </div>
+      </Form>
+    </Modal>
 
     <Modal
       v-model:open="suspectedOpen"
@@ -437,4 +704,41 @@ onMounted(async () => {
     margin-left: 0;
   }
 }
-</style>
+
+.string-expanded {
+  padding: 8px 16px 12px 48px;
+}
+
+.string-expanded :deep(.ant-table-thead > tr > th) {
+  font-weight: 600;
+  background: #fafafa;
+}
+
+.string-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.string-actions a {
+  color: #1677ff;
+}
+
+.string-actions a.danger {
+  color: #ff4d4f;
+}
+
+.string-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+}
+
+@media (max-width: 767px) {
+  .string-expanded {
+    padding-left: 12px;
+  }
+
+  .string-edit-grid {
+    grid-template-columns: 1fr;
+  }
+}</style>

@@ -333,7 +333,7 @@ export interface AofeiStringConfig {
 const stringConfigMap = new Map<string, AofeiStringConfig[]>();
 
 // 为前 10 台逆变器生成组串配置
-for (let i = 2; i <= 10; i++) {
+for (let i = 1; i <= 10; i++) {
   const sn = `INV2024030${pad(i)}`;
   const count = 8 + (i % 4);
   const list: AofeiStringConfig[] = [];
