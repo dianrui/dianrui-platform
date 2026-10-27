@@ -796,21 +796,21 @@ onMounted(async () => {
             </a>
           </div>
         </Form>
-        <Form v-if="suspectExpanded" class="suspect-extra" layout="vertical">
+        <Form v-if="suspectExpanded" class="suspect-filter suspect-extra" layout="inline">
           <FormItem label="电站SN号">
-            <Input v-model:value="suspectSn" allow-clear placeholder="请输入" />
+            <Input v-model:value="suspectSn" allow-clear class="suspect-filter__select" placeholder="请输入" />
           </FormItem>
           <FormItem label="未配置组串电流阈值">
             <InputNumber
               v-model:value="suspectCurrentMin"
-              class="w-full"
+              class="suspect-filter__select"
               :min="0"
             />
           </FormItem>
           <FormItem label="已配置组串电流阈值">
             <InputNumber
               v-model:value="suspectCurrentMax"
-              class="w-full"
+              class="suspect-filter__select"
               :min="0"
             />
           </FormItem>
@@ -1044,6 +1044,22 @@ onMounted(async () => {
   width: 330px;
 }
 
+.suspect-filter :deep(.ant-select-selector),
+.suspect-filter :deep(.ant-input),
+.suspect-filter :deep(.ant-input-number) {
+  height: 36px;
+  border-radius: 6px;
+}
+
+.suspect-filter :deep(.ant-input-number-input) {
+  height: 34px;
+}
+
+.suspect-filter :deep(.ant-select-selection-item),
+.suspect-filter :deep(.ant-select-selection-placeholder) {
+  line-height: 34px;
+}
+
 .suspect-filter__select :deep(.ant-select-selector) {
   border-radius: 6px;
 }
@@ -1086,35 +1102,9 @@ onMounted(async () => {
 }
 
 .suspect-extra {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
   padding-top: 16px;
   margin-top: 18px;
   border-top: 1px dashed #e8eef7;
-}
-
-.suspect-extra :deep(.ant-form-item) {
-  margin-bottom: 0;
-}
-
-.suspect-extra :deep(.ant-form-item-control) {
-  width: 100%;
-}
-
-.suspect-extra :deep(.ant-input-number) {
-  width: 100%;
-}
-
-.suspect-extra :deep(.ant-form-item-label > label) {
-  font-size: 13px;
-  color: #595959;
-}
-
-.suspect-extra :deep(.ant-input),
-.suspect-extra :deep(.ant-input-number),
-.suspect-extra :deep(.ant-select-selector) {
-  border-radius: 6px;
 }
 
 .suspect-table-card {
@@ -1169,7 +1159,5 @@ onMounted(async () => {
     margin-left: 0;
   }
 
-  .suspect-extra {
-    grid-template-columns: 1fr;
-  }
+
 }</style>
