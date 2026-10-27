@@ -470,6 +470,7 @@ onMounted(async () => {
         <Table
           :columns="columns"
           :data-source="pagedRows"
+          :expandable="{ columnWidth: 44 }"
           :expanded-row-keys="expandedRowKeys"
           :loading="loading"
           :pagination="pagination"
@@ -705,6 +706,11 @@ onMounted(async () => {
   }
 }
 
+.ant-table-row-expand-icon-cell {
+  width: 44px;
+  padding: 0 8px !important;
+}
+
 .string-expanded {
   padding: 8px 16px 12px 48px;
 }
@@ -734,7 +740,12 @@ onMounted(async () => {
 }
 
 @media (max-width: 767px) {
-  .string-expanded {
+  .ant-table-row-expand-icon-cell {
+  width: 44px;
+  padding: 0 8px !important;
+}
+
+.string-expanded {
     padding-left: 12px;
   }
 
