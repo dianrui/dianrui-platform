@@ -1035,29 +1035,29 @@ onMounted(async () => {
 }
 
 .suspect-filter :deep(.ant-form-item-label > label) {
-  height: 36px;
+  height: 34px;
   font-weight: 500;
   color: #1f1f1f;
 }
 
 .suspect-filter__select {
-  width: 330px;
+  width: 240px;
 }
 
 .suspect-filter :deep(.ant-select-selector),
 .suspect-filter :deep(.ant-input),
 .suspect-filter :deep(.ant-input-number) {
-  height: 36px;
+  height: 34px;
   border-radius: 6px;
 }
 
 .suspect-filter :deep(.ant-input-number-input) {
-  height: 34px;
+  height: 32px;
 }
 
 .suspect-filter :deep(.ant-select-selection-item),
 .suspect-filter :deep(.ant-select-selection-placeholder) {
-  line-height: 34px;
+  line-height: 32px;
 }
 
 .suspect-filter__select :deep(.ant-select-selector) {
@@ -1073,7 +1073,7 @@ onMounted(async () => {
 }
 
 .suspect-filter__actions :deep(.ant-btn) {
-  height: 36px;
+  height: 34px;
   border-radius: 6px;
 }
 
