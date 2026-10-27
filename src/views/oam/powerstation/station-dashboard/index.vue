@@ -1023,7 +1023,8 @@ onMounted(async () => {
   flex-shrink: 0;
   min-height: 160px;
   overflow: hidden;
-  background: #fff;
+  background: #fff url('/duoyun_bg.png') no-repeat right center;
+  background-size: auto 100%;
   border-radius: 8px;
   box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
 }
@@ -1089,29 +1090,7 @@ onMounted(async () => {
   padding: 14px 18px;
   overflow: hidden;
   color: #fff;
-  background: linear-gradient(180deg, #2f86f6 0%, #8fd3ff 100%);
-}
-
-.weather-hero::before,
-.weather-hero::after {
-  position: absolute;
-  content: '';
-  background: rgb(255 255 255 / 18%);
-  border-radius: 50%;
-}
-
-.weather-hero::before {
-  top: -36px;
-  right: -28px;
-  width: 150px;
-  height: 86px;
-}
-
-.weather-hero::after {
-  top: 30px;
-  left: -40px;
-  width: 120px;
-  height: 60px;
+  background: transparent;
 }
 
 .weather-hero__date {
