@@ -727,17 +727,17 @@ onMounted(async () => {
                 <div class="energy-desc">直流功率：{{ energy?.pdc ?? 0 }}kw</div>
               </div>
               <div class="energy-node">
-                <div class="energy-circle energy-circle--grid">
-                  <AofeiIcon color="#69b1ff" name="zu" :size="34" />
-                </div>
-                <div class="energy-name">电网</div>
-              </div>
-              <div class="energy-node">
                 <div class="energy-circle energy-circle--load">
                   <AofeiIcon color="#ff7875" name="lsyd" :size="34" />
                 </div>
                 <div class="energy-name energy-name--load">用电</div>
                 <div class="energy-load-value">{{ powerPercent }}%</div>
+              </div>
+              <div class="energy-node">
+                <div class="energy-circle energy-circle--grid">
+                  <AofeiIcon color="#69b1ff" name="zu" :size="34" />
+                </div>
+                <div class="energy-name">电网</div>
               </div>
             </div>
             <div class="energy-kpis">
