@@ -8,7 +8,13 @@ import type { Dayjs } from 'dayjs';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
-import { Pencil, RotateCw } from '@vben/icons';
+import {
+  BatteryCharging,
+  BatteryFull,
+  Factory,
+  Pencil,
+  RotateCw,
+} from '@vben/icons';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
@@ -18,6 +24,7 @@ import {
   Empty,
   Form,
   FormItem,
+  Input,
   message,
   Switch,
   Table,
@@ -660,24 +667,36 @@ onMounted(load);
           </div>
 
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Card :bordered="false" size="small">
-              <div class="text-muted-foreground mb-2 text-xs">装机容量</div>
-              <div class="text-xl font-semibold">
-                {{ summary.totalCapacity }}<span class="text-sm">kWp</span>
+            <div class="cleaning-metric">
+              <div>
+                <div class="cleaning-metric__label">装机容量</div>
+                <div class="cleaning-metric__value">
+                  {{ summary.totalCapacity
+                  }}<span class="cleaning-metric__unit">kWp</span>
+                </div>
               </div>
-            </Card>
-            <Card :bordered="false" size="small">
-              <div class="text-muted-foreground mb-2 text-xs">累计损失发电量</div>
-              <div class="text-xl font-semibold">
-                {{ summary.totalLoss }}<span class="text-sm">kWh</span>
+              <BatteryCharging class="cleaning-metric__icon" />
+            </div>
+            <div class="cleaning-metric">
+              <div>
+                <div class="cleaning-metric__label">累计损失发电量</div>
+                <div class="cleaning-metric__value">
+                  {{ summary.totalLoss
+                  }}<span class="cleaning-metric__unit">kWh</span>
+                </div>
               </div>
-            </Card>
-            <Card :bordered="false" size="small">
-              <div class="text-muted-foreground mb-2 text-xs">平均电站污染度</div>
-              <div class="text-xl font-semibold">
-                {{ summary.avgPollute }}<span class="text-sm">%</span>
+              <BatteryFull class="cleaning-metric__icon" />
+            </div>
+            <div class="cleaning-metric">
+              <div>
+                <div class="cleaning-metric__label">平均电站污染度</div>
+                <div class="cleaning-metric__value">
+                  {{ summary.avgPollute
+                  }}<span class="cleaning-metric__unit">%</span>
+                </div>
               </div>
-            </Card>
+              <Factory class="cleaning-metric__icon" />
+            </div>
           </div>
 
           <div class="min-w-0 rounded-lg bg-white p-4 shadow-sm">
@@ -772,6 +791,44 @@ onMounted(load);
 
 .clean-list-filter {
   margin-bottom: 12px;
+}
+
+.cleaning-metric {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 86px;
+  padding: 16px 20px;
+  color: #fff;
+  background: linear-gradient(100deg, #13c2c2 0%, #2f7df6 100%);
+  border-radius: 8px;
+  box-shadow: 0 4px 10px rgb(22 119 255 / 18%);
+}
+
+.cleaning-metric__label {
+  font-size: 13px;
+  color: rgb(255 255 255 / 88%);
+}
+
+.cleaning-metric__value {
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.cleaning-metric__unit {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: rgb(255 255 255 / 88%);
+}
+
+.cleaning-metric__icon {
+  width: 42px;
+  height: 42px;
+  color: rgb(255 255 255 / 86%);
+  stroke-width: 1.6;
 }
 
 .filter-actions {
