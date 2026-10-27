@@ -17,7 +17,10 @@ import {
   message,
   Modal,
   Select,
+  Switch,
   Table,
+  Tree,
+  Upload,
 } from 'ant-design-vue';
 
 import {
@@ -93,7 +96,114 @@ const auditOptions = Object.entries(auditLabel).map(([value, label]) => ({
 const loading = ref(false);
 const rows = ref<DevOpsApi.WorkOrderRow[]>([]);
 const stationOptions = ref<Array<{ label: string; value: string }>>([]);
+const stationList = ref<Array<{ name: string; province: string; uuid: string }>>([]);
 
+const inspectionBatch = ref(false);
+const inspectionStationKeyword = ref('');
+const inspectionStationKeys = ref<string[]>([]);
+const inspectionRelatedOrder = ref<string>();
+const inspectionRoof = ref<string>();
+const inspectionSummary = ref('');
+const inspectionProjects = ref<string[]>([]);
+const inspectionFiles = ref<any[]>([]);
+
+const inspectionOwnerOptions = ['张伟', '王芳', '李强', '刘洋'].map((name) => ({
+  label: name,
+  value: name,
+}));
+
+const inspectionRoofOptions = [{ label: '彩钢瓦', value: '彩钢瓦' }];
+
+const inspectionProjectOptions = [
+  '光伏逆变器检查',
+  '光伏组件检查',
+  '桥架外观检查',
+  '光伏并网柜检查',
+  '直/交流电缆检查',
+  'mc4接头检查',
+  '电站清洗',
+];
+
+const inspectionRelatedOptions = computed(() =>
+  rows.value
+    .filter((row) => row.id !== editRow.value?.id)
+    .map((row) => ({
+      label: `${row.workOrderName}  ${row.siteName ?? ''}`,
+      value: row.id,
+    })),
+);
+
+function inspectionStationTree() {
+  const provinces = new Map<string, any>();
+  for (const station of stationList.value) {
+    const province = station.province || '其他';
+    if (!provinces.has(province)) {
+      provinces.set(province, {
+        children: [],
+        key: `province:${province}`,
+        selectable: false,
+        title: province,
+      });
+    }
+    provinces.get(province).children.push({
+      isStation: true,
+      key: `station:${station.uuid}`,
+      title: station.name.includes('不冻河')
+        ? '不冻河净水厂光伏'
+        : station.name.includes('三大倾')
+          ? '三大倾污水厂'
+          : station.name,
+    });
+  }
+  return [...provinces.values()];
+}
+
+const inspectionTree = computed(() => {
+  const tree = inspectionStationTree();
+  const keyword = inspectionStationKeyword.value.trim().toLowerCase();
+  if (!keyword) {
+    return tree;
+  }
+  return tree
+    .map((province: any) => ({
+      ...province,
+      children: province.children.filter((node: any) =>
+        node.title.toLowerCase().includes(keyword),
+      ),
+    }))
+    .filter((province: any) => province.children.length > 0);
+});
+
+const allInspectionProjectsSelected = computed(
+  () =>
+    inspectionProjects.value.length === inspectionProjectOptions.length,
+);
+
+function toggleInspectionProjects(checked: boolean) {
+  inspectionProjects.value = checked ? [...inspectionProjectOptions] : [];
+}
+
+function handleInspectionSelect(keys: Array<number | string>) {
+  if (inspectionBatch.value) {
+    return;
+  }
+  const key = String(keys[0] ?? '');
+  inspectionStationKeys.value = key.startsWith('station:') ? [key] : [];
+}
+
+function handleInspectionCheck(keys: any) {
+  inspectionStationKeys.value = (keys ?? []).map((key: any) => String(key));
+}
+
+function handleInspectionAllProjects(event: any) {
+  toggleInspectionProjects(Boolean(event?.target?.checked));
+}
+
+function handleInspectionBatchChange(checked: any) {
+  if (!Boolean(checked) && inspectionStationKeys.value.length > 1) {
+    inspectionStationKeys.value = inspectionStationKeys.value.slice(0, 1);
+  }
+}
 const filters = reactive<{
   siteName?: string;
   workOrderAudit?: string;
@@ -268,6 +378,11 @@ function handleReset() {
 async function loadStations() {
   try {
     const list = await getPowerstationList();
+    stationList.value = (list ?? []).map((item) => ({
+      name: item.name,
+      province: item.province ?? '其他',
+      uuid: item.uuid,
+    }));
     stationOptions.value = (list ?? []).map((item) => ({
       label: item.name,
       value: item.name,
@@ -298,7 +413,7 @@ const editForm = reactive({
   actualProcessingStartTime: undefined as string | undefined,
   description: '',
   operationMan: '',
-  responsiblePerson: '',
+  responsiblePerson: undefined as string | undefined,
   siteName: undefined as string | undefined,
   workOrderName: '',
   workOrderState: 'Unstarted',
@@ -314,16 +429,33 @@ const editRules: Record<string, any> = {
   workOrderName: [{ message: '请输入工单名称', required: true, trigger: 'blur' }],
 };
 
+const inspectionRules: Record<string, any> = {
+  responsiblePerson: [
+    { message: '请选择工作负责人', required: true, trigger: 'change' },
+  ],
+};
+
+const activeRules = computed(() =>
+  isInspection.value ? inspectionRules : editRules,
+);
+
 function resetEditForm() {
   editForm.actualProcessingEndTime = undefined;
   editForm.actualProcessingStartTime = undefined;
   editForm.description = '';
   editForm.operationMan = '';
-  editForm.responsiblePerson = '';
+  editForm.responsiblePerson = undefined;
   editForm.siteName = undefined;
   editForm.workOrderName = '';
   editForm.workOrderState = 'Unstarted';
   editForm.workOrderType = fixedType.value || 'INSPECTION_ORDER';
+  inspectionBatch.value = false;
+  inspectionStationKeyword.value = '';
+  inspectionStationKeys.value = [];  inspectionRelatedOrder.value = undefined;
+  inspectionRoof.value = undefined;
+  inspectionSummary.value = '';
+  inspectionProjects.value = [];
+  inspectionFiles.value = [];
 }
 
 function handleCreate() {
@@ -340,11 +472,19 @@ function handleEdit(row: any) {
     row.actualProcessingStartTime || undefined;
   editForm.description = row.description ?? '';
   editForm.operationMan = row.operationMan ?? '';
-  editForm.responsiblePerson = row.responsiblePerson ?? '';
+  editForm.responsiblePerson = row.responsiblePerson ?? undefined;
   editForm.siteName = row.siteName || undefined;
   editForm.workOrderName = row.workOrderName ?? '';
   editForm.workOrderState = row.workOrderState || 'Unstarted';
   editForm.workOrderType = row.workOrderType || fixedType.value;
+  if (isInspection.value) {
+    inspectionStationKeys.value = stationList.value
+      .filter((station) => station.name === row.siteName)
+      .map((station) => `station:${station.uuid}`);
+    inspectionSummary.value = row.description ?? '';
+    inspectionProjects.value = [];
+    inspectionFiles.value = [];
+  }
   editOpen.value = true;
 }
 
@@ -419,19 +559,43 @@ async function handleSave() {
   } catch {
     return;
   }
+  if (isInspection.value && inspectionStationKeys.value.length === 0) {
+    message.warning('请选择电站');
+    return;
+  }
   editSaving.value = true;
   try {
-    const payload: DevOpsApi.WorkOrderPayload = {
-      actualProcessingEndTime: editForm.actualProcessingEndTime,
-      actualProcessingStartTime: editForm.actualProcessingStartTime,
-      description: editForm.description,
-      operationMan: editForm.operationMan,
-      responsiblePerson: editForm.responsiblePerson,
-      siteName: editForm.siteName,
-      workOrderName: editForm.workOrderName,
-      workOrderState: editForm.workOrderState,
-      workOrderType: fixedType.value || editForm.workOrderType,
-    };
+    const selectedStations = stationList.value.filter((station) =>
+      inspectionStationKeys.value.includes(`station:${station.uuid}`),
+    );
+    const payload: any = isInspection.value
+      ? {
+          description: inspectionSummary.value,
+          inspectionProjects: inspectionProjects.value,
+          relatedWorkOrder: inspectionRelatedOrder.value,
+          responsiblePerson: editForm.responsiblePerson,
+          roofStructure: inspectionRoof.value,
+          siteName: selectedStations[0]?.name,
+          siteNames: selectedStations.map((station) => station.name),
+          siteUuids: selectedStations.map((station) => station.uuid),
+          workOrderName:
+            editForm.workOrderName ||
+            `巡检单-${new Date().toISOString().slice(0, 10)}`,
+          workOrderState: 'Unstarted',
+          workOrderType: 'INSPECTION_ORDER',
+          attachmentIdList: inspectionFiles.value.map((file) => file.uid),
+        }
+      : {
+          actualProcessingEndTime: editForm.actualProcessingEndTime,
+          actualProcessingStartTime: editForm.actualProcessingStartTime,
+          description: editForm.description,
+          operationMan: editForm.operationMan,
+          responsiblePerson: editForm.responsiblePerson,
+          siteName: editForm.siteName,
+          workOrderName: editForm.workOrderName,
+          workOrderState: editForm.workOrderState,
+          workOrderType: fixedType.value || editForm.workOrderType,
+        };
     if (editRow.value) {
       payload.id = editRow.value.id;
     }
@@ -653,21 +817,145 @@ watch(
     <!-- 编辑 / 新建 -->
     <Modal
       v-model:open="editOpen"
+      :body-style="{ maxHeight: 'calc(100vh - 200px)', overflowY: 'auto' }"
       :confirm-loading="editSaving"
+      :ok-text="isInspection ? '提 交' : '保 存'"
       :title="editTitle"
-      ok-text="保存"
       cancel-text="取消"
-      width="min(760px, 92vw)"
+      width="min(1200px, 96vw)"
       @ok="handleSave"
     >
       <Form
         ref="formRef"
         :model="editForm"
-        :rules="editRules"
+        :rules="activeRules"
         class="edit-form"
         layout="vertical"
       >
-        <div class="edit-grid">
+        <template v-if="isInspection">
+          <div class="inspection-basic-card">
+            <div class="inspection-section-title">基础信息</div>
+            <div class="inspection-basic-grid">
+              <FormItem label="工作负责人" name="responsiblePerson">
+                <Select
+                  v-model:value="editForm.responsiblePerson"
+                  :disabled="inspectionStationKeys.length === 0"
+                  :options="inspectionOwnerOptions"
+                  placeholder="请先选择电站，再选择工作负责人"
+                />
+              </FormItem>
+              <FormItem label="关联工单">
+                <Select
+                  v-model:value="inspectionRelatedOrder"
+                  allow-clear
+                  :disabled="inspectionStationKeys.length === 0"
+                  :options="inspectionRelatedOptions"
+                  placeholder="请先选择电站，再选择关联工单"
+                />
+              </FormItem>
+              <FormItem label="屋顶结构">
+                <Select
+                  v-model:value="inspectionRoof"
+                  allow-clear
+                  :options="inspectionRoofOptions"
+                  placeholder="请选择"
+                />
+              </FormItem>
+              <FormItem class="inspection-summary" label="摘要">
+                <Input.TextArea
+                  v-model:value="inspectionSummary"
+                  :maxlength="500"
+                  :rows="4"
+                  placeholder="请输入"
+                />
+              </FormItem>
+              <FormItem label="摘要附件">
+                <Upload
+                  v-model:file-list="inspectionFiles"
+                  :before-upload="() => false"
+                  :max-count="3"
+                  accept=".jpg,.jpeg,.png"
+                  list-type="picture-card"
+                >
+                  <div class="inspection-upload">
+                    <span>+</span>
+                    <span>Upload</span>
+                  </div>
+                </Upload>
+              </FormItem>
+            </div>
+          </div>
+
+          <div class="inspection-bottom">
+            <div class="inspection-panel">
+              <div class="inspection-panel-head">
+                <span class="inspection-section-title">选择电站</span>
+                <span class="inspection-batch">
+                  <Switch
+                    v-model:checked="inspectionBatch"
+                    size="small"
+                    @change="handleInspectionBatchChange"
+                  />
+                  <span>批量</span>
+                </span>
+              </div>
+              <Input
+                v-model:value="inspectionStationKeyword"
+                allow-clear
+                class="inspection-search"
+                placeholder="请输入查询"
+              >
+                <template #prefix>
+                  <span class="text-muted-foreground">🔍</span>
+                </template>
+              </Input>
+              <div class="inspection-tree-box">
+                <Tree
+                  :checkable="inspectionBatch"
+                  :checked-keys="inspectionStationKeys"
+                  check-strictly
+                  :selected-keys="inspectionStationKeys"
+                  :tree-data="inspectionTree"
+                  block-node
+                  :show-icon="false"
+                  show-line
+                  @check="handleInspectionCheck"
+                  @select="handleInspectionSelect"
+                >
+                  <template #title="node">
+                    <span class="text-sm">{{ node.title }}</span>
+                  </template>
+                </Tree>
+              </div>
+            </div>
+
+            <div class="inspection-panel">
+              <div class="inspection-panel-head">
+                <span class="inspection-section-title">选择巡检项目</span>
+              </div>
+              <Checkbox
+                :checked="allInspectionProjectsSelected"
+                class="inspection-check-all"
+                @change="handleInspectionAllProjects"
+              >
+                巡检项目
+              </Checkbox>
+              <CheckboxGroup v-model:value="inspectionProjects">
+                <div class="inspection-project-list">
+                  <Checkbox
+                    v-for="project in inspectionProjectOptions"
+                    :key="project"
+                    :value="project"
+                  >
+                    {{ project }}
+                  </Checkbox>
+                </div>
+              </CheckboxGroup>
+            </div>
+          </div>
+        </template>
+
+        <div v-else class="edit-grid">
           <FormItem label="工单名称" name="workOrderName">
             <Input v-model:value="editForm.workOrderName" placeholder="请输入" />
           </FormItem>
@@ -725,7 +1013,6 @@ watch(
         </div>
       </Form>
     </Modal>
-
     <!-- 审核 -->
     <Modal
       v-model:open="auditOpen"
@@ -870,4 +1157,130 @@ watch(
     grid-template-columns: minmax(0, 1fr);
   }
 }
-</style>
+
+.inspection-basic-card {
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.inspection-section-title {
+  position: relative;
+  padding-left: 12px;
+  margin-bottom: 16px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f1f1f;
+}
+
+.inspection-section-title::before {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 3px;
+  content: '';
+  background: #1677ff;
+  border-radius: 2px;
+}
+
+.inspection-basic-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.inspection-basic-grid :deep(.ant-form-item) {
+  margin-bottom: 0;
+}
+
+.inspection-summary :deep(textarea) {
+  min-height: 96px;
+}
+
+.inspection-upload {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: #8c8c8c;
+}
+
+.inspection-upload span:first-child {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.inspection-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.inspection-panel {
+  min-width: 0;
+  padding: 16px 20px;
+  background: #fff;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+}
+
+.inspection-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.inspection-panel-head .inspection-section-title {
+  margin-bottom: 0;
+}
+
+.inspection-batch {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: #8c8c8c;
+}
+
+.inspection-search {
+  margin-bottom: 12px;
+}
+
+.inspection-tree-box {
+  height: 420px;
+  overflow: auto;
+}
+
+.inspection-tree-box :deep(.ant-tree) {
+  background: transparent;
+}
+
+.inspection-check-all {
+  margin-bottom: 12px;
+  font-weight: 500;
+}
+
+.inspection-project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 24px;
+}
+
+.inspection-project-list :deep(.ant-checkbox-wrapper) {
+  margin-inline-start: 0;
+}
+
+@media (max-width: 900px) {
+  .inspection-basic-grid,
+  .inspection-bottom {
+    grid-template-columns: 1fr;
+  }
+
+  .inspection-tree-box {
+    height: 280px;
+  }
+}</style>
