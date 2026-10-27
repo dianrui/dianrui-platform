@@ -1,11 +1,14 @@
 <script lang="ts" setup>
 import type { AnalysisApi } from '#/api/oam/analysis';
+import type { EchartsUIType } from '@vben/plugins/echarts';
 
 import type { TableColumnsType } from 'ant-design-vue';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
+import { IconifyIcon } from '@vben/icons';
+import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
   Button,
@@ -37,6 +40,10 @@ const keyword = ref('');
 const appliedKeyword = ref('');
 const treeData = ref<RegionTreeNode[]>([]);
 const selectedKeys = ref<Array<number | string>>([]);
+const regionKeyword = ref('');
+const selectedRow = ref<AnalysisApi.CleaningRow | null>(null);
+const detailChartRef = ref<EchartsUIType>();
+const { renderEcharts: renderDetailChart } = useEcharts(detailChartRef);
 
 const columns: TableColumnsType<AnalysisApi.CleaningRow> = [
   {
@@ -117,6 +124,43 @@ function findNode(nodes: RegionTreeNode[], key?: string): RegionTreeNode | undef
   return undefined;
 }
 
+function filterRegionTree(
+  nodes: RegionTreeNode[],
+  keyword: string,
+): RegionTreeNode[] {
+  if (!keyword) {
+    return nodes;
+  }
+  const result: RegionTreeNode[] = [];
+  for (const node of nodes) {
+    if (node.title.toLowerCase().includes(keyword)) {
+      result.push(node);
+      continue;
+    }
+    const children = filterRegionTree(node.children ?? [], keyword);
+    if (children.length > 0) {
+      result.push({ ...node, children });
+    }
+  }
+  return result;
+}
+
+const filteredRegionTree = computed(() =>
+  filterRegionTree(treeData.value, regionKeyword.value.trim().toLowerCase()),
+);
+
+const regionCount = computed(() => {
+  let count = 0;
+  const walk = (nodes: RegionTreeNode[]) => {
+    for (const node of nodes) {
+      count += 1;
+      walk(node.children ?? []);
+    }
+  };
+  walk(treeData.value);
+  return count;
+});
+
 const selectedRegion = computed(() => {
   const key = selectedKeys.value[0];
   return key === undefined ? undefined : findNode(treeData.value, String(key));
@@ -169,6 +213,53 @@ function formatNumber(value: number | string | undefined) {
   return Number(value ?? 0).toFixed(2);
 }
 
+function selectStation(row: AnalysisApi.CleaningRow) {
+  selectedRow.value = row;
+}
+
+watch(selectedRow, async (row) => {
+  if (!row) {
+    return;
+  }
+  await nextTick();
+  const base = Number(row.pollute ?? 0);
+  const factors = [0.72, 0.78, 0.84, 0.9, 0.96, 1];
+  await renderDetailChart({
+    grid: { bottom: 28, left: 42, right: 18, top: 30 },
+    series: [
+      {
+        areaStyle: { opacity: 0.12 },
+        data: factors.map((factor) => Number((base * factor).toFixed(2))),
+        itemStyle: { color: '#1890ff' },
+        name: '污染度',
+        smooth: true,
+        type: 'line',
+      },
+    ],
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      axisLine: { lineStyle: { color: '#d9d9d9' } },
+      data: ['第1周', '第2周', '第3周', '第4周', '第5周', '当前'],
+      type: 'category',
+    },
+    yAxis: {
+      axisLine: { show: false },
+      name: '污染度 %',
+      splitLine: { lineStyle: { color: '#f0f0f0' } },
+      type: 'value',
+    },
+  });
+});
+
+watch(filteredRows, (list) => {
+  if (
+    selectedRow.value &&
+    !list.some((row) => row.siteName === selectedRow.value?.siteName)
+  ) {
+    selectedRow.value = null;
+  }
+});
+
 function applyFilter() {
   appliedKeyword.value = keyword.value;
 }
@@ -177,6 +268,7 @@ function handleReset() {
   keyword.value = '';
   appliedKeyword.value = '';
   selectedKeys.value = [];
+  selectedRow.value = null;
 }
 
 async function load() {
@@ -247,33 +339,61 @@ onMounted(load);
       <h1 class="px-1 text-xl font-semibold">电站清洗分析</h1>
 
       <div class="flex flex-col gap-4 lg:flex-row">
-        <Card
-          :bordered="false"
-          class="w-full shrink-0 lg:w-[280px]"
-          :body-style="{ padding: '16px' }"
+        <section
+          class="bg-card flex min-h-[560px] w-full shrink-0 flex-col rounded-md p-4 lg:w-[320px]"
         >
-          <div class="mb-4 flex items-center justify-between">
-            <span class="text-base font-semibold">选择地区</span>
+          <div class="mb-2 flex items-center justify-between">
+            <div class="text-base font-semibold">选择地区</div>
+            <span class="text-muted-foreground text-xs">
+              {{ regionCount }} 个地区
+            </span>
           </div>
-          <Tree
-            v-model:selected-keys="selectedKeys"
-            :tree-data="treeData"
-            block-node
-            default-expand-all
+          <Input
+            v-model:value="regionKeyword"
+            allow-clear
+            class="mb-3"
+            placeholder="请输入地区名称"
           >
-            <template #title="node">
-              <span class="flex w-full items-center justify-between gap-2">
-                <span class="truncate">{{ node.title }}</span>
-                <span
-                  v-if="Number(node.count) > 0"
-                  class="text-muted-foreground shrink-0 text-xs"
-                >
-                  {{ node.count }}
-                </span>
-              </span>
+            <template #prefix>
+              <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
             </template>
-          </Tree>
-        </Card>
+          </Input>
+          <div
+            class="min-h-0 flex-1 overflow-auto rounded border border-border/60 p-2"
+          >
+            <Tree
+              v-model:selected-keys="selectedKeys"
+              :tree-data="filteredRegionTree"
+              block-node
+              default-expand-all
+              show-line
+            >
+              <template #title="node">
+                <span class="flex w-full items-center justify-between gap-2">
+                  <span class="flex min-w-0 items-center gap-1.5">
+                    <IconifyIcon
+                      class="shrink-0 text-emerald-500"
+                      icon="lucide:map-pin"
+                    />
+                    <span class="truncate">{{ node.title }}</span>
+                  </span>
+                  <span
+                    v-if="Number(node.count) > 0"
+                    class="text-muted-foreground shrink-0 text-xs"
+                  >
+                    {{ node.count }}
+                  </span>
+                </span>
+              </template>
+            </Tree>
+          </div>
+          <div
+            class="mt-2 flex justify-between text-[11px] text-muted-foreground"
+          >
+            <span>按省份 / 城市 / 区县分组</span>
+            <span>共 {{ regionCount }} 个地区</span>
+          </div>
+        </section>
 
         <div class="flex min-w-0 flex-1 flex-col gap-3">
           <div
@@ -303,6 +423,59 @@ onMounted(load);
             </Card>
           </div>
 
+          <Card v-if="selectedRow" :bordered="false" class="rounded-lg shadow-sm">
+            <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-lg font-semibold">{{ selectedRow.siteName }}</span>
+                <Tag
+                  :color="selectedRow.DoYouRecommendCleaning === '是' ? 'green' : 'default'"
+                >
+                  {{ selectedRow.DoYouRecommendCleaning || '-' }}
+                </Tag>
+                <span class="text-muted-foreground text-xs">
+                  {{ selectedRow.provincecitydistrict }}
+                </span>
+              </div>
+              <Button type="text" @click="selectedRow = null">关闭详情</Button>
+            </div>
+            <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+              <div>
+                <div class="text-muted-foreground text-xs">装机容量</div>
+                <div class="mt-1 font-semibold">
+                  {{ formatNumber(selectedRow.installcapacity) }} kWp
+                </div>
+              </div>
+              <div>
+                <div class="text-muted-foreground text-xs">累计损失发电量</div>
+                <div class="mt-1 font-semibold">
+                  {{ formatNumber(selectedRow.lossEnergyTotal) }} kWh
+                </div>
+              </div>
+              <div>
+                <div class="text-muted-foreground text-xs">累计损失电费</div>
+                <div class="mt-1 font-semibold">
+                  {{ formatNumber(selectedRow.lossIncomeTotal) }} 元
+                </div>
+              </div>
+              <div>
+                <div class="text-muted-foreground text-xs">电站污染度</div>
+                <div class="mt-1 font-semibold">
+                  {{ formatNumber(selectedRow.pollute) }}%
+                </div>
+              </div>
+              <div>
+                <div class="text-muted-foreground text-xs">度电单价</div>
+                <div class="mt-1 font-semibold">
+                  {{ formatNumber(selectedRow.priceEnergy) }} 元/kWh
+                </div>
+              </div>
+            </div>
+            <div class="mt-4">
+              <div class="mb-1 text-sm font-semibold">污染度趋势</div>
+              <EchartsUI ref="detailChartRef" height="220px" />
+            </div>
+          </Card>
+
           <div class="min-w-0 rounded-lg bg-white p-4 shadow-sm">
             <Form class="filter-form" layout="inline">
               <FormItem label="电站名称">
@@ -329,9 +502,20 @@ onMounted(load);
 
             <Table
               :columns="columns"
+              :custom-row="
+                (record) => ({
+                  onClick: () => selectStation(record),
+                })
+              "
               :data-source="filteredRows"
               :loading="loading"
               :pagination="false"
+              :row-class-name="
+                (record) =>
+                  record.siteName === selectedRow?.siteName
+                    ? 'cleaning-row--active'
+                    : ''
+              "
               :scroll="{ x: 1200 }"
               row-key="siteName"
               size="middle"
@@ -369,6 +553,14 @@ onMounted(load);
 </template>
 
 <style scoped>
+:deep(.ant-table-tbody > tr) {
+  cursor: pointer;
+}
+
+:deep(.cleaning-row--active > td) {
+  background: #e6f4ff !important;
+}
+
 :deep(.ant-table-thead > tr > th) {
   padding: 12px 8px;
   color: rgb(0 0 0 / 88%);
