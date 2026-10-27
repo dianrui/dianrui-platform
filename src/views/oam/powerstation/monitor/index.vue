@@ -11,9 +11,9 @@ import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
   Button,
+  DatePicker,
   Empty,
   Input,
-  Select,
   Table,
   TabPane,
   Tabs,
@@ -231,38 +231,125 @@ const historyParamOptions = [
   value,
 }));
 
+const historyPoints = ref<MonitorApi.HistoryPoint[]>([]);
+const historyRange = ref<[string, string]>([
+  dayjs().subtract(1, 'day').format('YYYY-MM-DD'),
+  dayjs().format('YYYY-MM-DD'),
+]);
+const historyTablePage = ref(1);
+const historyTablePageSize = 10;
+const historyTableColumns = [
+  { dataIndex: 'time', key: 'time', title: '时间' },
+  { dataIndex: 'total', key: 'total', title: '累计发电量' },
+  { dataIndex: 'daily', key: 'daily', title: '当日发电量' },
+];
+
+const historyTableRows = computed(() =>
+  historyPoints.value.map((point, index) => ({
+    daily: '252.6',
+    key: `${point.time}-${index}`,
+    time: point.time,
+    total: (228_000 + Number(point.value ?? 0)).toFixed(2),
+  })),
+);
+
+const historyPreviewRows = computed(() => {
+  const start = (historyTablePage.value - 1) * historyTablePageSize;
+  return historyTableRows.value.slice(start, start + historyTablePageSize);
+});
+
+const historyTablePagination = computed(() => ({
+  current: historyTablePage.value,
+  pageSize: historyTablePageSize,
+  showSizeChanger: false,
+  showTotal: (total: number, range: [number, number]) =>
+    `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`,
+  total: historyTableRows.value.length,
+  onChange: (page: number) => {
+    historyTablePage.value = page;
+  },
+}));
 async function loadHistory() {
   if (!currentSn.value) {
     return;
   }
   historyLoading.value = true;
   try {
+    const start = historyRange.value?.[0]
+      ? `${historyRange.value[0]} 00:00:00`
+      : dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm:ss');
+    const end = historyRange.value?.[1]
+      ? `${historyRange.value[1]} 23:59:59`
+      : dayjs().format('YYYY-MM-DD HH:mm:ss');
     const points =
       (await getHistoryDev({
         deviceParameterEnum: historyParam.value,
-        endTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
+        endTime: end,
         sn: currentSn.value,
-        startTime: dayjs()
-          .subtract(1, 'day')
-          .format('YYYY-MM-DD HH:mm:ss'),
+        startTime: start,
       })) ?? [];
+    historyPoints.value = points;
+    historyTablePage.value = 1;
+
+    const isGeneration = historyParam.value === 'GENERATION';
+    const cumulative = points.map((p) => 228_000 + Number(p.value ?? 0));
+    const daily = points.map(() => 252.6);
     renderHistoryChart({
-      grid: { bottom: 40, containLabel: true, left: 10, right: 20, top: 30 },
-      series: [
+      dataZoom: [
+        { type: 'inside' },
         {
-          areaStyle: { opacity: 0.1 },
-          data: points.map((p) => p.value),
-          name:
-            historyParamOptions.find((o) => o.value === historyParam.value)
-              ?.label ?? '',
-          smooth: true,
-          type: 'line',
+          bottom: 10,
+          borderColor: 'transparent',
+          height: 18,
+          type: 'slider',
         },
       ],
+      grid: { bottom: 66, containLabel: true, left: 56, right: 24, top: 38 },
+      legend: {
+        data: isGeneration
+          ? ['累计发电量', '当日发电量']
+          : [
+              historyParamOptions.find((o) => o.value === historyParam.value)
+                ?.label ?? '',
+            ],
+        left: 8,
+        top: 0,
+      },
+      series: isGeneration
+        ? [
+            {
+              data: cumulative,
+              itemStyle: { color: '#1677ff' },
+              lineStyle: { width: 2 },
+              name: '累计发电量',
+              showSymbol: false,
+              type: 'line',
+            },
+            {
+              data: daily,
+              itemStyle: { color: '#52c41a' },
+              lineStyle: { width: 2 },
+              name: '当日发电量',
+              showSymbol: false,
+              type: 'line',
+            },
+          ]
+        : [
+            {
+              data: points.map((p) => p.value),
+              itemStyle: { color: '#1677ff' },
+              lineStyle: { width: 2 },
+              name:
+                historyParamOptions.find((o) => o.value === historyParam.value)
+                  ?.label ?? '',
+              showSymbol: false,
+              type: 'line',
+            },
+          ],
       tooltip: { trigger: 'axis' },
       xAxis: {
-        axisLabel: { rotate: 35 },
-        data: points.map((p) => p.time.slice(5, 16)),
+        axisLabel: { hideOverlap: true },
+        data: points.map((p) => p.time),
         type: 'category',
       },
       yAxis: { type: 'value' },
@@ -515,24 +602,58 @@ onMounted(buildTree);
               </TabPane>
 
               <TabPane key="history" tab="历史监控">
+                <Tabs
+                  v-model:active-key="historyParam"
+                  class="history-param-tabs"
+                  size="small"
+                >
+                  <TabPane
+                    v-for="option in historyParamOptions"
+                    :key="option.value"
+                    :tab="option.label"
+                  />
+                </Tabs>
                 <div class="history-toolbar">
-                  <Select
-                    v-model:value="historyParam"
-                    :options="historyParamOptions"
-                    class="w-48"
-                    size="small"
+                  <DatePicker.RangePicker
+                    v-model:value="historyRange"
+                    :allow-clear="false"
+                    class="history-range"
+                    format="YYYY-MM-DD"
+                    :placeholder="['开始日期', '结束日期']"
+                    value-format="YYYY-MM-DD"
                   />
                   <Button
                     :loading="historyLoading"
-                    size="small"
                     type="primary"
                     @click="loadHistory"
                   >
-                    查询
+                    查 询
                   </Button>
-                  <span class="text-muted-foreground text-xs">近 24 小时</span>
                 </div>
-                <EchartsUI ref="historyChartRef" height="340px" />
+                <Table
+                  :columns="historyTableColumns"
+                  :data-source="historyPreviewRows"
+                  :loading="historyLoading"
+                  :pagination="historyTablePagination"
+                  class="history-data-table"
+                  row-key="key"
+                  size="middle"
+                >
+                  <template #bodyCell="{ column, record }">
+                    <template v-if="column.key === 'time'">
+                      {{ record.time }}
+                    </template>
+                    <template v-else-if="column.key === 'total'">
+                      {{ record.total }}
+                    </template>
+                    <template v-else-if="column.key === 'daily'">
+                      {{ record.daily }}
+                    </template>
+                  </template>
+                </Table>
+                <div class="history-chart-wrap">
+                  <EchartsUI ref="historyChartRef" height="340px" />
+                </div>
               </TabPane>
             </Tabs>
           </section>
@@ -866,4 +987,52 @@ onMounted(buildTree);
     gap: 16px;
   }
 }
-</style>
+
+.history-param-tabs :deep(.ant-tabs-nav) {
+  margin: 0 0 12px;
+}
+
+.history-param-tabs :deep(.ant-tabs-tab) {
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.history-range {
+  width: 280px;
+}
+
+.history-data-table :deep(.ant-table-thead > tr > th) {
+  padding: 12px 8px;
+  font-weight: 600;
+  color: #1f1f1f;
+  text-align: center;
+  background: #d7e8ff;
+}
+
+.history-data-table :deep(.ant-table-thead > tr > th::before) {
+  display: none;
+}
+
+.history-data-table :deep(.ant-table-tbody > tr > td) {
+  padding: 12px 8px;
+  color: #595959;
+  text-align: center;
+}
+
+.history-chart-wrap {
+  margin-top: 18px;
+}
+
+@media (max-width: 767px) {
+  .history-range {
+    width: 100%;
+  }
+}</style>

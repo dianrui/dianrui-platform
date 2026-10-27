@@ -122,10 +122,12 @@ export default eventHandler(async (event) => {
     }
 
     points.push({
-      time: `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}-${pad(cursor.getDate())} ${pad(hour)}:00:00`,
+      time: `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}-${pad(cursor.getDate())} ${pad(hour)}:${pad(cursor.getMinutes())}:${pad(cursor.getSeconds())}`,
       value,
     });
-    cursor.setHours(cursor.getHours() + 1);
+    cursor.setMinutes(
+      cursor.getMinutes() + (param === 'GENERATION' ? 5 : 60),
+    );
     count += 1;
   }
 
