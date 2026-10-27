@@ -23,11 +23,13 @@ import {
   Table,
   TabPane,
   Tabs,
+  Tag,
   Tree,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
 import { getCleaningPage } from '#/api/oam/analysis';
+import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 
 defineOptions({ name: 'PowerPlantCleaningAnalysis' });
 
@@ -46,6 +48,8 @@ const expandedKeys = ref<string[]>([]);
 const selectedKeys = ref<string[]>([]);
 const selectedRow = ref<AnalysisApi.CleaningRow | null>(null);
 const regionKeyword = ref('');
+const stationKeyword = ref('');
+const appliedStationKeyword = ref('');
 const activeTab = ref('curve');
 const chartMetric = ref<'generation' | 'loss'>('loss');
 const showPollute = ref(true);
@@ -231,6 +235,38 @@ const recommendedCount = computed(() =>
   ).length,
 );
 
+const filteredRows = computed(() => {
+  const keyword = appliedStationKeyword.value.trim().toLowerCase();
+  const list = collectRows(selectedNode.value);
+  return keyword
+    ? list.filter((row) =>
+        String(row.siteName ?? '').toLowerCase().includes(keyword),
+      )
+    : list;
+});
+
+const summary = computed(() => {
+  const list = filteredRows.value;
+  const totalCapacity = list.reduce(
+    (sum, row) => sum + Number(row.installcapacity ?? 0),
+    0,
+  );
+  const totalLoss = list.reduce(
+    (sum, row) => sum + Number(row.lossEnergyTotal ?? 0),
+    0,
+  );
+  const avgPollute = list.length
+    ? list.reduce((sum, row) => sum + Number(row.pollute ?? 0), 0) / list.length
+    : 0;
+  return {
+    avgPollute: avgPollute.toFixed(2),
+    recommendCount: list.filter((row) => row.DoYouRecommendCleaning === '是')
+      .length,
+    totalCapacity: totalCapacity.toFixed(2),
+    totalLoss: totalLoss.toFixed(2),
+  };
+});
+
 const cleaningCost = computed(() =>
   formatNumber(
     Number(selectedRow.value?.installcapacity ?? 0) * 3000,
@@ -241,8 +277,15 @@ function formatNumber(value: number | string | undefined) {
   return Number(value ?? 0).toFixed(2);
 }
 
-function handleReset() {
+function handleDateReset() {
   dateRange.value = [dayjs().subtract(1, 'month'), dayjs()];
+  selectedKeys.value = [];
+  selectedRow.value = null;
+}
+
+function handleListReset() {
+  stationKeyword.value = '';
+  appliedStationKeyword.value = '';
   selectedKeys.value = [];
   selectedRow.value = null;
 }
@@ -251,13 +294,62 @@ function handleQuery() {
   renderChart();
 }
 
+function handleListQuery() {
+  appliedStationKeyword.value = stationKeyword.value;
+}
+
 function handleRefresh() {
   load();
   message.success('刷新成功');
 }
 
+function exportCsv() {
+  if (filteredRows.value.length === 0) {
+    message.warning('暂无可导出的数据');
+    return;
+  }
+  const header = [
+    '电站名称',
+    '所在地区',
+    '装机容量 (kWp)',
+    '累计损失发电量 (kWh)',
+    '度电单价 (元/kWh)',
+    '累计损失电费 (元)',
+    '电站污染度',
+    '是否建议清洗',
+  ];
+  const body = filteredRows.value.map((row) => [
+    row.siteName ?? '',
+    row.provincecitydistrict ?? '',
+    row.installcapacity ?? '',
+    row.lossEnergyTotal ?? '',
+    row.priceEnergy ?? '',
+    row.lossIncomeTotal ?? '',
+    row.pollute ?? '',
+    row.DoYouRecommendCleaning ?? '',
+  ]);
+  const csv = [header, ...body]
+    .map((cells) =>
+      cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
+    )
+    .join('\r\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `电站清洗分析-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  message.success(`已导出 ${filteredRows.value.length} 条数据`);
+}
+
 function handleEditRegion() {
   message.info('地区编辑功能建设中');
+}
+
+function selectStation(row: AnalysisApi.CleaningRow) {
+  selectedRow.value = row;
+  selectedKeys.value = [`station:${row.siteName}`];
 }
 
 watch(selectedKeys, (keys) => {
@@ -431,11 +523,12 @@ onMounted(load);
       </section>
 
       <div class="flex min-w-0 flex-1 flex-col gap-5">
-        <Card
-          :bordered="false"
-          class="rounded-xl shadow-sm"
-          :body-style="{ padding: '24px' }"
-        >
+        <template v-if="selectedRow">
+          <Card
+            :bordered="false"
+            class="rounded-xl shadow-sm"
+            :body-style="{ padding: '24px' }"
+          >
           <Form class="clean-filter" layout="inline">
             <FormItem label="日期">
               <DatePicker.RangePicker
@@ -446,7 +539,7 @@ onMounted(load);
               />
             </FormItem>
             <div class="filter-actions">
-              <Button @click="handleReset">重 置</Button>
+              <Button @click="handleDateReset">重 置</Button>
               <Button type="primary" @click="handleQuery">查 询</Button>
             </div>
           </Form>
@@ -556,29 +649,129 @@ onMounted(load);
 
           <Empty v-else class="py-16" description="暂无组串数据" />
         </Card>
+        </template>
 
-        <Card
-          v-else
-          :bordered="false"
-          class="flex min-h-[420px] items-center justify-center rounded-xl shadow-sm"
-        >
-          <Empty description="请选择左侧电站查看清洗分析" />
-        </Card>
+        <template v-else>
+          <div
+            class="inline-block w-fit rounded px-2 py-1 text-xs"
+            style="background-color: #f0f0f0; color: #1e1e1e"
+          >
+            建议清洗的电站数量：{{ summary.recommendCount }} 个
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Card :bordered="false" size="small">
+              <div class="text-muted-foreground mb-2 text-xs">装机容量</div>
+              <div class="text-xl font-semibold">
+                {{ summary.totalCapacity }}<span class="text-sm">kWp</span>
+              </div>
+            </Card>
+            <Card :bordered="false" size="small">
+              <div class="text-muted-foreground mb-2 text-xs">累计损失发电量</div>
+              <div class="text-xl font-semibold">
+                {{ summary.totalLoss }}<span class="text-sm">kWh</span>
+              </div>
+            </Card>
+            <Card :bordered="false" size="small">
+              <div class="text-muted-foreground mb-2 text-xs">平均电站污染度</div>
+              <div class="text-xl font-semibold">
+                {{ summary.avgPollute }}<span class="text-sm">%</span>
+              </div>
+            </Card>
+          </div>
+
+          <div class="min-w-0 rounded-lg bg-white p-4 shadow-sm">
+            <Form class="clean-list-filter" layout="inline">
+              <FormItem label="电站名称">
+                <Input
+                  v-model:value="stationKeyword"
+                  allow-clear
+                  class="w-[220px]"
+                  placeholder="请输入查询"
+                  @press-enter="handleListQuery"
+                />
+              </FormItem>
+              <div class="filter-actions">
+                <Button @click="handleListReset">重 置</Button>
+                <Button type="primary" @click="handleListQuery">查 询</Button>
+              </div>
+            </Form>
+
+            <TableToolbar
+              :column-setting="false"
+              :density="false"
+              @export="exportCsv"
+              @refresh="handleRefresh"
+            />
+
+            <Table
+              :columns="columns"
+              :custom-row="
+                (record) => ({
+                  onClick: () => selectStation(record),
+                })
+              "
+              :data-source="filteredRows"
+              :loading="loading"
+              :pagination="false"
+              :row-class-name="
+                (record) =>
+                  record.siteName === selectedRow?.siteName
+                    ? 'cleaning-row--active'
+                    : ''
+              "
+              :scroll="{ x: 1200 }"
+              row-key="siteName"
+              size="middle"
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'installcapacity'">
+                  {{ formatNumber(record.installcapacity) }}
+                </template>
+                <template v-else-if="column.key === 'lossEnergyTotal'">
+                  {{ formatNumber(record.lossEnergyTotal) }}
+                </template>
+                <template v-else-if="column.key === 'priceEnergy'">
+                  {{ formatNumber(record.priceEnergy) }}
+                </template>
+                <template v-else-if="column.key === 'lossIncomeTotal'">
+                  {{ formatNumber(record.lossIncomeTotal) }}
+                </template>
+                <template v-else-if="column.key === 'pollute'">
+                  {{ formatNumber(record.pollute) }}%
+                </template>
+                <template v-else-if="column.key === 'DoYouRecommendCleaning'">
+                  <Tag
+                    :color="record.DoYouRecommendCleaning === '是' ? 'green' : 'default'"
+                  >
+                    {{ record.DoYouRecommendCleaning || '-' }}
+                  </Tag>
+                </template>
+              </template>
+            </Table>
+          </div>
+        </template>
       </div>
     </div>
   </Page>
 </template>
 
 <style scoped>
-.clean-filter {
+.clean-filter,
+.clean-list-filter {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 16px;
   align-items: center;
 }
 
-.clean-filter :deep(.ant-form-item) {
+.clean-filter :deep(.ant-form-item),
+.clean-list-filter :deep(.ant-form-item) {
   margin-bottom: 0;
+}
+
+.clean-list-filter {
+  margin-bottom: 12px;
 }
 
 .filter-actions {
