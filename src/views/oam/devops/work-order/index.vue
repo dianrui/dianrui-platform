@@ -4,8 +4,6 @@ import type { DevOpsApi } from '#/api/oam/devops';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
-import { Page } from '@vben/common-ui';
-
 import {
   Button,
   Checkbox,
@@ -29,6 +27,7 @@ import {
 } from '#/api/oam/devops';
 import { getPowerstationList } from '#/api/oam/powerstation/device';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'DevOpsWorkOrder' });
 
@@ -492,9 +491,9 @@ watch(
 </script>
 
 <template>
-  <Page>
-    <div class="work-order-page bg-card rounded-md p-4">
-      <Form class="filter-form" layout="vertical">
+  <OamTablePageLayout title="工单管理">
+    <template #filters>
+      <Form class="filter-form" layout="inline">
         <div class="filter-row">
           <FormItem class="filter-item" label="名称">
             <Input
@@ -528,13 +527,15 @@ watch(
               placeholder="请选择"
             />
           </FormItem>
-        </div>
-        <div class="filter-actions">
-          <Button type="primary" @click="handleReset">重 置</Button>
-          <Button type="primary" @click="handleQuery">查 询</Button>
+          <div class="filter-actions">
+            <Button type="primary" @click="handleReset">重 置</Button>
+            <Button type="primary" @click="handleQuery">查 询</Button>
+          </div>
         </div>
       </Form>
+    </template>
 
+    <template #toolbar>
       <TableToolbar
         :size="tableSize"
         @column-setting="openColumnSetting"
@@ -546,6 +547,7 @@ watch(
           新建巡检单
         </Button>
       </TableToolbar>
+    </template>
 
       <Table
         :columns="columns"
@@ -600,7 +602,6 @@ watch(
           </template>
         </template>
       </Table>
-    </div>
 
     <!-- 查看工单 -->
     <Modal
@@ -790,7 +791,7 @@ watch(
         </div>
       </template>
     </Modal>
-  </Page>
+  </OamTablePageLayout>
 </template>
 
 <style scoped>
@@ -811,13 +812,15 @@ watch(
 }
 
 .filter-item {
-  width: 210px;
+  width: 240px;
 }
 
 .filter-actions {
   display: flex;
-  gap: 42px;
-  margin-top: 16px;
+  gap: 8px;
+  align-items: center;
+  margin-top: 0;
+  margin-left: auto;
 }
 
 .toolbar-row {

@@ -3,8 +3,6 @@ import type { DeviceApi } from '#/api/oam/powerstation/device';
 
 import { computed, onMounted, reactive, ref } from 'vue';
 
-import { Page } from '@vben/common-ui';
-
 import {
   Button,
   Checkbox,
@@ -19,6 +17,7 @@ import {
 } from 'ant-design-vue';
 
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 import {
   getDevicePage,
@@ -270,8 +269,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page auto-content-height :title="$t('stringinfo.list.title')">
-    <div class="bg-card flex h-full min-h-0 flex-col rounded-md p-4">
+  <OamTablePageLayout :title="$t('stringinfo.list.title')">
+    <template #filters>
       <Form class="filter-form" layout="inline">
         <FormItem label="sn">
           <Input
@@ -308,7 +307,9 @@ onMounted(async () => {
           </Button>
         </div>
       </Form>
+    </template>
 
+    <template #toolbar>
       <TableToolbar
         :size="tableSize"
         @column-setting="openColumnSetting"
@@ -316,8 +317,8 @@ onMounted(async () => {
         @refresh="handleRefresh"
         @toggle-density="toggleDensity"
       />
+    </template>
 
-      <div class="mt-3 min-h-0 flex-1 overflow-hidden">
         <Table
           :columns="columns"
           :data-source="pagedRows"
@@ -341,8 +342,6 @@ onMounted(async () => {
             </template>
           </template>
         </Table>
-      </div>
-    </div>
 
     <Modal
       v-model:open="suspectedOpen"
@@ -397,7 +396,7 @@ onMounted(async () => {
         </div>
       </template>
     </Modal>
-  </Page>
+  </OamTablePageLayout>
 </template>
 
 <style scoped>

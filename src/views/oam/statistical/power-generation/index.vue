@@ -3,8 +3,6 @@ import type { StatisticApi } from '#/api/oam/statistic';
 
 import { computed, onMounted, reactive, ref } from 'vue';
 
-import { Page } from '@vben/common-ui';
-
 import {
   Button,
   Form,
@@ -19,6 +17,7 @@ import {
 
 import { getPowerstationList } from '#/api/oam/powerstation/device';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 import { getPowerGenerationPage } from '#/api/oam/statistic';
 
 defineOptions({ name: 'StatisticalPowerGeneration' });
@@ -235,9 +234,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page>
-    <div class="power-generation-page bg-card rounded-md p-4">
-      <Form class="filter-form" layout="vertical">
+  <OamTablePageLayout title="发电量统计">
+    <template #filters>
+      <Form class="filter-form" layout="inline">
         <div class="filter-row">
           <FormItem class="filter-item filter-item--station" label="电站">
             <Select
@@ -264,20 +263,22 @@ onMounted(async () => {
               v-bind="dateRangeProps"
             />
           </FormItem>
-        </div>
-        <div class="filter-actions">
-          <Button type="primary" @click="handleReset">重 置</Button>
-          <Button type="primary" @click="handleQuery">查 询</Button>
+          <div class="filter-actions">
+            <Button type="primary" @click="handleReset">重 置</Button>
+            <Button type="primary" @click="handleQuery">查 询</Button>
+          </div>
         </div>
       </Form>
+    </template>
 
+    <template #toolbar>
       <TableToolbar
-        class="mt-4"
         :column-setting="false"
         :density="false"
         @export="exportCsv"
         @refresh="handleRefresh"
       />
+    </template>
 
       <Table
         :columns="columns"
@@ -289,8 +290,7 @@ onMounted(async () => {
         row-key="_key"
         size="middle"
       />
-    </div>
-  </Page>
+  </OamTablePageLayout>
 </template>
 
 <style scoped>
@@ -328,8 +328,10 @@ onMounted(async () => {
 
 .filter-actions {
   display: flex;
-  gap: 42px;
-  margin-top: 16px;
+  gap: 8px;
+  align-items: center;
+  margin-top: 0;
+  margin-left: auto;
 }
 
 @media (max-width: 640px) {

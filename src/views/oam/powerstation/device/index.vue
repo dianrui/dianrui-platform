@@ -4,7 +4,7 @@ import type { DeviceApi } from '#/api/oam/powerstation/device';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { Page, useVbenModal } from '@vben/common-ui';
+import { useVbenModal } from '@vben/common-ui';
 import { useUserStore } from '@vben/stores';
 
 import {
@@ -25,6 +25,7 @@ import {
 } from 'ant-design-vue';
 
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 import {
   deleteDevice,
@@ -398,7 +399,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page auto-content-height :title="$t('menu.PowerStation.PowerStationDevice')">
+  <OamTablePageLayout :title="$t('menu.PowerStation.PowerStationDevice')">
     <StringConfigModal />
     <template #extra>
       <Button v-if="isOam()" class="mr-2" @click="handleGetInverter">
@@ -409,7 +410,7 @@ onMounted(async () => {
       </Button>
     </template>
 
-    <div class="bg-card flex h-full min-h-0 flex-col rounded-md p-4">
+    <template #filters>
       <!-- 筛选区 -->
       <Form class="filter-form" layout="inline">
         <FormItem label="ID">
@@ -485,10 +486,12 @@ onMounted(async () => {
           </Button>
         </div>
       </Form>
+    </template>
 
+    <template #tabs>
       <!-- 设备类型标签页 -->
       <Tabs
-        class="mt-2"
+        class="px-4 pt-3"
         :active-key="activeType"
         size="small"
         @change="handleTabChange"
@@ -499,7 +502,9 @@ onMounted(async () => {
           :tab="t.title"
         />
       </Tabs>
+    </template>
 
+    <template #toolbar>
       <!-- 表格 -->
       <TableToolbar
         :size="tableSize"
@@ -508,8 +513,8 @@ onMounted(async () => {
         @refresh="handleRefresh"
         @toggle-density="toggleDensity"
       />
+    </template>
 
-      <div class="min-h-0 flex-1 overflow-hidden">
         <Table
           :columns="columns"
           :data-source="rows"
@@ -551,7 +556,6 @@ onMounted(async () => {
             </template>
           </template>
         </Table>
-      </div>
 
       <Modal v-model:open="columnSettingOpen" :width="420" title="列设置">
         <p class="text-muted-foreground mb-3 text-sm">
@@ -581,8 +585,7 @@ onMounted(async () => {
           </div>
         </template>
       </Modal>
-    </div>
-  </Page>
+  </OamTablePageLayout>
 </template>
 
 <style scoped>

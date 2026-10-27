@@ -4,8 +4,6 @@ import type { SystemApi } from '#/api/oam/system';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { Page } from '@vben/common-ui';
-
 import {
   Button,
   Checkbox,
@@ -26,6 +24,7 @@ import {
   resetAccountPassword,
 } from '#/api/oam/system';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'SystemAccount' });
 
@@ -279,8 +278,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page auto-content-height>
-    <div class="system-page bg-card rounded-md">
+  <OamTablePageLayout title="账号管理">
+    <template #filters>
       <Form class="filter-form" layout="inline">
         <FormItem label="用户名称">
           <Input
@@ -320,11 +319,13 @@ onMounted(async () => {
           />
         </FormItem>
         <div class="filter-actions">
-          <Button type="primary" @click="handleSearch">查 询</Button>
           <Button @click="handleReset">重 置</Button>
+          <Button type="primary" @click="handleSearch">查 询</Button>
         </div>
       </Form>
+    </template>
 
+    <template #toolbar>
       <TableToolbar
         :size="tableSize"
         @column-setting="openColumnSetting"
@@ -334,6 +335,7 @@ onMounted(async () => {
       >
         <Button type="primary" @click="handleCreate">新建账号</Button>
       </TableToolbar>
+    </template>
 
       <Table
         :columns="columns"
@@ -398,8 +400,7 @@ onMounted(async () => {
           </div>
         </template>
       </Modal>
-    </div>
-  </Page>
+  </OamTablePageLayout>
 </template>
 
 <style scoped>

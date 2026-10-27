@@ -3,8 +3,6 @@ import type { SystemApi } from '#/api/oam/system';
 
 import { computed, onMounted, reactive, ref } from 'vue';
 
-import { Page } from '@vben/common-ui';
-
 import {
   Button,
   Checkbox,
@@ -23,6 +21,7 @@ import {
   saveSettlementOrgan,
 } from '#/api/oam/system';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'SysConfigSettlementOrgan' });
 
@@ -299,8 +298,8 @@ onMounted(fetchRows);
 </script>
 
 <template>
-  <Page auto-content-height>
-    <div class="system-page bg-card rounded-md">
+  <OamTablePageLayout title="结算组织">
+    <template #filters>
       <Form class="filter-form" layout="inline">
         <FormItem label="组织名称">
           <Input
@@ -312,11 +311,13 @@ onMounted(fetchRows);
           />
         </FormItem>
         <div class="filter-actions">
-          <Button type="primary" @click="handleSearch">查 询</Button>
           <Button @click="handleReset">重 置</Button>
+          <Button type="primary" @click="handleSearch">查 询</Button>
         </div>
       </Form>
+    </template>
 
+    <template #toolbar>
       <TableToolbar
         :size="tableSize"
         @column-setting="openColumnSetting"
@@ -326,6 +327,7 @@ onMounted(fetchRows);
       >
         <Button type="primary" @click="handleCreate">新建结算组织</Button>
       </TableToolbar>
+    </template>
 
       <Table
         :columns="columns"
@@ -352,7 +354,6 @@ onMounted(fetchRows);
           </template>
         </template>
       </Table>
-    </div>
 
     <Modal
       v-model:open="modalOpen"
@@ -418,7 +419,7 @@ onMounted(fetchRows);
         </div>
       </template>
     </Modal>
-  </Page>
+  </OamTablePageLayout>
 </template>
 
 <style scoped>

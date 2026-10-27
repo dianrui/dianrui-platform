@@ -6,12 +6,10 @@ import type { TableColumnsType } from 'ant-design-vue';
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
-import { Page } from '@vben/common-ui';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
   Button,
-  Card,
   DatePicker,
   Form,
   FormItem,
@@ -27,6 +25,7 @@ import {
 import { getAreaPage, getInverterChart } from '#/api/oam/analysis';
 import { getPowerstationList } from '#/api/oam/powerstation/device';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'AnalysisPowerStation' });
 
@@ -246,10 +245,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page auto-content-height>
-    <div class="flex h-full flex-col gap-3 overflow-auto pb-2">
-      <h1 class="px-1 text-xl font-semibold">电站分析</h1>
-
+  <OamTablePageLayout title="电站分析">
+    <template #filters>
       <Form class="filter-bar" layout="inline">
         <FormItem label="电站">
           <Select
@@ -287,44 +284,46 @@ onMounted(async () => {
           <Button type="primary" @click="loadRows">查 询</Button>
         </div>
       </Form>
+    </template>
 
-      <Card
-        :bordered="false"
-        class="flex min-h-0 flex-1 flex-col"
-        :body-style="{ display: 'flex', flexDirection: 'column', minHeight: 0 }"
+    <template #tabs>
+      <Tabs
+        :active-key="activeTab"
+        class="px-4 pt-3"
+        size="small"
+        @change="handleTabChange"
       >
-        <Tabs
-          :active-key="activeTab"
-          size="small"
-          @change="handleTabChange"
-        >
-          <TabPane key="station" tab="电站整体发电分析" />
-          <TabPane key="inverter" tab="逆变器发电分析" />
-        </Tabs>
+        <TabPane key="station" tab="电站整体发电分析" />
+        <TabPane key="inverter" tab="逆变器发电分析" />
+      </Tabs>
+    </template>
 
-        <div v-if="activeTab === 'station'" class="min-h-0 flex-1">
-          <TableToolbar
-            :column-setting="false"
-            :density="false"
-            @export="exportCsv"
-            @refresh="handleRefresh"
-          />
-          <Table
-            :columns="columns"
-            :data-source="rows"
-            :loading="loading"
-            :pagination="pagination"
-            :scroll="{ x: 1040 }"
-            row-key="siteName"
-            size="middle"
-          />
-        </div>
-        <div v-else class="min-h-0 flex-1">
-          <EchartsUI ref="chartRef" height="420px" />
-        </div>
-      </Card>
+    <template #toolbar>
+      <div v-if="activeTab === 'station'">
+        <TableToolbar
+          :column-setting="false"
+          :density="false"
+          @export="exportCsv"
+          @refresh="handleRefresh"
+        />
+      </div>
+    </template>
+
+    <div v-if="activeTab === 'station'">
+      <Table
+        :columns="columns"
+        :data-source="rows"
+        :loading="loading"
+        :pagination="pagination"
+        :scroll="{ x: 1040 }"
+        row-key="siteName"
+        size="middle"
+      />
     </div>
-  </Page>
+    <div v-else>
+      <EchartsUI ref="chartRef" height="420px" />
+    </div>
+  </OamTablePageLayout>
 </template>
 
 <style scoped>

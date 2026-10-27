@@ -3,8 +3,6 @@ import type { DevOpsApi } from '#/api/oam/devops';
 
 import { computed, onMounted, reactive, ref } from 'vue';
 
-import { Page } from '@vben/common-ui';
-
 import {
   Button,
   Checkbox,
@@ -22,6 +20,7 @@ import {
 
 import { getMaintenancePage } from '#/api/oam/devops';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'DevOpsMaintenance' });
 
@@ -284,9 +283,9 @@ onMounted(fetchRows);
 </script>
 
 <template>
-  <Page>
-    <div class="maintenance-page bg-card rounded-md p-4">
-      <Form class="filter-form" layout="vertical">
+  <OamTablePageLayout title="巡检记录">
+    <template #filters>
+      <Form class="filter-form" layout="inline">
         <div class="filter-row">
           <FormItem class="filter-item" label="编号">
             <Input
@@ -312,13 +311,15 @@ onMounted(fetchRows);
               placeholder="请选择"
             />
           </FormItem>
-        </div>
-        <div class="filter-actions">
-          <Button type="primary" @click="handleReset">重 置</Button>
-          <Button type="primary" @click="handleQuery">查 询</Button>
+          <div class="filter-actions">
+            <Button type="primary" @click="handleReset">重 置</Button>
+            <Button type="primary" @click="handleQuery">查 询</Button>
+          </div>
         </div>
       </Form>
+    </template>
 
+    <template #toolbar>
       <TableToolbar
         :size="tableSize"
         @column-setting="openColumnSetting"
@@ -326,6 +327,7 @@ onMounted(fetchRows);
         @refresh="handleRefresh"
         @toggle-density="toggleDensity"
       />
+    </template>
 
       <Table
         :columns="columns"
@@ -359,7 +361,6 @@ onMounted(fetchRows);
           </template>
         </template>
       </Table>
-    </div>
 
     <Modal
       v-model:open="viewOpen"
@@ -427,7 +428,7 @@ onMounted(fetchRows);
         </div>
       </template>
     </Modal>
-  </Page>
+  </OamTablePageLayout>
 </template>
 
 <style scoped>
@@ -448,13 +449,15 @@ onMounted(fetchRows);
 }
 
 .filter-item {
-  width: 210px;
+  width: 240px;
 }
 
 .filter-actions {
   display: flex;
-  gap: 42px;
-  margin-top: 16px;
+  gap: 8px;
+  align-items: center;
+  margin-top: 0;
+  margin-left: auto;
 }
 
 @media (max-width: 640px) {
