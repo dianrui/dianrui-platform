@@ -31,7 +31,6 @@ type Unit = 'day' | 'month' | 'year';
 const loading = ref(false);
 const unit = ref<Unit>('day');
 const rows = ref<StatisticApi.PowerGenerationRow[]>([]);
-const chartRows = ref<StatisticApi.PowerGenerationRow[]>([]);
 const stationOptions = ref<Array<{ label: string; value: string }>>([]);
 const chartRef = ref<EchartsUIType>();
 const { renderEcharts } = useEcharts(chartRef);
@@ -66,14 +65,77 @@ const dateRangeProps = computed(() => {
   return { picker: 'date' as const, valueFormat: 'YYYY-MM-DD' };
 });
 
+const scopedRows = computed(() => {
+  const hasDate = Array.isArray(filters.date) && filters.date.some(Boolean);
+  if (hasDate || rows.value.length === 0) {
+    return rows.value;
+  }
+  const latest = [...rows.value]
+    .map((row) => row.date)
+    .sort()
+    .at(-1) as string;
+  if (unit.value === 'day') {
+    return rows.value.filter((row) => row.date === latest);
+  }
+  if (unit.value === 'month') {
+    return rows.value.filter((row) => row.date.startsWith(latest.slice(0, 7)));
+  }
+  return rows.value.filter((row) => row.date.startsWith(latest.slice(0, 4)));
+});
+
+function aggregateYearRows(list: StatisticApi.PowerGenerationRow[]) {
+  const months = new Map<string, StatisticApi.PowerGenerationRow>();
+  for (const row of list) {
+    const month = String(row.date ?? '').slice(0, 7);
+    if (!month) {
+      continue;
+    }
+    const key = `${row.powerstationname}-${month}`;
+    const existing = months.get(key);
+    if (existing) {
+      existing.totalGeneration = Number(
+        (
+          Number(existing.totalGeneration ?? 0) +
+          Number(row.totalGeneration ?? 0)
+        ).toFixed(2),
+      );
+    } else {
+      months.set(key, {
+        ...row,
+        _key: key,
+        date: month,
+        hours: [],
+        totalGeneration: Number(Number(row.totalGeneration ?? 0).toFixed(2)),
+      });
+    }
+  }
+  return [...months.values()].sort(
+    (a, b) =>
+      String(a.powerstationname).localeCompare(String(b.powerstationname)) ||
+      String(a.date).localeCompare(String(b.date)),
+  );
+}
+
+const displayRows = computed(() =>
+  unit.value === 'year' ? aggregateYearRows(scopedRows.value) : scopedRows.value,
+);
+
+const pagedRows = computed(() => {
+  const start = (pagination.current - 1) * pagination.pageSize;
+  return displayRows.value.slice(start, start + pagination.pageSize);
+});
+
 const columns = computed(() => {
-  const hourColumns = Array.from({ length: 24 }, (_, hour) => ({
-    align: 'right' as const,
-    dataIndex: `hour${hour}`,
-    key: `hour${hour}`,
-    title: `${hour}时`,
-    width: 62,
-  }));
+  const hourColumns =
+    unit.value === 'day'
+      ? Array.from({ length: 24 }, (_, hour) => ({
+          align: 'right' as const,
+          dataIndex: `hour${hour}`,
+          key: `hour${hour}`,
+          title: `${hour}时`,
+          width: 62,
+        }))
+      : [];
   return [
     {
       dataIndex: 'powerstationname',
@@ -87,7 +149,7 @@ const columns = computed(() => {
       dataIndex: 'date',
       fixed: 'left' as const,
       key: 'date',
-      title: '日期',
+      title: unit.value === 'year' ? '月份' : '日期',
       width: 116,
     },
     ...hourColumns,
@@ -109,28 +171,14 @@ const paginationConfig = computed(() => ({
   showSizeChanger: false,
   showTotal: (total: number, range: [number, number]) =>
     `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`,
-  total: pagination.total,
+  total: displayRows.value.length,
   onChange: (page: number, pageSize: number) => {
     pagination.current = page;
     pagination.pageSize = pageSize;
-    fetchRows();
   },
 }));
 
 const tableLocale = { emptyText: '暂无数据' };
-
-function displayDate(raw?: string) {
-  if (!raw) {
-    return '-';
-  }
-  if (unit.value === 'year') {
-    return raw.slice(0, 4);
-  }
-  if (unit.value === 'month') {
-    return raw.slice(0, 7);
-  }
-  return raw.slice(0, 10);
-}
 
 function normalizeRow(
   row: StatisticApi.PowerGenerationRow,
@@ -138,7 +186,7 @@ function normalizeRow(
   const normalized = {
     ...row,
     _key: `${row.powerstationname}-${row.date}`,
-    date: displayDate(row.date),
+    date: String(row.date ?? '').slice(0, 10),
     hours: row.hours ?? [],
     totalGeneration: row.totalGeneration ?? 0,
   } as StatisticApi.PowerGenerationRow;
@@ -153,8 +201,8 @@ async function fetchRows() {
   loading.value = true;
   try {
     const body = await getPowerGenerationPage({
-      current: pagination.current,
-      pageSize: pagination.pageSize,
+      current: 1,
+      pageSize: 5000,
       date: filters.date,
       powerstationname:
         filters.powerstationname && filters.powerstationname.length > 0
@@ -163,36 +211,20 @@ async function fetchRows() {
       unit: unit.value,
     });
     rows.value = (body?.data ?? []).map((row) => normalizeRow(row));
-    pagination.total = body?.total ?? 0;
+    pagination.total = displayRows.value.length;
+    await nextTick();
+    await renderChart();
   } finally {
     loading.value = false;
   }
 }
 
-async function fetchChartRows() {
-  const body = await getPowerGenerationPage({
-    current: 1,
-    pageSize: 1000,
-    date: filters.date,
-    powerstationname:
-      filters.powerstationname && filters.powerstationname.length > 0
-        ? filters.powerstationname
-        : undefined,
-    unit: unit.value,
-  });
-  chartRows.value = body?.data ?? [];
-  await nextTick();
-  await renderChart();
-}
-
 async function renderChart() {
-  if (chartRows.value.length === 0) {
+  const list = scopedRows.value;
+  if (list.length === 0) {
     return;
   }
-  const dates = [...new Set(chartRows.value.map((row) => row.date))].sort();
-  const stations = [
-    ...new Set(chartRows.value.map((row) => row.powerstationname)),
-  ];
+  const stations = [...new Set(list.map((row) => row.powerstationname))];
   const palette = [
     '#1677ff',
     '#13c2c2',
@@ -205,31 +237,71 @@ async function renderChart() {
     '#a0d911',
     '#fa541c',
   ];
+
+  let labels: string[] = [];
+  let valueAt: (name: string, index: number) => number = () => 0;
+  let totalAt: (index: number) => number = () => 0;
+
+  if (unit.value === 'day') {
+    labels = Array.from({ length: 24 }, (_, hour) => `${hour}时`);
+    valueAt = (name, hour) =>
+      list
+        .filter((row) => row.powerstationname === name)
+        .reduce(
+          (sum, row) =>
+            sum +
+            Number(
+              row.hours?.[hour] ?? (row as any)[`hour${hour}`] ?? 0,
+            ),
+          0,
+        );
+    totalAt = (hour) =>
+      list.reduce(
+        (sum, row) =>
+          sum +
+          Number(row.hours?.[hour] ?? (row as any)[`hour${hour}`] ?? 0),
+        0,
+      );
+  } else if (unit.value === 'month') {
+    const dates = [...new Set(list.map((row) => row.date))].sort();
+    labels = dates.map((date) => date.slice(5));
+    valueAt = (name, index) =>
+      list
+        .filter(
+          (row) =>
+            row.date === dates[index] && row.powerstationname === name,
+        )
+        .reduce((sum, row) => sum + Number(row.totalGeneration ?? 0), 0);
+    totalAt = (index) =>
+      list
+        .filter((row) => row.date === dates[index])
+        .reduce((sum, row) => sum + Number(row.totalGeneration ?? 0), 0);
+  } else {
+    const months = [...new Set(list.map((row) => row.date.slice(0, 7)))].sort();
+    labels = months.map((month) => `${month.slice(5)}月`);
+    valueAt = (name, index) =>
+      list
+        .filter(
+          (row) =>
+            row.date.slice(0, 7) === months[index] &&
+            row.powerstationname === name,
+        )
+        .reduce((sum, row) => sum + Number(row.totalGeneration ?? 0), 0);
+    totalAt = (index) =>
+      list
+        .filter((row) => row.date.slice(0, 7) === months[index])
+        .reduce((sum, row) => sum + Number(row.totalGeneration ?? 0), 0);
+  }
+
   const series: any[] = stations.map((name, index) => ({
     barMaxWidth: 24,
-    data: dates.map((date) => {
-      const scoped = chartRows.value.filter(
-        (row) => row.date === date && row.powerstationname === name,
-      );
-      return Number(
-        scoped
-          .reduce((sum, row) => sum + Number(row.totalGeneration ?? 0), 0)
-          .toFixed(2),
-      );
-    }),
+    data: labels.map((_, i) => Number(valueAt(name, i).toFixed(2))),
     itemStyle: { color: palette[index % palette.length] },
     name,
     type: 'bar',
   }));
   series.push({
-    data: dates.map((date) => {
-      const scoped = chartRows.value.filter((row) => row.date === date);
-      return Number(
-        scoped
-          .reduce((sum, row) => sum + Number(row.totalGeneration ?? 0), 0)
-          .toFixed(2),
-      );
-    }),
+    data: labels.map((_, i) => Number(totalAt(i).toFixed(2))),
     itemStyle: { color: '#ff4d4f' },
     lineStyle: { width: 2 },
     name: '合计趋势',
@@ -249,16 +321,8 @@ async function renderChart() {
     series,
     tooltip: { trigger: 'axis' },
     xAxis: {
-      axisLabel: {
-        formatter: (value: string) =>
-          unit.value === 'year'
-            ? value.slice(0, 4)
-            : unit.value === 'month'
-              ? value.slice(0, 7)
-              : value.slice(5),
-      },
       axisLine: { lineStyle: { color: '#d9d9d9' } },
-      data: dates,
+      data: labels,
       type: 'category',
     },
     yAxis: {
@@ -272,7 +336,6 @@ async function renderChart() {
 
 async function loadAll() {
   await fetchRows();
-  await fetchChartRows();
 }
 
 function handleQuery() {
@@ -285,12 +348,15 @@ function handleReset() {
   filters.date = undefined;
   unit.value = 'day';
   pagination.current = 1;
+  pagination.pageSize = 10;
   loadAll();
 }
 
 function handleUnitChange() {
   filters.date = undefined;
   pagination.current = 1;
+  pagination.pageSize =
+    unit.value === 'year' ? 12 : unit.value === 'month' ? 31 : 10;
   loadAll();
 }
 
@@ -400,11 +466,11 @@ onMounted(async () => {
 
       <Table
         :columns="columns"
-        :data-source="rows"
+        :data-source="pagedRows"
         :loading="loading"
         :locale="tableLocale"
         :pagination="paginationConfig"
-        :scroll="{ x: 1800 }"
+        :scroll="{ x: unit === 'day' ? 1800 : 520 }"
         row-key="_key"
         size="middle"
       />
@@ -416,7 +482,7 @@ onMounted(async () => {
             柱状图：各电站发电量；曲线：所选电站合计趋势
           </div>
         </div>
-        <EchartsUI v-if="chartRows.length > 0" ref="chartRef" height="340px" />
+        <EchartsUI v-if="scopedRows.length > 0" ref="chartRef" height="340px" />
         <Empty v-else description="暂无发电量数据" />
       </div>
   </OamTablePageLayout>

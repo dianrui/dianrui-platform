@@ -475,20 +475,24 @@ export interface AofeiPowerGenerationRow {
 export const aofeiPowerGenerationRows: AofeiPowerGenerationRow[] = (() => {
   const rows: AofeiPowerGenerationRow[] = [];
   POWERSTATIONS.forEach((ps, idx) => {
-    for (let day = 1; day <= 30; day++) {
-      rows.push({
-        createdDate: `2026-09-${pad(day)} 10:00:00`,
-        date: `2026-09-${pad(day)}`,
-        dph: Math.round((90 + day * 0.8) * 10) / 10,
-        generation:
-          Math.round((48000 + day * 520 + idx * 1500) * 10) / 10,
-        installCapacity: 500 + idx * 350,
-        lossEnergy: Math.round((600 + day * 8 + idx * 40) * 10) / 10,
-        moduleType: idx % 2 === 0 ? '单晶硅' : '多晶硅',
-        powerstationname: ps.name,
-        stringDispersion:
-          Math.round((2.4 + ((day * 7 + idx) % 30) / 10) * 10) / 10,
-      });
+    for (let month = 1; month <= 12; month++) {
+      const daysInMonth = new Date(2026, month, 0).getDate();
+      for (let day = 1; day <= daysInMonth; day++) {
+        rows.push({
+          createdDate: `2026-${pad(month)}-${pad(day)} 10:00:00`,
+          date: `2026-${pad(month)}-${pad(day)}`,
+          dph: Math.round((90 + day * 0.8) * 10) / 10,
+          generation:
+            Math.round((48000 + month * 900 + day * 520 + idx * 1500) * 10) /
+            10,
+          installCapacity: 500 + idx * 350,
+          lossEnergy: Math.round((600 + day * 8 + idx * 40) * 10) / 10,
+          moduleType: idx % 2 === 0 ? '单晶硅' : '多晶硅',
+          powerstationname: ps.name,
+          stringDispersion:
+            Math.round((2.4 + ((day * 7 + idx) % 30) / 10) * 10) / 10,
+        });
+      }
     }
   });
   return rows;
