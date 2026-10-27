@@ -706,34 +706,34 @@ onMounted(async () => {
           >
             <div class="flow-title">能量流动图</div>
             <div class="energy-flow">
-              <div class="energy-connector energy-connector--1"></div>
-              <div class="energy-connector energy-connector--2"></div>
-              <div class="energy-connector energy-connector--3"></div>
-              <div class="energy-node">
+              <div class="energy-wire energy-wire--pv"></div>
+              <div class="energy-wire energy-wire--grid"></div>
+              <div class="energy-wire energy-wire--branch"></div>
+              <div class="energy-node energy-node--pv">
                 <div class="energy-circle energy-circle--pv">
                   <AofeiIcon color="#1677ff" name="guangfu" :size="38" />
                 </div>
+                <div class="energy-percent">{{ powerPercent }}%</div>
                 <div class="energy-name">光伏板组件</div>
                 <div class="energy-desc">直流功率：{{ energy?.p ?? 0 }}kw</div>
                 <div class="energy-desc">
                   装机容量：{{ energy?.installCapacity ?? 0 }}kWp
                 </div>
               </div>
-              <div class="energy-node">
+              <div class="energy-node energy-node--inverter">
                 <div class="energy-circle energy-circle--inverter">
                   <AofeiIcon color="#52c41a" name="nibianqi" :size="38" />
                 </div>
                 <div class="energy-name">逆变器</div>
                 <div class="energy-desc">直流功率：{{ energy?.pdc ?? 0 }}kw</div>
               </div>
-              <div class="energy-node">
+              <div class="energy-node energy-node--load">
                 <div class="energy-circle energy-circle--load">
                   <AofeiIcon color="#ff7875" name="lsyd" :size="34" />
                 </div>
                 <div class="energy-name energy-name--load">用电</div>
-                <div class="energy-load-value">{{ powerPercent }}%</div>
               </div>
-              <div class="energy-node">
+              <div class="energy-node energy-node--grid">
                 <div class="energy-circle energy-circle--grid">
                   <AofeiIcon color="#69b1ff" name="zu" :size="34" />
                 </div>
@@ -1184,19 +1184,35 @@ onMounted(async () => {
 
 .energy-flow {
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: start;
-  min-height: 278px;
-  padding: 42px 24px 20px;
+  min-height: 330px;
 }
 
 .energy-node {
+  position: absolute;
+  top: 38px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 0;
+  width: 160px;
   text-align: center;
+  transform: translateX(-50%);
+}
+
+.energy-node--pv {
+  left: 14%;
+}
+
+.energy-node--inverter {
+  left: 44%;
+}
+
+.energy-node--grid {
+  left: 88%;
+}
+
+.energy-node--load {
+  top: 190px;
+  left: 64%;
 }
 
 .energy-circle {
@@ -1224,8 +1240,14 @@ onMounted(async () => {
   background: #fff1f0;
 }
 
+.energy-percent {
+  margin-top: 5px;
+  font-size: 13px;
+  color: #1677ff;
+}
+
 .energy-name {
-  margin-top: 12px;
+  margin-top: 6px;
   font-size: 14px;
   color: #595959;
 }
@@ -1240,36 +1262,34 @@ onMounted(async () => {
   color: #8c8c8c;
 }
 
-.energy-load-value {
-  margin-top: 4px;
-  font-size: 12px;
-  color: #ff7875;
-}
-
-.energy-connector {
+.energy-wire {
   position: absolute;
-  top: 79px;
+  top: 75px;
   height: 0;
   border-top: 2px dashed #52c41a;
 }
 
-.energy-connector--1 {
-  left: 16%;
+.energy-wire--pv {
+  left: 20%;
   width: 18%;
 }
 
-.energy-connector--2 {
-  left: 41%;
-  width: 18%;
+.energy-wire--grid {
+  left: 50%;
+  width: 32%;
 }
 
-.energy-connector--3 {
-  left: 66%;
-  width: 18%;
+.energy-wire--branch {
+  top: 75px;
+  left: 64%;
+  width: 0;
+  height: 112px;
+  border-top: 0;
+  border-left: 2px dashed #52c41a;
 }
 
-.energy-connector::before,
-.energy-connector::after {
+.energy-wire::before,
+.energy-wire::after {
   position: absolute;
   top: -4px;
   width: 6px;
@@ -1279,12 +1299,19 @@ onMounted(async () => {
   border-radius: 50%;
 }
 
-.energy-connector::before {
+.energy-wire::before {
   left: 0;
 }
 
-.energy-connector::after {
+.energy-wire::after {
   right: 0;
+}
+
+.energy-wire--branch::after {
+  top: auto;
+  right: auto;
+  bottom: 0;
+  left: -4px;
 }
 
 .energy-kpis {
@@ -1536,11 +1563,29 @@ onMounted(async () => {
   }
 
   .energy-flow {
-    padding: 28px 12px 18px;
+    min-height: 340px;
   }
 
-  .energy-connector {
-    min-width: 18px;
+  .energy-node {
+    width: 110px;
+  }
+
+  .energy-circle {
+    width: 60px;
+    height: 60px;
+  }
+
+  .energy-wire {
+    top: 68px;
+  }
+
+  .energy-node--load {
+    top: 180px;
+  }
+
+  .energy-wire--branch {
+    top: 68px;
+    height: 104px;
   }
 
   .energy-kpis,
