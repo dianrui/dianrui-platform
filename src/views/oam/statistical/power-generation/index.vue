@@ -83,42 +83,81 @@ const scopedRows = computed(() => {
   return rows.value.filter((row) => row.date.startsWith(latest.slice(0, 4)));
 });
 
-function aggregateYearRows(list: StatisticApi.PowerGenerationRow[]) {
-  const months = new Map<string, StatisticApi.PowerGenerationRow>();
+const periodDays = computed(() => {
+  const days = scopedRows.value
+    .map((row) => Number(String(row.date ?? '').slice(-2)))
+    .filter((day) => day > 0);
+  return days.length > 0 ? Math.max(...days) : 31;
+});
+
+function pivotMonthRows(list: StatisticApi.PowerGenerationRow[]) {
+  const stations = new Map<string, Record<string, any>>();
   for (const row of list) {
-    const month = String(row.date ?? '').slice(0, 7);
-    if (!month) {
-      continue;
+    const name = String(row.powerstationname ?? '');
+    let item = stations.get(name);
+    if (!item) {
+      item = { _key: name, powerstationname: name, totalGeneration: 0 };
+      for (let day = 1; day <= periodDays.value; day++) {
+        item[`day${day}`] = 0;
+      }
+      stations.set(name, item);
     }
-    const key = `${row.powerstationname}-${month}`;
-    const existing = months.get(key);
-    if (existing) {
-      existing.totalGeneration = Number(
+    const day = Number(String(row.date ?? '').slice(-2));
+    if (day > 0) {
+      item[`day${day}`] = Number(
+        (Number(item[`day${day}`] ?? 0) + Number(row.totalGeneration ?? 0)).toFixed(
+          2,
+        ),
+      );
+    }
+    item.totalGeneration = Number(
+      (Number(item.totalGeneration ?? 0) + Number(row.totalGeneration ?? 0)).toFixed(
+        2,
+      ),
+    );
+  }
+  return [...stations.values()];
+}
+
+function pivotYearRows(list: StatisticApi.PowerGenerationRow[]) {
+  const stations = new Map<string, Record<string, any>>();
+  for (const row of list) {
+    const name = String(row.powerstationname ?? '');
+    let item = stations.get(name);
+    if (!item) {
+      item = { _key: name, powerstationname: name, totalGeneration: 0 };
+      for (let month = 1; month <= 12; month++) {
+        item[`month${month}`] = 0;
+      }
+      stations.set(name, item);
+    }
+    const month = Number(String(row.date ?? '').slice(5, 7));
+    if (month > 0) {
+      item[`month${month}`] = Number(
         (
-          Number(existing.totalGeneration ?? 0) +
+          Number(item[`month${month}`] ?? 0) +
           Number(row.totalGeneration ?? 0)
         ).toFixed(2),
       );
-    } else {
-      months.set(key, {
-        ...row,
-        _key: key,
-        date: month,
-        hours: [],
-        totalGeneration: Number(Number(row.totalGeneration ?? 0).toFixed(2)),
-      });
     }
+    item.totalGeneration = Number(
+      (Number(item.totalGeneration ?? 0) + Number(row.totalGeneration ?? 0)).toFixed(
+        2,
+      ),
+    );
   }
-  return [...months.values()].sort(
-    (a, b) =>
-      String(a.powerstationname).localeCompare(String(b.powerstationname)) ||
-      String(a.date).localeCompare(String(b.date)),
-  );
+  return [...stations.values()];
 }
 
-const displayRows = computed(() =>
-  unit.value === 'year' ? aggregateYearRows(scopedRows.value) : scopedRows.value,
-);
+const displayRows = computed(() => {
+  if (unit.value === 'month') {
+    return pivotMonthRows(scopedRows.value);
+  }
+  if (unit.value === 'year') {
+    return pivotYearRows(scopedRows.value);
+  }
+  return scopedRows.value;
+});
 
 const pagedRows = computed(() => {
   const start = (pagination.current - 1) * pagination.pageSize;
@@ -136,6 +175,26 @@ const columns = computed(() => {
           width: 62,
         }))
       : [];
+  const monthColumns =
+    unit.value === 'month'
+      ? Array.from({ length: periodDays.value }, (_, index) => ({
+          align: 'right' as const,
+          dataIndex: `day${index + 1}`,
+          key: `day${index + 1}`,
+          title: `${index + 1}日`,
+          width: 70,
+        }))
+      : [];
+  const yearColumns =
+    unit.value === 'year'
+      ? Array.from({ length: 12 }, (_, index) => ({
+          align: 'right' as const,
+          dataIndex: `month${index + 1}`,
+          key: `month${index + 1}`,
+          title: `${index + 1}月`,
+          width: 66,
+        }))
+      : [];
   return [
     {
       dataIndex: 'powerstationname',
@@ -143,16 +202,22 @@ const columns = computed(() => {
       fixed: 'left' as const,
       key: 'powerstationname',
       title: '电站名称',
-      width: 240,
+      width: unit.value === 'year' ? 200 : 240,
     },
-    {
-      dataIndex: 'date',
-      fixed: 'left' as const,
-      key: 'date',
-      title: unit.value === 'year' ? '月份' : '日期',
-      width: 116,
-    },
+    ...(unit.value === 'day'
+      ? [
+          {
+            dataIndex: 'date',
+            fixed: 'left' as const,
+            key: 'date',
+            title: '日期',
+            width: 116,
+          },
+        ]
+      : []),
     ...hourColumns,
+    ...monthColumns,
+    ...yearColumns,
     {
       align: 'right' as const,
       dataIndex: 'totalGeneration',
@@ -264,7 +329,7 @@ async function renderChart() {
       );
   } else if (unit.value === 'month') {
     const dates = [...new Set(list.map((row) => row.date))].sort();
-    labels = dates.map((date) => date.slice(5));
+    labels = dates.map((date) => `${Number(date.slice(-2))}日`);
     valueAt = (name, index) =>
       list
         .filter(
@@ -278,7 +343,7 @@ async function renderChart() {
         .reduce((sum, row) => sum + Number(row.totalGeneration ?? 0), 0);
   } else {
     const months = [...new Set(list.map((row) => row.date.slice(0, 7)))].sort();
-    labels = months.map((month) => `${month.slice(5)}月`);
+    labels = months.map((month) => `${Number(month.slice(5))}月`);
     valueAt = (name, index) =>
       list
         .filter(
@@ -355,8 +420,7 @@ function handleReset() {
 function handleUnitChange() {
   filters.date = undefined;
   pagination.current = 1;
-  pagination.pageSize =
-    unit.value === 'year' ? 12 : unit.value === 'month' ? 31 : 10;
+  pagination.pageSize = 10;
   loadAll();
 }
 
@@ -470,7 +534,7 @@ onMounted(async () => {
         :loading="loading"
         :locale="tableLocale"
         :pagination="paginationConfig"
-        :scroll="{ x: unit === 'day' ? 1800 : 520 }"
+        :scroll="{ x: unit === 'day' ? 1800 : unit === 'month' ? 2600 : 1200 }"
         row-key="_key"
         size="middle"
       />
