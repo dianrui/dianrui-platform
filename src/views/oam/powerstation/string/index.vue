@@ -706,9 +706,14 @@ onMounted(async () => {
   }
 }
 
-.ant-table-row-expand-icon-cell {
+ :deep(.ant-table-row-expand-icon-cell) {
   width: 44px;
   padding: 0 8px !important;
+  text-align: center;
+}
+
+:deep(.ant-table-row-expand-icon-cell .ant-table-row-expand-icon) {
+  margin: 0 auto;
 }
 
 .string-expanded {
@@ -740,9 +745,14 @@ onMounted(async () => {
 }
 
 @media (max-width: 767px) {
-  .ant-table-row-expand-icon-cell {
+   :deep(.ant-table-row-expand-icon-cell) {
   width: 44px;
   padding: 0 8px !important;
+  text-align: center;
+}
+
+:deep(.ant-table-row-expand-icon-cell .ant-table-row-expand-icon) {
+  margin: 0 auto;
 }
 
 .string-expanded {
