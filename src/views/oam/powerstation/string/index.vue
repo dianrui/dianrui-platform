@@ -1051,6 +1051,16 @@ onMounted(async () => {
   border-radius: 6px;
 }
 
+.suspect-filter :deep(.ant-input-affix-wrapper) {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 6px;
+}
+
+.suspect-filter :deep(.ant-input-affix-wrapper .ant-input) {
+  height: 32px;
+}
+
 .suspect-filter :deep(.ant-input-number-input) {
   height: 32px;
 }
