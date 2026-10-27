@@ -67,7 +67,7 @@ const powerTab = ref('station');
 const powerRange = ref<'day' | 'month'>('day');
 const cleanTab = ref('start');
 const inverterOptions = ref<Array<{ label: string; value: string }>>([]);
-const inverterSn = ref('');
+const inverterSn = ref<string[]>([]);
 
 const historyPeriod = ref<'all' | 'month' | 'year'>('month');
 const historyMonth = ref('2026-10');
@@ -392,7 +392,7 @@ async function loadInverters() {
   inverterOptions.value = devices
     .filter((d: MonitorApi.MonitorDevice) => d.deviceType === 'inverter')
     .map((d: MonitorApi.MonitorDevice) => ({ label: d.name, value: d.sn }));
-  inverterSn.value = inverterOptions.value[0]?.value ?? '';
+  inverterSn.value = inverterOptions.value.map((item) => item.value);
 }
 
 async function loadPowerChart() {
@@ -410,26 +410,72 @@ async function loadPowerChart() {
     timeType: powerRange.value,
   };
   const list =
-    powerTab.value === 'inverter' && inverterSn.value
-      ? await getGeneratedPowerOfInverter({
-          ...params,
-          inverterSn: inverterSn.value,
-        })
-      : await getGeneratedPowerOfStation(params);
+    powerTab.value === 'station'
+      ? await getGeneratedPowerOfStation(params)
+      : undefined;
 
+  if (powerTab.value === 'station') {
+    renderPowerChart({
+      grid: { bottom: 30, containLabel: true, left: 10, right: 20, top: 30 },
+      series: [
+        {
+          areaStyle: { opacity: 0.12 },
+          data: (list ?? []).map((p) => p.actualPower),
+          name: $t(`${DM}.power`),
+          smooth: true,
+          type: 'line',
+        },
+      ],
+      tooltip: { trigger: 'axis' },
+      xAxis: { data: (list ?? []).map((p) => p.time), type: 'category' },
+      yAxis: { name: 'kW', type: 'value' },
+    });
+    return;
+  }
+
+  const selected = inverterSn.value;
+  if (selected.length === 0) {
+    renderPowerChart({ series: [], xAxis: { data: [], type: 'category' } });
+    return;
+  }
+  const results = await Promise.all(
+    selected.map((sn) =>
+      getGeneratedPowerOfInverter({ ...params, inverterSn: sn }),
+    ),
+  );
+  const labels = results[0]?.map((p) => p.time) ?? [];
+  const palette = [
+    '#1677ff',
+    '#13c2c2',
+    '#52c41a',
+    '#faad14',
+    '#ff7a45',
+    '#8b5cf6',
+    '#eb2f96',
+    '#2f54eb',
+    '#a0d911',
+    '#fa541c',
+  ];
+  const labelOf = (sn: string) =>
+    inverterOptions.value.find((item) => item.value === sn)?.label ?? sn;
   renderPowerChart({
-    grid: { bottom: 30, containLabel: true, left: 10, right: 20, top: 30 },
-    series: [
-      {
-        areaStyle: { opacity: 0.12 },
-        data: (list ?? []).map((p) => p.actualPower),
-        name: $t(`${DM}.power`),
-        smooth: true,
-        type: 'line',
-      },
-    ],
+    grid: { bottom: 30, containLabel: true, left: 10, right: 20, top: 46 },
+    legend: {
+      data: selected.map(labelOf),
+      top: 4,
+      type: 'scroll',
+    },
+    series: selected.map((sn, index) => ({
+      data: (results[index] ?? []).map((p) => p.actualPower),
+      itemStyle: { color: palette[index % palette.length] },
+      lineStyle: { width: 2 },
+      name: labelOf(sn),
+      showSymbol: false,
+      smooth: true,
+      type: 'line',
+    })),
     tooltip: { trigger: 'axis' },
-    xAxis: { data: (list ?? []).map((p) => p.time), type: 'category' },
+    xAxis: { data: labels, type: 'category' },
     yAxis: { name: 'kW', type: 'value' },
   });
 }
@@ -763,7 +809,7 @@ onMounted(async () => {
               </div>
               <div class="forecast-grid">
                 <div
-                  v-for="(day, idx) in forecast.slice(0, 4)"
+                  v-for="(day, idx) in forecast.slice(0, 5)"
                   :key="day.date"
                   class="forecast-day"
                 >
@@ -878,6 +924,9 @@ onMounted(async () => {
             <Select
               v-if="powerTab === 'inverter'"
               v-model:value="inverterSn"
+              allow-clear
+              :max-tag-count="2"
+              mode="multiple"
               :options="inverterOptions"
               class="inverter-select"
               placeholder="请选择逆变器"
@@ -1123,8 +1172,9 @@ onMounted(async () => {
 
 .station-main-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 250px;
+  grid-template-columns: minmax(0, 1fr) 300px;
   gap: 16px;
+  align-items: start;
 }
 
 .station-card {
@@ -1302,13 +1352,13 @@ onMounted(async () => {
 }
 
 .forecast-card {
-  flex: 0 0 253px;
-  min-height: 253px;
+  flex: 0 0 250px;
+  min-height: 250px;
 }
 
 .cleaning-card {
-  flex: 0 0 181px;
-  min-height: 181px;
+  flex: 0 0 497px;
+  min-height: 497px;
 }
 
 .section-head {
@@ -1343,7 +1393,7 @@ onMounted(async () => {
 
 .forecast-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   text-align: center;
 }
@@ -1466,7 +1516,7 @@ onMounted(async () => {
 }
 
 .inverter-select {
-  width: 170px;
+  width: 300px;
 }
 
 @media (max-width: 1200px) {
