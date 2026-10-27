@@ -3,47 +3,58 @@ import type { AnalysisApi } from '#/api/oam/analysis';
 import type { EchartsUIType } from '@vben/plugins/echarts';
 
 import type { TableColumnsType } from 'ant-design-vue';
+import type { Dayjs } from 'dayjs';
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
-import { IconifyIcon } from '@vben/icons';
+import { Pencil, RotateCw } from '@vben/icons';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
   Button,
   Card,
+  DatePicker,
+  Empty,
   Form,
   FormItem,
-  Input,
   message,
+  Switch,
   Table,
-  Tag,
+  TabPane,
+  Tabs,
   Tree,
 } from 'ant-design-vue';
+import dayjs from 'dayjs';
 
-import { getAreaSiteTree, getCleaningPage } from '#/api/oam/analysis';
-import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import { getCleaningPage } from '#/api/oam/analysis';
 
 defineOptions({ name: 'PowerPlantCleaningAnalysis' });
 
-interface RegionTreeNode {
-  children?: RegionTreeNode[];
-  count: number;
+interface RegionNode {
+  children?: RegionNode[];
+  isStation?: boolean;
   key: string;
+  row?: AnalysisApi.CleaningRow;
   title: string;
 }
 
 const rows = ref<AnalysisApi.CleaningRow[]>([]);
 const loading = ref(false);
-const keyword = ref('');
-const appliedKeyword = ref('');
-const treeData = ref<RegionTreeNode[]>([]);
-const selectedKeys = ref<Array<number | string>>([]);
-const regionKeyword = ref('');
+const treeData = ref<RegionNode[]>([]);
+const expandedKeys = ref<string[]>([]);
+const selectedKeys = ref<string[]>([]);
 const selectedRow = ref<AnalysisApi.CleaningRow | null>(null);
+const regionKeyword = ref('');
+const activeTab = ref('curve');
+const chartMetric = ref<'generation' | 'loss'>('loss');
+const showPollute = ref(true);
 const detailChartRef = ref<EchartsUIType>();
-const { renderEcharts: renderDetailChart } = useEcharts(detailChartRef);
+const { renderEcharts } = useEcharts(detailChartRef);
+const dateRange = ref<[Dayjs, Dayjs]>([
+  dayjs().subtract(1, 'month'),
+  dayjs(),
+]);
 
 const columns: TableColumnsType<AnalysisApi.CleaningRow> = [
   {
@@ -98,17 +109,89 @@ const columns: TableColumnsType<AnalysisApi.CleaningRow> = [
   },
 ];
 
-function mapNode(node: AnalysisApi.AreaSiteNode): RegionTreeNode {
-  const children = (node.children ?? []).map((child) => mapNode(child));
-  return {
-    children: children.length > 0 ? children : undefined,
-    count: Number(node.count ?? 0),
-    key: node.uuid || node.id,
-    title: node.regionname,
-  };
+function regionParts(region?: string): [string, string] {
+  const text = String(region ?? '').trim();
+  if (!text) {
+    return ['其他', '其他'];
+  }
+  const match = text.match(/^(.+?(?:省|自治区|市))(.+?(?:市|自治州|地区))?/);
+  if (!match) {
+    return ['其他', text];
+  }
+  const province = match[1] || '其他';
+  const city =
+    match[2]?.trim() ||
+    (/^(北京市|上海市|天津市|重庆市)$/.test(province) ? province : '其他');
+  return [province, city];
 }
 
-function findNode(nodes: RegionTreeNode[], key?: string): RegionTreeNode | undefined {
+function buildTree(list: AnalysisApi.CleaningRow[]): RegionNode[] {
+  const provinceMap = new Map<string, RegionNode>();
+  for (const row of list) {
+    const [province, city] = regionParts(row.provincecitydistrict);
+    const provinceKey = `province:${province}`;
+    let provinceNode = provinceMap.get(provinceKey);
+    if (!provinceNode) {
+      provinceNode = {
+        children: [],
+        key: provinceKey,
+        title: province,
+      };
+      provinceMap.set(provinceKey, provinceNode);
+    }
+    const cityKey = `city:${province}/${city}`;
+    let cityNode = provinceNode.children?.find((item) => item.key === cityKey);
+    if (!cityNode) {
+      cityNode = {
+        children: [],
+        key: cityKey,
+        title: city,
+      };
+      provinceNode.children?.push(cityNode);
+    }
+    cityNode.children?.push({
+      isStation: true,
+      key: `station:${row.siteName}`,
+      row,
+      title: String(row.siteName ?? '-'),
+    });
+  }
+  return [...provinceMap.values()];
+}
+
+function filterTree(nodes: RegionNode[], keyword: string): RegionNode[] {
+  if (!keyword) {
+    return nodes;
+  }
+  const result: RegionNode[] = [];
+  for (const node of nodes) {
+    if (node.title.toLowerCase().includes(keyword)) {
+      result.push(node);
+      continue;
+    }
+    const children = filterTree(node.children ?? [], keyword);
+    if (children.length > 0) {
+      result.push({ ...node, children });
+    }
+  }
+  return result;
+}
+
+function collectExpandable(nodes: RegionNode[]): string[] {
+  const keys: string[] = [];
+  const walk = (list: RegionNode[]) => {
+    for (const node of list) {
+      if (node.children?.length) {
+        keys.push(node.key);
+        walk(node.children);
+      }
+    }
+  };
+  walk(nodes);
+  return keys;
+}
+
+function findNode(nodes: RegionNode[], key?: string): RegionNode | undefined {
   if (!key) {
     return undefined;
   }
@@ -124,165 +207,48 @@ function findNode(nodes: RegionTreeNode[], key?: string): RegionTreeNode | undef
   return undefined;
 }
 
-function filterRegionTree(
-  nodes: RegionTreeNode[],
-  keyword: string,
-): RegionTreeNode[] {
-  if (!keyword) {
-    return nodes;
+function collectRows(node?: RegionNode): AnalysisApi.CleaningRow[] {
+  if (!node) {
+    return rows.value;
   }
-  const result: RegionTreeNode[] = [];
-  for (const node of nodes) {
-    if (node.title.toLowerCase().includes(keyword)) {
-      result.push(node);
-      continue;
-    }
-    const children = filterRegionTree(node.children ?? [], keyword);
-    if (children.length > 0) {
-      result.push({ ...node, children });
-    }
+  if (node.row) {
+    return [node.row];
   }
-  return result;
+  return (node.children ?? []).flatMap((child) => collectRows(child));
 }
 
-const filteredRegionTree = computed(() =>
-  filterRegionTree(treeData.value, regionKeyword.value.trim().toLowerCase()),
+const filteredTree = computed(() =>
+  filterTree(treeData.value, regionKeyword.value.trim().toLowerCase()),
 );
 
-const regionCount = computed(() => {
-  let count = 0;
-  const walk = (nodes: RegionTreeNode[]) => {
-    for (const node of nodes) {
-      count += 1;
-      walk(node.children ?? []);
-    }
-  };
-  walk(treeData.value);
-  return count;
-});
+const selectedNode = computed(() =>
+  findNode(treeData.value, selectedKeys.value[0]),
+);
 
-const selectedRegion = computed(() => {
-  const key = selectedKeys.value[0];
-  return key === undefined ? undefined : findNode(treeData.value, String(key));
-});
-
-const filteredRows = computed(() => {
-  let list = [...rows.value];
-  const word = appliedKeyword.value.trim().toLowerCase();
-  if (word) {
-    list = list.filter((row) =>
-      String(row.siteName ?? '').toLowerCase().includes(word),
-    );
-  }
-  const region = selectedRegion.value;
-  if (region) {
-    list = list.filter(
-      (row) =>
-        row.siteName === region.title ||
-        String(row.provincecitydistrict ?? '').includes(region.title),
-    );
-  }
-  return list;
-});
-
-const summary = computed(() => {
-  const list = filteredRows.value;
-  const totalCapacity = list.reduce(
-    (sum, row) => sum + Number(row.installcapacity ?? 0),
-    0,
-  );
-  const totalLoss = list.reduce(
-    (sum, row) => sum + Number(row.lossEnergyTotal ?? 0),
-    0,
-  );
-  const avgPollute = list.length
-    ? list.reduce((sum, row) => sum + Number(row.pollute ?? 0), 0) / list.length
-    : 0;
-  const recommendCount = list.filter(
+const recommendedCount = computed(() =>
+  collectRows(selectedNode.value).filter(
     (row) => row.DoYouRecommendCleaning === '是',
-  ).length;
-  return {
-    avgPollute: avgPollute.toFixed(2),
-    recommendCount,
-    totalCapacity: totalCapacity.toFixed(2),
-    totalLoss: totalLoss.toFixed(2),
-  };
-});
+  ).length,
+);
+
+const cleaningCost = computed(() =>
+  formatNumber(
+    Number(selectedRow.value?.installcapacity ?? 0) * 3000,
+  ),
+);
 
 function formatNumber(value: number | string | undefined) {
   return Number(value ?? 0).toFixed(2);
 }
 
-function selectStation(row: AnalysisApi.CleaningRow) {
-  selectedRow.value = row;
-}
-
-watch(selectedRow, async (row) => {
-  if (!row) {
-    return;
-  }
-  await nextTick();
-  const base = Number(row.pollute ?? 0);
-  const factors = [0.72, 0.78, 0.84, 0.9, 0.96, 1];
-  await renderDetailChart({
-    grid: { bottom: 28, left: 42, right: 18, top: 30 },
-    series: [
-      {
-        areaStyle: { opacity: 0.12 },
-        data: factors.map((factor) => Number((base * factor).toFixed(2))),
-        itemStyle: { color: '#1890ff' },
-        name: '污染度',
-        smooth: true,
-        type: 'line',
-      },
-    ],
-    tooltip: { trigger: 'axis' },
-    xAxis: {
-      axisLine: { lineStyle: { color: '#d9d9d9' } },
-      data: ['第1周', '第2周', '第3周', '第4周', '第5周', '当前'],
-      type: 'category',
-    },
-    yAxis: {
-      axisLine: { show: false },
-      name: '污染度 %',
-      splitLine: { lineStyle: { color: '#f0f0f0' } },
-      type: 'value',
-    },
-  });
-});
-
-watch(filteredRows, (list) => {
-  if (
-    selectedRow.value &&
-    !list.some((row) => row.siteName === selectedRow.value?.siteName)
-  ) {
-    selectedRow.value = null;
-  }
-});
-
-function applyFilter() {
-  appliedKeyword.value = keyword.value;
-}
-
 function handleReset() {
-  keyword.value = '';
-  appliedKeyword.value = '';
+  dateRange.value = [dayjs().subtract(1, 'month'), dayjs()];
   selectedKeys.value = [];
   selectedRow.value = null;
 }
 
-async function load() {
-  loading.value = true;
-  try {
-    const [body, tree] = await Promise.all([
-      getCleaningPage({ current: 1, pageSize: 1000 }),
-      getAreaSiteTree().catch(() => [] as AnalysisApi.AreaSiteNode[]),
-    ]);
-    rows.value = body?.data ?? [];
-    treeData.value = (tree ?? []).map((node) => mapNode(node));
-  } finally {
-    loading.value = false;
-  }
+function handleQuery() {
+  renderChart();
 }
 
 function handleRefresh() {
@@ -290,232 +256,280 @@ function handleRefresh() {
   message.success('刷新成功');
 }
 
-function exportCsv() {
-  if (filteredRows.value.length === 0) {
-    message.warning('暂无可导出的数据');
+function handleEditRegion() {
+  message.info('地区编辑功能建设中');
+}
+
+watch(selectedKeys, (keys) => {
+  const node = findNode(treeData.value, keys[0]);
+  selectedRow.value = node?.row ?? null;
+});
+
+watch(regionKeyword, () => {
+  expandedKeys.value = collectExpandable(filteredTree.value);
+});
+
+watch([selectedRow, dateRange, chartMetric, showPollute], async () => {
+  await nextTick();
+  await renderChart();
+});
+
+async function renderChart() {
+  const row = selectedRow.value;
+  if (!row) {
     return;
   }
-  const header = [
-    '电站名称',
-    '所在地区',
-    '装机容量 (kWp)',
-    '累计损失发电量 (kWh)',
-    '度电单价 (元/kWh)',
-    '累计损失电费 (元)',
-    '电站污染度',
-    '是否建议清洗',
+  const start = dateRange.value?.[0] ?? dayjs().subtract(1, 'month');
+  const end = dateRange.value?.[1] ?? dayjs();
+  const days = Math.max(Math.min(end.diff(start, 'day') + 1, 31), 1);
+  const labels = Array.from({ length: days }, (_, index) =>
+    start.add(index, 'day').format('MM-DD'),
+  );
+  const lossBase = Number(row.lossEnergyTotal ?? 0) / days;
+  const generationBase = Number(row.installcapacity ?? 0) * 4;
+  const pollutionBase = Number(row.pollute ?? 0);
+  const factor = (index: number) => 0.72 + ((index * 7) % 11) / 20;
+  const lossData = labels.map((_, index) =>
+    Number((lossBase * factor(index)).toFixed(2)),
+  );
+  const generationData = labels.map((_, index) =>
+    Number((generationBase * factor(index)).toFixed(2)),
+  );
+  const pollutionData = labels.map((_, index) =>
+    Number((pollutionBase * (0.78 + ((index * 3) % 7) / 25)).toFixed(2)),
+  );
+
+  const primaryData =
+    chartMetric.value === 'loss' ? lossData : generationData;
+  const primaryName =
+    chartMetric.value === 'loss' ? '当日损失电费（元）' : '当日发电量（kWh）';
+  const series: any[] = [
+    {
+      areaStyle: { opacity: 0.1 },
+      data: primaryData,
+      itemStyle: { color: '#8b5cf6' },
+      name: primaryName,
+      smooth: true,
+      type: 'line',
+    },
   ];
-  const body = filteredRows.value.map((row) => [
-    row.siteName ?? '',
-    row.provincecitydistrict ?? '',
-    row.installcapacity ?? '',
-    row.lossEnergyTotal ?? '',
-    row.priceEnergy ?? '',
-    row.lossIncomeTotal ?? '',
-    row.pollute ?? '',
-    row.DoYouRecommendCleaning ?? '',
-  ]);
-  const csv = [header, ...body]
-    .map((cells) =>
-      cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
-    )
-    .join('\r\n');
-  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `电站清洗分析-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  message.success(`已导出 ${filteredRows.value.length} 条数据`);
+  if (showPollute.value) {
+    series.push({
+      data: pollutionData,
+      itemStyle: { color: '#14b8a6' },
+      name: '电站污染度（%）',
+      smooth: true,
+      type: 'line',
+      yAxisIndex: 1,
+    });
+  }
+
+  await renderEcharts({
+    grid: { bottom: 32, left: 46, right: 46, top: 24 },
+    series,
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      axisLine: { lineStyle: { color: '#d9d9d9' } },
+      data: labels,
+      type: 'category',
+    },
+    yAxis: [
+      {
+        axisLine: { show: false },
+        name: chartMetric.value === 'loss' ? '损失电费（元）' : '发电量（kWh）',
+        splitLine: { lineStyle: { color: '#f0f0f0' } },
+        type: 'value',
+      },
+      {
+        axisLine: { show: false },
+        max: Math.max(pollutionBase * 1.5, 1),
+        name: '污染度（%）',
+        splitLine: { show: false },
+        type: 'value',
+      },
+    ],
+  });
+}
+
+async function load() {
+  loading.value = true;
+  try {
+    const body = await getCleaningPage({ current: 1, pageSize: 1000 });
+    rows.value = body?.data ?? [];
+    treeData.value = buildTree(rows.value);
+    expandedKeys.value = collectExpandable(treeData.value);
+    if (selectedKeys.value[0]) {
+      const node = findNode(treeData.value, selectedKeys.value[0]);
+      selectedRow.value = node?.row ?? null;
+    }
+  } finally {
+    loading.value = false;
+  }
 }
 
 onMounted(load);
 </script>
 
 <template>
-  <Page auto-content-height>
-    <div class="flex h-full flex-col gap-3 overflow-auto pb-2">
-      <h1 class="px-1 text-xl font-semibold">电站清洗分析</h1>
-
-      <div class="flex flex-col gap-4 lg:flex-row">
-        <section
-          class="bg-card flex min-h-[560px] w-full shrink-0 flex-col rounded-md p-4 lg:w-[320px]"
-        >
-          <div class="mb-2 flex items-center justify-between">
-            <div class="text-base font-semibold">选择地区</div>
-            <span class="text-muted-foreground text-xs">
-              {{ regionCount }} 个地区
-            </span>
-          </div>
-          <Input
-            v-model:value="regionKeyword"
-            allow-clear
-            class="mb-3"
-            placeholder="请输入地区名称"
-          >
-            <template #prefix>
-              <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
-            </template>
-          </Input>
-          <div
-            class="min-h-0 flex-1 overflow-auto rounded border border-border/60 p-2"
-          >
-            <Tree
-              v-model:selected-keys="selectedKeys"
-              :tree-data="filteredRegionTree"
-              block-node
-              default-expand-all
-              show-line
+  <Page title="电站清洗分析" content-class="!p-4 xl:!p-5">
+    <div class="flex min-h-full flex-col gap-5 lg:flex-row">
+      <section
+        class="bg-card flex min-h-[620px] w-full shrink-0 flex-col rounded-md p-4 lg:w-[320px]"
+      >
+        <div class="mb-3 flex items-center justify-between">
+          <div class="text-base font-semibold">选择地区</div>
+          <div class="flex items-center gap-0.5">
+            <Button
+              size="small"
+              title="编辑地区"
+              type="text"
+              @click="handleEditRegion"
             >
-              <template #title="node">
-                <span class="flex w-full items-center justify-between gap-2">
-                  <span class="flex min-w-0 items-center gap-1.5">
-                    <IconifyIcon
-                      class="shrink-0 text-emerald-500"
-                      icon="lucide:map-pin"
-                    />
-                    <span class="truncate">{{ node.title }}</span>
-                  </span>
-                  <span
-                    v-if="Number(node.count) > 0"
-                    class="text-muted-foreground shrink-0 text-xs"
-                  >
-                    {{ node.count }}
-                  </span>
-                </span>
-              </template>
-            </Tree>
+              <Pencil class="size-4" />
+            </Button>
+            <Button size="small" title="刷新" type="text" @click="handleRefresh">
+              <RotateCw class="size-4" />
+            </Button>
           </div>
-          <div
-            class="mt-2 flex justify-between text-[11px] text-muted-foreground"
+        </div>
+
+        <Input
+          v-model:value="regionKeyword"
+          allow-clear
+          class="mb-3"
+          placeholder="请输入查询"
+        >
+          <template #prefix>
+            <span class="text-muted-foreground text-sm">🔍</span>
+          </template>
+        </Input>
+
+        <div
+          class="mb-3 rounded bg-muted-foreground/10 px-3 py-2 text-sm text-muted-foreground"
+        >
+          建议清洗的电站数量：{{ recommendedCount }} 个
+        </div>
+
+        <div class="min-h-0 flex-1 overflow-auto">
+          <Tree
+            v-model:expanded-keys="expandedKeys"
+            v-model:selected-keys="selectedKeys"
+            :tree-data="filteredTree"
+            block-node
+            show-line
           >
-            <span>按省份 / 城市 / 区县分组</span>
-            <span>共 {{ regionCount }} 个地区</span>
-          </div>
-        </section>
+            <template #title="node">
+              <span
+                class="truncate"
+                :class="node.isStation ? 'text-sm' : 'text-sm font-medium'"
+              >
+                {{ node.title }}
+              </span>
+            </template>
+          </Tree>
+        </div>
+      </section>
 
-        <div class="flex min-w-0 flex-1 flex-col gap-3">
+      <div class="flex min-w-0 flex-1 flex-col gap-5">
+        <Card
+          :bordered="false"
+          class="rounded-xl shadow-sm"
+          :body-style="{ padding: '24px' }"
+        >
+          <Form class="clean-filter" layout="inline">
+            <FormItem label="日期">
+              <DatePicker.RangePicker
+                v-model:value="dateRange"
+                class="w-[330px] max-w-full"
+                format="YYYY-MM-DD"
+                :placeholder="['开始日期', '结束日期']"
+              />
+            </FormItem>
+            <div class="filter-actions">
+              <Button @click="handleReset">重 置</Button>
+              <Button type="primary" @click="handleQuery">查 询</Button>
+            </div>
+          </Form>
+        </Card>
+
+        <Card
+          v-if="selectedRow"
+          :bordered="false"
+          class="rounded-xl shadow-sm"
+          :body-style="{ padding: '24px' }"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="truncate text-xl font-semibold">
+                {{ selectedRow.siteName }}
+              </span>
+              <span class="text-muted-foreground text-xs">
+                {{ selectedRow.provincecitydistrict }}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="clean-chip">
+                度电单价
+                <strong>{{ formatNumber(selectedRow.priceEnergy) }}</strong>
+                元/kWh
+              </span>
+              <span class="clean-chip clean-chip--green">
+                清洗单价 3000.00 元/kW × 装机容量
+                {{ formatNumber(selectedRow.installcapacity) }} kW = 清洗成本
+                {{ cleaningCost }} 元
+              </span>
+            </div>
+          </div>
+
           <div
-            class="inline-block w-fit rounded px-2 py-1 text-xs"
-            style="background-color: #f0f0f0; color: #1e1e1e"
+            class="mt-3 flex flex-wrap items-center justify-between gap-2 border-b border-border"
           >
-            建议清洗的电站数量：{{ summary.recommendCount }} 个
-          </div>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Card :bordered="false" size="small">
-              <div class="text-muted-foreground mb-2 text-xs">装机容量</div>
-              <div class="text-xl font-semibold">
-                {{ summary.totalCapacity }}<span class="text-sm">kWp</span>
-              </div>
-            </Card>
-            <Card :bordered="false" size="small">
-              <div class="text-muted-foreground mb-2 text-xs">累计损失发电量</div>
-              <div class="text-xl font-semibold">
-                {{ summary.totalLoss }}<span class="text-sm">kWh</span>
-              </div>
-            </Card>
-            <Card :bordered="false" size="small">
-              <div class="text-muted-foreground mb-2 text-xs">平均电站污染度</div>
-              <div class="text-xl font-semibold">
-                {{ summary.avgPollute }}<span class="text-sm">%</span>
-              </div>
-            </Card>
+            <Tabs v-model:active-key="activeTab" class="clean-tabs">
+              <TabPane key="curve" tab="曲线" />
+              <TabPane key="table" tab="表格" />
+              <TabPane key="string" tab="组串" />
+            </Tabs>
+            <div class="flex flex-wrap items-center gap-2 pb-2">
+              <span class="legend-item legend-item--purple">
+                {{ chartMetric === 'loss' ? '当日损失电费（元）' : '当日发电量（kWh）' }}
+              </span>
+              <span v-if="showPollute" class="legend-item legend-item--teal">
+                电站污染度（%）
+              </span>
+              <span class="legend-item legend-item--red">建议清洗</span>
+            </div>
           </div>
 
-          <Card v-if="selectedRow" :bordered="false" class="rounded-lg shadow-sm">
-            <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="text-lg font-semibold">{{ selectedRow.siteName }}</span>
-                <Tag
-                  :color="selectedRow.DoYouRecommendCleaning === '是' ? 'green' : 'default'"
-                >
-                  {{ selectedRow.DoYouRecommendCleaning || '-' }}
-                </Tag>
-                <span class="text-muted-foreground text-xs">
-                  {{ selectedRow.provincecitydistrict }}
-                </span>
-              </div>
-              <Button type="text" @click="selectedRow = null">关闭详情</Button>
+          <div v-if="activeTab === 'curve'" class="pt-3">
+            <div class="mb-1 flex flex-wrap items-center justify-end gap-2">
+              <Button
+                :type="chartMetric === 'loss' ? 'primary' : 'default'"
+                size="small"
+                @click="chartMetric = 'loss'"
+              >
+                当日损失电费
+              </Button>
+              <Button
+                :type="chartMetric === 'generation' ? 'primary' : 'default'"
+                size="small"
+                @click="chartMetric = 'generation'"
+              >
+                当日发电量
+              </Button>
+              <span class="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
+                显隐
+                <Switch v-model:checked="showPollute" size="small" />
+                电站污染度
+              </span>
             </div>
-            <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
-              <div>
-                <div class="text-muted-foreground text-xs">装机容量</div>
-                <div class="mt-1 font-semibold">
-                  {{ formatNumber(selectedRow.installcapacity) }} kWp
-                </div>
-              </div>
-              <div>
-                <div class="text-muted-foreground text-xs">累计损失发电量</div>
-                <div class="mt-1 font-semibold">
-                  {{ formatNumber(selectedRow.lossEnergyTotal) }} kWh
-                </div>
-              </div>
-              <div>
-                <div class="text-muted-foreground text-xs">累计损失电费</div>
-                <div class="mt-1 font-semibold">
-                  {{ formatNumber(selectedRow.lossIncomeTotal) }} 元
-                </div>
-              </div>
-              <div>
-                <div class="text-muted-foreground text-xs">电站污染度</div>
-                <div class="mt-1 font-semibold">
-                  {{ formatNumber(selectedRow.pollute) }}%
-                </div>
-              </div>
-              <div>
-                <div class="text-muted-foreground text-xs">度电单价</div>
-                <div class="mt-1 font-semibold">
-                  {{ formatNumber(selectedRow.priceEnergy) }} 元/kWh
-                </div>
-              </div>
-            </div>
-            <div class="mt-4">
-              <div class="mb-1 text-sm font-semibold">污染度趋势</div>
-              <EchartsUI ref="detailChartRef" height="220px" />
-            </div>
-          </Card>
+            <EchartsUI ref="detailChartRef" height="360px" />
+          </div>
 
-          <div class="min-w-0 rounded-lg bg-white p-4 shadow-sm">
-            <Form class="filter-form" layout="inline">
-              <FormItem label="电站名称">
-                <Input
-                  v-model:value="keyword"
-                  allow-clear
-                  class="filter-input"
-                  placeholder="请输入查询"
-                  @press-enter="applyFilter"
-                />
-              </FormItem>
-              <div class="filter-actions">
-                <Button @click="handleReset">重 置</Button>
-                <Button type="primary" @click="applyFilter">查 询</Button>
-              </div>
-            </Form>
-
-            <TableToolbar
-              :column-setting="false"
-              :density="false"
-              @export="exportCsv"
-              @refresh="handleRefresh"
-            />
-
+          <div v-else-if="activeTab === 'table'" class="pt-4">
             <Table
               :columns="columns"
-              :custom-row="
-                (record) => ({
-                  onClick: () => selectStation(record),
-                })
-              "
-              :data-source="filteredRows"
-              :loading="loading"
+              :data-source="[selectedRow]"
               :pagination="false"
-              :row-class-name="
-                (record) =>
-                  record.siteName === selectedRow?.siteName
-                    ? 'cleaning-row--active'
-                    : ''
-              "
               :scroll="{ x: 1200 }"
               row-key="siteName"
               size="middle"
@@ -536,62 +550,35 @@ onMounted(load);
                 <template v-else-if="column.key === 'pollute'">
                   {{ formatNumber(record.pollute) }}%
                 </template>
-                <template v-else-if="column.key === 'DoYouRecommendCleaning'">
-                  <Tag
-                    :color="record.DoYouRecommendCleaning === '是' ? 'green' : 'default'"
-                  >
-                    {{ record.DoYouRecommendCleaning || '-' }}
-                  </Tag>
-                </template>
               </template>
             </Table>
           </div>
-        </div>
+
+          <Empty v-else class="py-16" description="暂无组串数据" />
+        </Card>
+
+        <Card
+          v-else
+          :bordered="false"
+          class="flex min-h-[420px] items-center justify-center rounded-xl shadow-sm"
+        >
+          <Empty description="请选择左侧电站查看清洗分析" />
+        </Card>
       </div>
     </div>
   </Page>
 </template>
 
 <style scoped>
-:deep(.ant-table-tbody > tr) {
-  cursor: pointer;
-}
-
-:deep(.cleaning-row--active > td) {
-  background: #e6f4ff !important;
-}
-
-:deep(.ant-table-thead > tr > th) {
-  padding: 12px 8px;
-  color: rgb(0 0 0 / 88%);
-  font-weight: 600;
-  background: #d7e8ff;
-  border-right: 1px solid #f0f0f0;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-:deep(.ant-table-thead > tr > th::before) {
-  display: none;
-}
-
-:deep(.ant-table-tbody > tr > td) {
-  padding: 12px 8px;
-}
-
-.filter-form {
+.clean-filter {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 16px;
-  align-items: flex-end;
-  margin-bottom: 12px;
+  align-items: center;
 }
 
-.filter-form :deep(.ant-form-item) {
+.clean-filter :deep(.ant-form-item) {
   margin-bottom: 0;
-}
-
-.filter-input {
-  width: 280px;
 }
 
 .filter-actions {
@@ -600,13 +587,61 @@ onMounted(load);
   margin-left: auto;
 }
 
-@media (max-width: 768px) {
-  .filter-input {
+.clean-chip {
+  padding: 5px 10px;
+  font-size: 13px;
+  color: #1677ff;
+  background: #e6f4ff;
+  border-radius: 4px;
+}
+
+.clean-chip--green {
+  color: #389e0d;
+  background: #f6ffed;
+}
+
+.clean-tabs :deep(.ant-tabs-nav) {
+  margin: 0;
+}
+
+.clean-tabs :deep(.ant-tabs-nav::before) {
+  border-bottom: 0;
+}
+
+.legend-item {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 13px;
+  color: #595959;
+}
+
+.legend-item::before {
+  width: 7px;
+  height: 7px;
+  content: '';
+  border-radius: 50%;
+}
+
+.legend-item--purple::before {
+  background: #8b5cf6;
+}
+
+.legend-item--teal::before {
+  background: #14b8a6;
+}
+
+.legend-item--red::before {
+  background: #ef4444;
+}
+
+@media (max-width: 767px) {
+  .clean-chip {
     width: 100%;
   }
 
-  .filter-form :deep(.ant-form-item) {
-    width: 100%;
+  .clean-filter {
+    align-items: stretch;
   }
 
   .filter-actions {
