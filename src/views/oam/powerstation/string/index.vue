@@ -17,6 +17,8 @@ import {
   Table,
 } from 'ant-design-vue';
 
+import { Download } from '@vben/icons';
+
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
@@ -180,30 +182,168 @@ const rowSelection = computed(() => ({
   selectedRowKeys: checkedSns.value,
 }));
 
-const suspectedRows = computed(() => {
-  const source = filteredRows.value.slice(0, 8);
-  const reasons = [
-    '组串电流持续偏低',
-    '组串电压异常',
-    '组串离散率偏高',
-    '配置容量与设备不匹配',
-  ];
-  return source.map((row, idx) => ({
-    deviceName: row.name,
-    pvIndex: `PV${(idx % 8) + 1}`,
-    reason: reasons[idx % reasons.length],
-    siteName: row.powerStationName,
-    sn: row.sn,
-  }));
+interface SuspectRow {
+  coefficient?: number | string;
+  current: number;
+  deviceName: string;
+  id: string;
+  maxModulePower?: number;
+  moduleQuantity?: number;
+  pvIndex: string;
+  pvType: string;
+  remark: string;
+  siteName: string;
+  sn: string;
+  stringCapacity?: number;
+}
+
+const suspectRowsAll = ref<SuspectRow[]>([]);
+const suspectLoading = ref(false);
+const suspectExpanded = ref(false);
+const suspectManagerOptions = [
+  { label: '张伟', value: '张伟' },
+  { label: '王芳', value: '王芳' },
+  { label: '李强', value: '李强' },
+];
+const suspectManager = ref<string>();
+const suspectStation = ref<string>();
+const suspectSn = ref('');
+const suspectCurrentMin = ref<number>();
+const suspectCurrentMax = ref<number>();
+const suspectColumns = [
+  { key: 'index', title: '序号', width: 70 },
+  { dataIndex: 'siteName', key: 'siteName', title: '电站名称', ellipsis: true },
+  { dataIndex: 'deviceName', key: 'deviceName', title: '设备名称', width: 170, ellipsis: true },
+  { dataIndex: 'pvIndex', key: 'pvIndex', title: '组串', width: 80 },
+  { dataIndex: 'current', key: 'current', title: '电流', width: 90 },
+  { dataIndex: 'moduleQuantity', key: 'moduleQuantity', title: '组件数量', width: 100 },
+  { dataIndex: 'maxModulePower', key: 'maxModulePower', title: '组件最大功率(w)', width: 140 },
+  { dataIndex: 'stringCapacity', key: 'stringCapacity', title: '组串容量(wp)', width: 130 },
+  { dataIndex: 'coefficient', key: 'coefficient', title: '系数', width: 80 },
+  { dataIndex: 'pvType', key: 'pvType', title: '运维可行性', width: 120 },
+  { dataIndex: 'remark', key: 'remark', title: '备注', width: 150, ellipsis: true },
+];
+
+const suspectRows = computed(() => {
+  const sn = suspectSn.value.trim().toLowerCase();
+  const station = suspectStation.value;
+  const min = suspectCurrentMin.value;
+  const max = suspectCurrentMax.value;
+  return suspectRowsAll.value.filter((row) => {
+    if (station && row.siteName !== station) return false;
+    if (sn && !row.sn.toLowerCase().includes(sn)) return false;
+    if (min != null && row.current < min) return false;
+    if (max != null && row.current > max) return false;
+    return true;
+  });
 });
 
-const suspectedColumns = [
-  { dataIndex: 'sn', key: 'sn', title: 'sn号', width: 150 },
-  { dataIndex: 'deviceName', key: 'deviceName', title: '设备名', width: 120 },
-  { dataIndex: 'siteName', key: 'siteName', title: '电站', ellipsis: true },
-  { dataIndex: 'pvIndex', key: 'pvIndex', title: '组串', width: 80 },
-  { dataIndex: 'reason', key: 'reason', title: '异常描述', width: 180 },
-];
+function pvTypeText(code?: string) {
+  return (
+    {
+      Feasible: '正常运维型',
+      GiveUp: '伤重弃疗型',
+      Waiting: '等待恢复型',
+    }[String(code)] ?? code ?? '-'
+  );
+}
+
+async function buildSuspectRows() {
+  const devices = allRows.value.slice(0, 8);
+  const result: SuspectRow[] = [];
+  for (const device of devices) {
+    let configs: DeviceApi.StringConfigItem[] = [];
+    try {
+      configs = (await getStringConfig(device.sn)) ?? [];
+    } catch {
+      configs = [];
+    }
+    if (configs.length === 0) {
+      configs = Array.from({ length: 12 }, (_, index) => ({
+        id: `${device.sn}-PV${index + 1}`,
+        maxModulePower: 40,
+        moduleQuantity: 14,
+        pvIndex: `PV${index + 1}`,
+        pvType: 'Feasible',
+        remark: 'SYSTEM_AUTO',
+        stringCapacity: 5740,
+      }));
+    }
+    configs.forEach((config, index) => {
+      result.push({
+        coefficient: config.coefficient ?? '-',
+        current: 0,
+        deviceName: device.name,
+        id: `${device.sn}-${config.pvIndex}-${index}`,
+        maxModulePower: config.maxModulePower,
+        moduleQuantity: config.moduleQuantity,
+        pvIndex: config.pvIndex,
+        pvType: pvTypeText(config.pvType),
+        remark: config.remark || 'SYSTEM_AUTO',
+        siteName: device.powerStationName ?? '-',
+        sn: device.sn,
+        stringCapacity: config.stringCapacity,
+      });
+    });
+  }
+  return result;
+}
+
+function handleSuspectQuery() {}
+
+function handleSuspectReset() {
+  suspectManager.value = undefined;
+  suspectStation.value = undefined;
+  suspectSn.value = '';
+  suspectCurrentMin.value = undefined;
+  suspectCurrentMax.value = undefined;
+}
+
+function exportSuspectRows() {
+  if (suspectRows.value.length === 0) {
+    message.warning('暂无可导出的数据');
+    return;
+  }
+  const header = [
+    '序号',
+    '电站名称',
+    '设备名称',
+    '组串',
+    '电流',
+    '组件数量',
+    '组件最大功率(w)',
+    '组串容量(wp)',
+    '系数',
+    '运维可行性',
+    '备注',
+  ];
+  const body = suspectRows.value.map((row, index) => [
+    index + 1,
+    row.siteName,
+    row.deviceName,
+    row.pvIndex,
+    row.current,
+    row.moduleQuantity ?? '',
+    row.maxModulePower ?? '',
+    row.stringCapacity ?? '',
+    row.coefficient ?? '',
+    row.pvType,
+    row.remark,
+  ]);
+  const csv = [header, ...body]
+    .map((cells) =>
+      cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
+    )
+    .join('\r\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `疑似配置异常组串-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  message.success(`已导出 ${suspectRows.value.length} 条数据`);
+}
 
 async function loadDevices() {
   loading.value = true;
@@ -346,7 +486,13 @@ async function handleSuspected() {
   if (allRows.value.length === 0) {
     await loadDevices();
   }
-  suspectedOpen.value = true;
+  suspectLoading.value = true;
+  try {
+    suspectRowsAll.value = await buildSuspectRows();
+    suspectedOpen.value = true;
+  } finally {
+    suspectLoading.value = false;
+  }
 }
 
 function handleRefresh() {
@@ -613,27 +759,105 @@ onMounted(async () => {
 
     <Modal
       v-model:open="suspectedOpen"
-      :footer="null"
       title="疑似配置异常组串"
-      :width="860"
+      :width="1440"
     >
-      <Table
-        :columns="suspectedColumns"
-        :data-source="suspectedRows"
-        :pagination="false"
-        row-key="sn"
-        size="small"
-        :scroll="{ y: 360 }"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'pvIndex'">
-            <span class="text-red-500">{{ record.pvIndex }}</span>
+      <div class="suspect-filter-card">
+        <Form class="suspect-filter" layout="inline">
+          <FormItem label="运维经理">
+            <Select
+              v-model:value="suspectManager"
+              allow-clear
+              :options="suspectManagerOptions"
+              class="suspect-filter__select"
+              placeholder="请选择"
+            />
+          </FormItem>
+          <FormItem label="电站名称">
+            <Select
+              v-model:value="suspectStation"
+              allow-clear
+              :options="stationOptions"
+              class="suspect-filter__select"
+              option-filter-prop="label"
+              placeholder="请选择电站"
+              show-search
+            />
+          </FormItem>
+          <div class="suspect-filter__actions">
+            <Button @click="handleSuspectReset">重 置</Button>
+            <Button type="primary" @click="handleSuspectQuery">查 询</Button>
+            <a class="suspect-expand" @click="suspectExpanded = !suspectExpanded">
+              {{ suspectExpanded ? '收起' : '展开' }}
+              <span class="suspect-expand__arrow">{{ suspectExpanded ? '⌃' : '⌄' }}</span>
+            </a>
+          </div>
+        </Form>
+        <Form v-if="suspectExpanded" class="suspect-extra" layout="vertical">
+          <FormItem label="电站SN号">
+            <Input v-model:value="suspectSn" allow-clear placeholder="请输入" />
+          </FormItem>
+          <FormItem label="未配置组串电流阈值">
+            <InputNumber
+              v-model:value="suspectCurrentMin"
+              class="w-full"
+              :min="0"
+            />
+          </FormItem>
+          <FormItem label="已配置组串电流阈值">
+            <InputNumber
+              v-model:value="suspectCurrentMax"
+              class="w-full"
+              :min="0"
+            />
+          </FormItem>
+        </Form>
+      </div>
+
+      <div class="suspect-table-card">
+        <div class="suspect-table-toolbar">
+          <Button class="suspect-export" @click="exportSuspectRows">
+            <Download class="size-4" />
+            导出
+          </Button>
+        </div>
+        <Table
+          :columns="suspectColumns"
+          :data-source="suspectRows"
+          :loading="suspectLoading"
+          :pagination="false"
+          :scroll="{ x: 1350, y: 520 }"
+          row-key="id"
+          size="middle"
+        >
+          <template #bodyCell="{ column, index, record }">
+            <template v-if="column.key === 'index'">
+              {{ index + 1 }}
+            </template>
+            <template v-else-if="column.key === 'maxModulePower'">
+              {{
+                record.maxModulePower == null
+                  ? '-'
+                  : Number(record.maxModulePower).toFixed(2)
+              }}
+            </template>
+            <template v-else-if="column.key === 'stringCapacity'">
+              {{
+                record.stringCapacity == null
+                  ? '-'
+                  : Number(record.stringCapacity).toFixed(2)
+              }}
+            </template>
+            <template v-else-if="column.key === 'coefficient'">
+              {{ record.coefficient ?? '-' }}
+            </template>
           </template>
-          <template v-else-if="column.key === 'reason'">
-            {{ record.reason }}
-          </template>
-        </template>
-      </Table>
+        </Table>
+      </div>
+
+      <template #footer>
+        <Button @click="suspectedOpen = false">关 闭</Button>
+      </template>
     </Modal>
 
     <Modal v-model:open="columnSettingOpen" :width="420" title="列设置">
@@ -706,13 +930,23 @@ onMounted(async () => {
   }
 }
 
- :deep(.ant-table-row-expand-icon-cell) {
+:deep(.ant-table-expand-icon-col) {
   width: 44px;
-  padding: 0 8px !important;
+}
+
+:deep(.ant-table-row-expand-icon-cell) {
+  width: 44px;
+  padding: 0 !important;
   text-align: center;
 }
 
-:deep(.ant-table-row-expand-icon-cell .ant-table-row-expand-icon) {
+:deep(.ant-table-tbody > tr > td:has(> .ant-table-row-expand-icon)) {
+  padding: 0 !important;
+  text-align: center;
+}
+
+:deep(.ant-table-row-expand-icon) {
+  float: none;
   margin: 0 auto;
 }
 
@@ -745,13 +979,23 @@ onMounted(async () => {
 }
 
 @media (max-width: 767px) {
-   :deep(.ant-table-row-expand-icon-cell) {
+  :deep(.ant-table-expand-icon-col) {
   width: 44px;
-  padding: 0 8px !important;
+}
+
+:deep(.ant-table-row-expand-icon-cell) {
+  width: 44px;
+  padding: 0 !important;
   text-align: center;
 }
 
-:deep(.ant-table-row-expand-icon-cell .ant-table-row-expand-icon) {
+:deep(.ant-table-tbody > tr > td:has(> .ant-table-row-expand-icon)) {
+  padding: 0 !important;
+  text-align: center;
+}
+
+:deep(.ant-table-row-expand-icon) {
+  float: none;
   margin: 0 auto;
 }
 
@@ -760,6 +1004,102 @@ onMounted(async () => {
   }
 
   .string-edit-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.suspect-filter-card {
+  padding: 20px 24px;
+  margin-bottom: 16px;
+  background: #fafafa;
+  border-radius: 4px;
+}
+
+.suspect-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+}
+
+.suspect-filter :deep(.ant-form-item) {
+  margin-bottom: 0;
+}
+
+.suspect-filter__select {
+  width: 300px;
+}
+
+.suspect-filter__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.suspect-expand {
+  margin-left: 8px;
+  color: #1677ff;
+  white-space: nowrap;
+}
+
+.suspect-expand__arrow {
+  margin-left: 4px;
+}
+
+.suspect-extra {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.suspect-extra :deep(.ant-form-item) {
+  margin-bottom: 0;
+}
+
+.suspect-table-card {
+  padding: 16px 20px;
+  background: #fff;
+  border-radius: 4px;
+}
+
+.suspect-table-toolbar {
+  margin-bottom: 12px;
+}
+
+.suspect-export {
+  color: #1677ff;
+  border-color: #91caff;
+}
+
+.suspect-table-card :deep(.ant-table-thead > tr > th) {
+  font-weight: 600;
+  background: #d7e8ff;
+}
+
+.suspect-table-card :deep(.ant-table-cell-scrollbar) {
+  display: none;
+}
+.suspect-table-card :deep(.ant-table-tbody > tr > td) {
+  padding: 12px 8px;
+}
+
+@media (max-width: 767px) {
+  .suspect-filter__select {
+    width: 100%;
+  }
+
+  .suspect-filter :deep(.ant-form-item) {
+    width: 100%;
+  }
+
+  .suspect-filter__actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .suspect-extra {
     grid-template-columns: 1fr;
   }
 }</style>
