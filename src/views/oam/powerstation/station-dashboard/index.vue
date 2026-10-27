@@ -1270,48 +1270,22 @@ onMounted(async () => {
 }
 
 .energy-wire--pv {
-  left: 20%;
-  width: 18%;
+  left: 19%;
+  width: 20%;
 }
 
 .energy-wire--grid {
-  left: 50%;
-  width: 32%;
+  left: 49%;
+  width: 34%;
 }
 
 .energy-wire--branch {
   top: 75px;
   left: 64%;
   width: 0;
-  height: 112px;
+  height: 115px;
   border-top: 0;
   border-left: 2px dashed #52c41a;
-}
-
-.energy-wire::before,
-.energy-wire::after {
-  position: absolute;
-  top: -4px;
-  width: 6px;
-  height: 6px;
-  content: '';
-  background: #52c41a;
-  border-radius: 50%;
-}
-
-.energy-wire::before {
-  left: 0;
-}
-
-.energy-wire::after {
-  right: 0;
-}
-
-.energy-wire--branch::after {
-  top: auto;
-  right: auto;
-  bottom: 0;
-  left: -4px;
 }
 
 .energy-kpis {
@@ -1585,7 +1559,7 @@ onMounted(async () => {
 
   .energy-wire--branch {
     top: 68px;
-    height: 104px;
+    height: 112px;
   }
 
   .energy-kpis,
