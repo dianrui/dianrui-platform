@@ -17,7 +17,7 @@ import {
   Table,
 } from 'ant-design-vue';
 
-import { Download } from '@vben/icons';
+import { ChevronDown, Download } from '@vben/icons';
 
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
@@ -789,7 +789,10 @@ onMounted(async () => {
             <Button type="primary" @click="handleSuspectQuery">查 询</Button>
             <a class="suspect-expand" @click="suspectExpanded = !suspectExpanded">
               {{ suspectExpanded ? '收起' : '展开' }}
-              <span class="suspect-expand__arrow">{{ suspectExpanded ? '⌃' : '⌄' }}</span>
+              <ChevronDown
+                class="suspect-expand__icon"
+                :class="{ 'suspect-expand__icon--open': suspectExpanded }"
+              />
             </a>
           </div>
         </Form>
@@ -820,6 +823,7 @@ onMounted(async () => {
             <Download class="size-4" />
             导出
           </Button>
+          <span class="suspect-count">共 {{ suspectRows.length }} 条</span>
         </div>
         <Table
           :columns="suspectColumns"
@@ -1010,67 +1014,133 @@ onMounted(async () => {
 .suspect-filter-card {
   padding: 20px 24px;
   margin-bottom: 16px;
-  background: #fafafa;
-  border-radius: 4px;
+  background: #fafcff;
+  border: 1px solid #e9f0fa;
+  border-radius: 8px;
 }
 
 .suspect-filter {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 20px;
-  align-items: center;
+  gap: 16px 24px;
+  align-items: flex-end;
 }
 
 .suspect-filter :deep(.ant-form-item) {
   margin-bottom: 0;
 }
 
+.suspect-filter :deep(.ant-form-item-label) {
+  padding-right: 8px;
+}
+
+.suspect-filter :deep(.ant-form-item-label > label) {
+  height: 36px;
+  font-weight: 500;
+  color: #1f1f1f;
+}
+
 .suspect-filter__select {
-  width: 300px;
+  width: 330px;
+}
+
+.suspect-filter__select :deep(.ant-select-selector) {
+  border-radius: 6px;
 }
 
 .suspect-filter__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   margin-left: auto;
 }
 
+.suspect-filter__actions :deep(.ant-btn) {
+  height: 36px;
+  border-radius: 6px;
+}
+
 .suspect-expand {
-  margin-left: 8px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: 6px;
+  font-weight: 500;
   color: #1677ff;
   white-space: nowrap;
 }
 
-.suspect-expand__arrow {
-  margin-left: 4px;
+.suspect-expand:hover {
+  color: #0958d9;
+}
+
+.suspect-expand__icon {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.2s ease;
+}
+
+.suspect-expand__icon--open {
+  transform: rotate(180deg);
 }
 
 .suspect-extra {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 16px;
+  margin-top: 18px;
+  border-top: 1px dashed #e8eef7;
 }
 
 .suspect-extra :deep(.ant-form-item) {
   margin-bottom: 0;
 }
 
+.suspect-extra :deep(.ant-form-item-control) {
+  width: 100%;
+}
+
+.suspect-extra :deep(.ant-input-number) {
+  width: 100%;
+}
+
+.suspect-extra :deep(.ant-form-item-label > label) {
+  font-size: 13px;
+  color: #595959;
+}
+
+.suspect-extra :deep(.ant-input),
+.suspect-extra :deep(.ant-input-number),
+.suspect-extra :deep(.ant-select-selector) {
+  border-radius: 6px;
+}
+
 .suspect-table-card {
-  padding: 16px 20px;
+  padding: 18px 20px;
   background: #fff;
-  border-radius: 4px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
 }
 
 .suspect-table-toolbar {
-  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.suspect-count {
+  font-size: 12px;
+  color: #8c8c8c;
 }
 
 .suspect-export {
+  height: 34px;
   color: #1677ff;
   border-color: #91caff;
+  border-radius: 6px;
 }
 
 .suspect-table-card :deep(.ant-table-thead > tr > th) {
