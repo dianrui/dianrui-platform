@@ -2,7 +2,6 @@
 import type { SystemApi } from '#/api/oam/system';
 
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
 
 import {
   Button,
@@ -20,20 +19,54 @@ import {
 import { getPowerstationList } from '#/api/oam/powerstation/device';
 import {
   deleteAccount,
+  getAccountDetail,
   getAccountPage,
+  getRolePage,
+  getSettlementOrganPage,
   resetAccountPassword,
+  saveAccount,
 } from '#/api/oam/system';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'SystemAccount' });
 
-const router = useRouter();
-
 const loading = ref(false);
 const rows = ref<SystemApi.AccountRow[]>([]);
 const tableSize = ref<'middle' | 'small'>('middle');
 const stationOptions = ref<Array<{ label: string; value: string }>>([]);
+const companyOptions = ref<Array<{ label: string; value: string }>>([]);
+const roleOptions = ref<Array<{ label: string; value: string }>>([]);
+
+const editOpen = ref(false);
+const editSaving = ref(false);
+const editingId = ref('');
+const accountFormRef = ref();
+const accountForm = reactive<SystemApi.AccountPayload>({
+  fullName: '',
+  phone: '',
+  roleName: undefined,
+  siteUuid: undefined,
+  state: '0',
+  tenantName: undefined,
+  username: '',
+  validityPeriod: '长期有效',
+});
+
+const accountRules: Record<string, any> = {
+  fullName: [{ message: '请输入用户名称', required: true, trigger: 'blur' }],
+  phone: [
+    { message: '请输入手机号码', required: true, trigger: 'blur' },
+    {
+      message: '请输入正确的手机号码',
+      pattern: /^1\d{10}$/,
+      trigger: 'blur',
+    },
+  ],
+  roleName: [{ message: '请选择所属角色', required: true, trigger: 'change' }],
+  state: [{ message: '请选择状态', required: true, trigger: 'change' }],
+  username: [{ message: '请输入登陆账号', required: true, trigger: 'blur' }],
+};
 
 const filters = reactive<{
   fullName: string;
@@ -159,12 +192,83 @@ function handleReset() {
   fetchRows();
 }
 
-function handleCreate() {
-  router.push('/System/account/edit/0');
+async function loadEditOptions() {
+  const [organs, roles] = await Promise.allSettled([
+    getSettlementOrganPage({ current: 1, pageSize: 100 }),
+    getRolePage({ current: 1, pageSize: 100 }),
+  ]);
+  if (organs.status === 'fulfilled') {
+    companyOptions.value = (organs.value?.data ?? []).map((item) => ({
+      label: item.name,
+      value: item.name,
+    }));
+  }
+  if (roles.status === 'fulfilled') {
+    roleOptions.value = (roles.value?.data ?? []).map((item) => ({
+      label: item.name,
+      value: item.name,
+    }));
+  }
 }
 
-function handleEdit(row: any) {
-  router.push(`/System/account/edit/${row.id}`);
+async function handleCreate() {
+  editingId.value = '';
+  Object.assign(accountForm, {
+    fullName: '',
+    phone: '',
+    roleName: undefined,
+    siteUuid: undefined,
+    state: '0',
+    tenantName: undefined,
+    username: '',
+    validityPeriod: '长期有效',
+  });
+  await loadEditOptions();
+  editOpen.value = true;
+}
+
+async function handleEdit(row: any) {
+  editingId.value = row.id;
+  try {
+    await loadEditOptions();
+    const detail = await getAccountDetail(row.id);
+    Object.assign(accountForm, {
+      fullName: detail?.fullName ?? row.fullName,
+      phone: detail?.phone ?? row.phone,
+      roleName: detail?.roleName ?? row.roleName,
+      siteUuid: detail?.siteUuid ?? row.siteUuid,
+      state: detail?.state ?? row.state ?? '0',
+      tenantName: detail?.tenantName ?? row.tenantName,
+      username: detail?.username ?? row.username,
+      validityPeriod: detail?.validityPeriod || '长期有效',
+    });
+    editOpen.value = true;
+  } catch {
+    message.error('账号数据加载失败');
+  }
+}
+
+async function handleSaveAccount() {
+  try {
+    await accountFormRef.value?.validate();
+  } catch {
+    return;
+  }
+  const payload: SystemApi.AccountPayload = { ...accountForm };
+  if (editingId.value) {
+    payload.id = editingId.value;
+  }
+  editSaving.value = true;
+  try {
+    await saveAccount(payload);
+    message.success('保存成功');
+    editOpen.value = false;
+    await fetchRows();
+  } catch {
+    message.error('保存失败');
+  } finally {
+    editSaving.value = false;
+  }
 }
 
 function handleResetPassword(row: any) {
@@ -372,6 +476,83 @@ onMounted(async () => {
         </template>
       </Table>
 
+      <Modal
+        v-model:open="editOpen"
+        :confirm-loading="editSaving"
+        :title="editingId ? '编辑账号' : '新建账号'"
+        width="760px"
+        @ok="handleSaveAccount"
+      >
+        <Form
+          ref="accountFormRef"
+          :model="accountForm"
+          :rules="accountRules"
+          layout="vertical"
+        >
+          <div class="account-form-grid">
+            <FormItem label="能源公司" name="tenantName">
+              <Select
+                v-model:value="accountForm.tenantName"
+                allow-clear
+                :options="companyOptions"
+                placeholder="请选择能源公司"
+                show-search
+              />
+            </FormItem>
+            <FormItem label="用户名称" name="fullName">
+              <Input
+                v-model:value="accountForm.fullName"
+                placeholder="请输入用户名称"
+              />
+            </FormItem>
+            <FormItem label="登陆账号" name="username">
+              <Input
+                v-model:value="accountForm.username"
+                :disabled="!!editingId"
+                placeholder="请输入登陆账号"
+              />
+            </FormItem>
+            <FormItem label="手机号码" name="phone">
+              <Input
+                v-model:value="accountForm.phone"
+                :maxlength="11"
+                placeholder="请输入手机号码"
+              />
+            </FormItem>
+            <FormItem label="所属角色" name="roleName">
+              <Select
+                v-model:value="accountForm.roleName"
+                allow-clear
+                :options="roleOptions"
+                placeholder="请选择所属角色"
+              />
+            </FormItem>
+            <FormItem label="电站" name="siteUuid">
+              <Select
+                v-model:value="accountForm.siteUuid"
+                allow-clear
+                :options="stationOptions"
+                placeholder="请选择电站"
+                show-search
+              />
+            </FormItem>
+            <FormItem label="状态" name="state">
+              <Select
+                v-model:value="accountForm.state"
+                :options="stateOptions"
+                placeholder="请选择状态"
+              />
+            </FormItem>
+            <FormItem label="账号有效期" name="validityPeriod">
+              <Input
+                v-model:value="accountForm.validityPeriod"
+                placeholder="如：长期有效"
+              />
+            </FormItem>
+          </div>
+        </Form>
+      </Modal>
+
       <Modal v-model:open="columnSettingOpen" :width="420" title="列设置">
         <p class="text-muted-foreground mb-3 text-sm">
           勾选需要在表格中展示的列，操作列为固定列。
@@ -404,6 +585,18 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.account-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+}
+
+@media (max-width: 640px) {
+  .account-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .system-page {
   min-height: 100%;
   min-width: 0;

@@ -2,7 +2,6 @@
 import type { SystemApi } from '#/api/oam/system';
 
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
 
 import {
   Button,
@@ -16,17 +15,26 @@ import {
   Table,
 } from 'ant-design-vue';
 
-import { deleteRole, getRolePage } from '#/api/oam/system';
+import { deleteRole, getRoleDetail, getRolePage, saveRole } from '#/api/oam/system';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'SystemRole' });
 
-const router = useRouter();
-
 const loading = ref(false);
 const rows = ref<SystemApi.RoleRow[]>([]);
 const tableSize = ref<'middle' | 'small'>('middle');
+const editOpen = ref(false);
+const editSaving = ref(false);
+const editingId = ref('');
+const roleFormRef = ref();
+const roleForm = reactive<SystemApi.RolePayload>({
+  name: '',
+  remark: '',
+});
+const roleRules: Record<string, any> = {
+  name: [{ message: '请输入名称', required: true, trigger: 'blur' }],
+};
 
 const filters = reactive({
   name: '',
@@ -105,11 +113,46 @@ function handleReset() {
 }
 
 function handleCreate() {
-  router.push('/System/role/edit/0');
+  editingId.value = '';
+  Object.assign(roleForm, { name: '', remark: '' });
+  editOpen.value = true;
 }
 
-function handleEdit(row: any) {
-  router.push(`/System/role/edit/${row.id}`);
+async function handleEdit(row: any) {
+  editingId.value = row.id;
+  try {
+    const detail = await getRoleDetail(row.id);
+    Object.assign(roleForm, {
+      name: detail?.name ?? row.name,
+      remark: detail?.remark ?? row.remark ?? '',
+    });
+    editOpen.value = true;
+  } catch {
+    message.error('角色数据加载失败');
+  }
+}
+
+async function handleSaveRole() {
+  try {
+    await roleFormRef.value?.validate();
+  } catch {
+    return;
+  }
+  const payload: SystemApi.RolePayload = { ...roleForm };
+  if (editingId.value) {
+    payload.id = editingId.value;
+  }
+  editSaving.value = true;
+  try {
+    await saveRole(payload);
+    message.success('保存成功');
+    editOpen.value = false;
+    await fetchRows();
+  } catch {
+    message.error('保存失败');
+  } finally {
+    editSaving.value = false;
+  }
 }
 
 function handleDelete(row: any) {
@@ -245,6 +288,33 @@ onMounted(fetchRows);
           </template>
         </template>
       </Table>
+
+      <Modal
+        v-model:open="editOpen"
+        :confirm-loading="editSaving"
+        :title="editingId ? '编辑角色' : '新建角色'"
+        width="560px"
+        @ok="handleSaveRole"
+      >
+        <Form ref="roleFormRef" :model="roleForm" :rules="roleRules" layout="vertical">
+          <FormItem label="名称" name="name">
+            <Input
+              v-model:value="roleForm.name"
+              :maxlength="50"
+              placeholder="请输入角色名称"
+            />
+          </FormItem>
+          <FormItem label="描述" name="remark">
+            <Input.TextArea
+              v-model:value="roleForm.remark"
+              :maxlength="200"
+              :rows="4"
+              placeholder="请输入角色描述"
+              show-count
+            />
+          </FormItem>
+        </Form>
+      </Modal>
 
       <Modal
         v-model:open="columnSettingOpen"
