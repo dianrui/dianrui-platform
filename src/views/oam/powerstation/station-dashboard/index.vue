@@ -706,6 +706,9 @@ onMounted(async () => {
           >
             <div class="flow-title">能量流动图</div>
             <div class="energy-flow">
+              <div class="energy-connector energy-connector--1"></div>
+              <div class="energy-connector energy-connector--2"></div>
+              <div class="energy-connector energy-connector--3"></div>
               <div class="energy-node">
                 <div class="energy-circle energy-circle--pv">
                   <AofeiIcon color="#1677ff" name="guangfu" :size="38" />
@@ -716,7 +719,6 @@ onMounted(async () => {
                   装机容量：{{ energy?.installCapacity ?? 0 }}kWp
                 </div>
               </div>
-              <div class="energy-connector"></div>
               <div class="energy-node">
                 <div class="energy-circle energy-circle--inverter">
                   <AofeiIcon color="#52c41a" name="nibianqi" :size="38" />
@@ -724,22 +726,18 @@ onMounted(async () => {
                 <div class="energy-name">逆变器</div>
                 <div class="energy-desc">直流功率：{{ energy?.pdc ?? 0 }}kw</div>
               </div>
-              <div class="energy-connector"></div>
-              <div class="energy-output">
-                <div class="energy-node">
-                  <div class="energy-circle energy-circle--grid">
-                    <AofeiIcon color="#69b1ff" name="zu" :size="34" />
-                  </div>
-                  <div class="energy-name">电网</div>
+              <div class="energy-node">
+                <div class="energy-circle energy-circle--grid">
+                  <AofeiIcon color="#69b1ff" name="zu" :size="34" />
                 </div>
-                <div class="energy-vertical"></div>
-                <div class="energy-node">
-                  <div class="energy-circle energy-circle--load">
-                    <AofeiIcon color="#ff7875" name="lsyd" :size="34" />
-                  </div>
-                  <div class="energy-name energy-name--load">用电</div>
-                  <div class="energy-load-value">{{ powerPercent }}%</div>
+                <div class="energy-name">电网</div>
+              </div>
+              <div class="energy-node">
+                <div class="energy-circle energy-circle--load">
+                  <AofeiIcon color="#ff7875" name="lsyd" :size="34" />
                 </div>
+                <div class="energy-name energy-name--load">用电</div>
+                <div class="energy-load-value">{{ powerPercent }}%</div>
               </div>
             </div>
             <div class="energy-kpis">
@@ -1185,18 +1183,19 @@ onMounted(async () => {
 }
 
 .energy-flow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
   min-height: 278px;
-  padding: 42px 28px 20px;
+  padding: 42px 24px 20px;
 }
 
 .energy-node {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 102px;
+  min-width: 0;
   text-align: center;
 }
 
@@ -1248,10 +1247,25 @@ onMounted(async () => {
 }
 
 .energy-connector {
-  position: relative;
-  flex: 1;
-  margin-top: 38px;
+  position: absolute;
+  top: 79px;
+  height: 0;
   border-top: 2px dashed #52c41a;
+}
+
+.energy-connector--1 {
+  left: 16%;
+  width: 18%;
+}
+
+.energy-connector--2 {
+  left: 41%;
+  width: 18%;
+}
+
+.energy-connector--3 {
+  left: 66%;
+  width: 18%;
 }
 
 .energy-connector::before,
@@ -1271,18 +1285,6 @@ onMounted(async () => {
 
 .energy-connector::after {
   right: 0;
-}
-
-.energy-output {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.energy-vertical {
-  height: 50px;
-  margin: 2px 0;
-  border-left: 2px dashed #52c41a;
 }
 
 .energy-kpis {
