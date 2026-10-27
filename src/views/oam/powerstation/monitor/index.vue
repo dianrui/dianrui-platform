@@ -482,12 +482,13 @@ onMounted(buildTree);
 
                   <div class="realtime-center">
                     <div class="dcac-flow">
-                      <span class="dcac-line dcac-line--left"></span>
+                      <span class="dcac-track">
+                        <span class="dcac-track__fill"></span>
+                      </span>
                       <div class="dcac-box">
                         <span>DC/AC</span>
                         <IconifyIcon icon="lucide:activity" />
                       </div>
-                      <span class="dcac-line dcac-line--right"></span>
                     </div>
                     <div class="realtime-stats">
                       <div
@@ -670,9 +671,10 @@ onMounted(buildTree);
 
 .realtime-grid {
   display: grid;
-  grid-template-columns: 300px minmax(220px, 1fr) 300px;
-  gap: 24px;
+  grid-template-columns: 300px minmax(240px, 280px) 300px;
+  gap: 16px;
   align-items: start;
+  justify-content: space-between;
   margin-top: 26px;
 }
 
@@ -712,20 +714,62 @@ onMounted(buildTree);
 }
 
 .dcac-flow {
+  position: relative;
   display: flex;
   align-items: center;
+  justify-content: center;
   width: 100%;
+  height: 58px;
   margin-bottom: 24px;
 }
 
-.dcac-line {
-  flex: 1;
-  height: 4px;
+.dcac-track {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 8px;
+  overflow: hidden;
   background: #d6e9ff;
-  border-radius: 2px;
+  border-radius: 4px;
+  transform: translateY(-50%);
+}
+
+.dcac-track__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  background: linear-gradient(90deg, #91caff 0%, #1677ff 65%, #13c2c2 100%);
+  border-radius: inherit;
+  animation: dcac-flow 3.2s ease-in-out infinite;
+}
+
+@keyframes dcac-flow {
+  0% {
+    width: 0;
+    opacity: 0.35;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  80% {
+    width: 100%;
+    opacity: 1;
+  }
+
+  100% {
+    width: 100%;
+    opacity: 0;
+  }
 }
 
 .dcac-box {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -735,6 +779,7 @@ onMounted(buildTree);
   color: #fff;
   background: #1677ff;
   border-radius: 10px;
+  box-shadow: 0 4px 10px rgb(22 119 255 / 28%);
 }
 
 .dcac-box span {
@@ -751,10 +796,10 @@ onMounted(buildTree);
 .realtime-stats {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  padding: 0 12px;
-  font-size: 14px;
+  padding: 0 4px;
+  font-size: 13px;
   color: #8c8c8c;
 }
 
