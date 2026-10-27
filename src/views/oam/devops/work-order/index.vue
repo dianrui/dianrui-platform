@@ -10,6 +10,7 @@ import {
   CheckboxGroup,
   DatePicker,
   Descriptions,
+  Drawer,
   DescriptionsItem,
   Form,
   FormItem,
@@ -435,10 +436,6 @@ const inspectionRules: Record<string, any> = {
   ],
 };
 
-const activeRules = computed(() =>
-  isInspection.value ? inspectionRules : editRules,
-);
-
 function resetEditForm() {
   editForm.actualProcessingEndTime = undefined;
   editForm.actualProcessingStartTime = undefined;
@@ -814,148 +811,173 @@ watch(
       </Descriptions>
     </Modal>
 
-    <!-- 编辑 / 新建 -->
-    <Modal
+    <!-- 新建/编辑巡检单 Drawer -->
+    <Drawer
+      v-if="isInspection"
       v-model:open="editOpen"
-      :body-style="{ maxHeight: 'calc(100vh - 200px)', overflowY: 'auto' }"
+      :body-style="{ background: '#f5f7fa', padding: '20px 24px' }"
+      :title="editRow ? '编辑巡检单' : '新建巡检单'"
+      :width="'min(1100px, 94vw)'"
+      class="inspection-drawer"
+      placement="right"
+    >
+      <Form
+        ref="formRef"
+        :model="editForm"
+        :rules="inspectionRules"
+        layout="vertical"
+      >
+        <div class="inspection-basic-card">
+          <div class="inspection-section-title">基础信息</div>
+          <div class="inspection-basic-grid">
+            <FormItem label="工作负责人" name="responsiblePerson">
+              <Select
+                v-model:value="editForm.responsiblePerson"
+                :disabled="inspectionStationKeys.length === 0"
+                :options="inspectionOwnerOptions"
+                placeholder="请先选择电站，再选择工作负责人"
+              />
+            </FormItem>
+            <FormItem label="关联工单">
+              <Select
+                v-model:value="inspectionRelatedOrder"
+                allow-clear
+                :disabled="inspectionStationKeys.length === 0"
+                :options="inspectionRelatedOptions"
+                placeholder="请先选择电站，再选择关联工单"
+              />
+            </FormItem>
+            <FormItem label="屋顶结构">
+              <Select
+                v-model:value="inspectionRoof"
+                allow-clear
+                :options="inspectionRoofOptions"
+                placeholder="请选择"
+              />
+            </FormItem>
+            <FormItem class="inspection-summary" label="摘要">
+              <Input.TextArea
+                v-model:value="inspectionSummary"
+                :maxlength="500"
+                :rows="4"
+                placeholder="请输入"
+              />
+            </FormItem>
+            <FormItem label="摘要附件">
+              <Upload
+                v-model:file-list="inspectionFiles"
+                :before-upload="() => false"
+                :max-count="3"
+                accept=".jpg,.jpeg,.png"
+                list-type="picture-card"
+              >
+                <div class="inspection-upload">
+                  <span>+</span>
+                  <span>Upload</span>
+                </div>
+              </Upload>
+            </FormItem>
+          </div>
+        </div>
+
+        <div class="inspection-bottom">
+          <div class="inspection-panel">
+            <div class="inspection-panel-head">
+              <span class="inspection-section-title">选择电站</span>
+              <span class="inspection-batch">
+                <Switch
+                  v-model:checked="inspectionBatch"
+                  size="small"
+                  @change="handleInspectionBatchChange"
+                />
+                <span>批量</span>
+              </span>
+            </div>
+            <Input
+              v-model:value="inspectionStationKeyword"
+              allow-clear
+              class="inspection-search"
+              placeholder="请输入查询"
+            >
+              <template #prefix>
+                <span class="text-muted-foreground">🔍</span>
+              </template>
+            </Input>
+            <div class="inspection-tree-box">
+              <Tree
+                :checkable="inspectionBatch"
+                :checked-keys="inspectionStationKeys"
+                check-strictly
+                :selected-keys="inspectionStationKeys"
+                :show-icon="false"
+                :tree-data="inspectionTree"
+                block-node
+                show-line
+                @check="handleInspectionCheck"
+                @select="handleInspectionSelect"
+              >
+                <template #title="node">
+                  <span class="text-sm">{{ node.title }}</span>
+                </template>
+              </Tree>
+            </div>
+          </div>
+
+          <div class="inspection-panel">
+            <div class="inspection-panel-head">
+              <span class="inspection-section-title">选择巡检项目</span>
+            </div>
+            <Checkbox
+              :checked="allInspectionProjectsSelected"
+              class="inspection-check-all"
+              @change="handleInspectionAllProjects"
+            >
+              巡检项目
+            </Checkbox>
+            <CheckboxGroup v-model:value="inspectionProjects">
+              <div class="inspection-project-list">
+                <Checkbox
+                  v-for="project in inspectionProjectOptions"
+                  :key="project"
+                  :value="project"
+                >
+                  {{ project }}
+                </Checkbox>
+              </div>
+            </CheckboxGroup>
+          </div>
+        </div>
+      </Form>
+
+      <template #footer>
+        <div class="inspection-drawer-footer">
+          <Button @click="editOpen = false">取 消</Button>
+          <Button :loading="editSaving" type="primary" @click="handleSave">
+            提 交
+          </Button>
+        </div>
+      </template>
+    </Drawer>
+
+    <!-- 其他工单编辑 -->
+    <Modal
+      v-else
+      v-model:open="editOpen"
       :confirm-loading="editSaving"
-      :ok-text="isInspection ? '提 交' : '保 存'"
       :title="editTitle"
       cancel-text="取消"
-      width="min(1200px, 96vw)"
+      ok-text="保存"
+      width="min(760px, 92vw)"
       @ok="handleSave"
     >
       <Form
         ref="formRef"
         :model="editForm"
-        :rules="activeRules"
+        :rules="editRules"
         class="edit-form"
         layout="vertical"
       >
-        <template v-if="isInspection">
-          <div class="inspection-basic-card">
-            <div class="inspection-section-title">基础信息</div>
-            <div class="inspection-basic-grid">
-              <FormItem label="工作负责人" name="responsiblePerson">
-                <Select
-                  v-model:value="editForm.responsiblePerson"
-                  :disabled="inspectionStationKeys.length === 0"
-                  :options="inspectionOwnerOptions"
-                  placeholder="请先选择电站，再选择工作负责人"
-                />
-              </FormItem>
-              <FormItem label="关联工单">
-                <Select
-                  v-model:value="inspectionRelatedOrder"
-                  allow-clear
-                  :disabled="inspectionStationKeys.length === 0"
-                  :options="inspectionRelatedOptions"
-                  placeholder="请先选择电站，再选择关联工单"
-                />
-              </FormItem>
-              <FormItem label="屋顶结构">
-                <Select
-                  v-model:value="inspectionRoof"
-                  allow-clear
-                  :options="inspectionRoofOptions"
-                  placeholder="请选择"
-                />
-              </FormItem>
-              <FormItem class="inspection-summary" label="摘要">
-                <Input.TextArea
-                  v-model:value="inspectionSummary"
-                  :maxlength="500"
-                  :rows="4"
-                  placeholder="请输入"
-                />
-              </FormItem>
-              <FormItem label="摘要附件">
-                <Upload
-                  v-model:file-list="inspectionFiles"
-                  :before-upload="() => false"
-                  :max-count="3"
-                  accept=".jpg,.jpeg,.png"
-                  list-type="picture-card"
-                >
-                  <div class="inspection-upload">
-                    <span>+</span>
-                    <span>Upload</span>
-                  </div>
-                </Upload>
-              </FormItem>
-            </div>
-          </div>
-
-          <div class="inspection-bottom">
-            <div class="inspection-panel">
-              <div class="inspection-panel-head">
-                <span class="inspection-section-title">选择电站</span>
-                <span class="inspection-batch">
-                  <Switch
-                    v-model:checked="inspectionBatch"
-                    size="small"
-                    @change="handleInspectionBatchChange"
-                  />
-                  <span>批量</span>
-                </span>
-              </div>
-              <Input
-                v-model:value="inspectionStationKeyword"
-                allow-clear
-                class="inspection-search"
-                placeholder="请输入查询"
-              >
-                <template #prefix>
-                  <span class="text-muted-foreground">🔍</span>
-                </template>
-              </Input>
-              <div class="inspection-tree-box">
-                <Tree
-                  :checkable="inspectionBatch"
-                  :checked-keys="inspectionStationKeys"
-                  check-strictly
-                  :selected-keys="inspectionStationKeys"
-                  :tree-data="inspectionTree"
-                  block-node
-                  :show-icon="false"
-                  show-line
-                  @check="handleInspectionCheck"
-                  @select="handleInspectionSelect"
-                >
-                  <template #title="node">
-                    <span class="text-sm">{{ node.title }}</span>
-                  </template>
-                </Tree>
-              </div>
-            </div>
-
-            <div class="inspection-panel">
-              <div class="inspection-panel-head">
-                <span class="inspection-section-title">选择巡检项目</span>
-              </div>
-              <Checkbox
-                :checked="allInspectionProjectsSelected"
-                class="inspection-check-all"
-                @change="handleInspectionAllProjects"
-              >
-                巡检项目
-              </Checkbox>
-              <CheckboxGroup v-model:value="inspectionProjects">
-                <div class="inspection-project-list">
-                  <Checkbox
-                    v-for="project in inspectionProjectOptions"
-                    :key="project"
-                    :value="project"
-                  >
-                    {{ project }}
-                  </Checkbox>
-                </div>
-              </CheckboxGroup>
-            </div>
-          </div>
-        </template>
-
-        <div v-else class="edit-grid">
+        <div class="edit-grid">
           <FormItem label="工单名称" name="workOrderName">
             <Input v-model:value="editForm.workOrderName" placeholder="请输入" />
           </FormItem>
@@ -1159,9 +1181,11 @@ watch(
 }
 
 .inspection-basic-card {
-  padding-bottom: 20px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid #f0f0f0;
+  padding: 20px 24px;
+  margin-bottom: 16px;
+  background: #fff;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
 }
 
 .inspection-section-title {
@@ -1219,7 +1243,10 @@ watch(
 }
 
 .inspection-panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  height: 480px;
   padding: 16px 20px;
   background: #fff;
   border: 1px solid #f0f0f0;
@@ -1250,7 +1277,8 @@ watch(
 }
 
 .inspection-tree-box {
-  height: 420px;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
 }
 
@@ -1274,13 +1302,19 @@ watch(
   margin-inline-start: 0;
 }
 
+.inspection-drawer-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
 @media (max-width: 900px) {
   .inspection-basic-grid,
   .inspection-bottom {
     grid-template-columns: 1fr;
   }
 
-  .inspection-tree-box {
-    height: 280px;
+  .inspection-panel {
+    height: 360px;
   }
 }</style>
