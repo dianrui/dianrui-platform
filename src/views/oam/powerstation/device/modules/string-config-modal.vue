@@ -5,7 +5,7 @@ import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 
 import type { UploadFile } from 'ant-design-vue';
 
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { nextTick, reactive, ref, watch } from 'vue';
 
 import { useVbenModal } from '@vben/common-ui';
 
@@ -56,16 +56,15 @@ const sns = ref<string[]>([]);
 const rows = ref<StringRow[]>([]);
 const pvTypeOptions = ref<Array<{ label: string; value: string }>>([]);
 
-const isMulti = computed(() => sns.value.length > 1);
-
 // 批量配置
 const isBatch = ref(false);
-const batchType = ref('0');
+const batchType = ref<string>();
 const batch = reactive<{
   coefficient?: number;
   count?: number;
   maxModulePower?: number;
   pvType?: string;
+  remark?: string;
   stringCapacity?: number;
 }>({});
 
@@ -172,17 +171,18 @@ async function init() {
   isBatch.value = sns.value.length > 1;
   rows.value = [];
   rowCount.value = 1;
-  batchType.value = '0';
+  batchType.value = undefined;
   batch.coefficient = undefined;
   batch.count = undefined;
   batch.maxModulePower = undefined;
   batch.pvType = undefined;
+  batch.remark = undefined;
   batch.stringCapacity = undefined;
 
   modalApi.setState({
     cancelText: $t('powerstation.button.cancel'),
     class: 'w-[1320px]',
-    confirmText: $t('powerstation.string.save'),
+    confirmText: '确定',
     title:
       sns.value.length > 1
         ? $t('powerstation.string.batchTitle')
@@ -304,6 +304,9 @@ function applyBatch() {
     if (batch.pvType != null) {
       row.pvType = batch.pvType;
     }
+    if (batch.remark != null) {
+      row.remark = batch.remark;
+    }
   }
   syncGrid();
 }
@@ -316,6 +319,7 @@ watch(
     () => batch.count,
     () => batch.maxModulePower,
     () => batch.pvType,
+    () => batch.remark,
     () => batch.stringCapacity,
     () => batchType.value,
   ],
@@ -343,16 +347,21 @@ function handleBatchSave() {
 }
 
 function handleAddRows() {
-  const n = Math.trunc(rowCount.value ?? 0);
-  if (!Number.isInteger(n) || n < 1 || n > 50) {
-    message.warning($t('powerstation.string.rowCountTips'));
-    return;
-  }
+  const n = Number(batch.count) > 0 ? Math.trunc(Number(batch.count)) : 5;
   let next = maxPvNumber() + 1;
   for (let i = 0; i < n; i++) {
     rows.value.push(newRow(`PV${next}`));
     next++;
   }
+  rows.value = [...rows.value];
+  syncGrid();
+  nextTick(() => {
+    gridApi.grid?.scrollToRow(rows.value.at(-1));
+  });
+}
+
+function handleAddRow() {
+  rows.value.push(newRow(`PV${maxPvNumber() + 1}`));
   rows.value = [...rows.value];
   syncGrid();
   nextTick(() => {
@@ -506,55 +515,77 @@ async function doSave() {
 
 <template>
   <Modal>
-    <div v-if="isMulti" class="mb-3 flex flex-wrap items-center gap-3">
-      <Checkbox v-model:checked="isBatch">
-        {{ $t('powerstation.string.isBatch') }}
-      </Checkbox>
-      <template v-if="isBatch">
+    <div class="string-toolbar">
+      <div class="string-toolbar__left">
+        <Checkbox v-model:checked="isBatch">
+          {{ $t('powerstation.string.isBatch') }}
+        </Checkbox>
         <Select
           v-model:value="batchType"
+          allow-clear
           :options="batchTypeOptions"
-          class="w-44"
+          class="batch-type-select"
+          placeholder="批量配置"
         />
+      </div>
+      <div class="string-toolbar__right">
+        <Button type="primary" @click="handleBatchSave">
+          批量保存配置
+        </Button>
+        <Button type="primary" @click="handleAddRows">添加多行数据</Button>
+      </div>
+    </div>
+
+    <div v-if="isBatch" class="batch-fields">
+      <label class="batch-field">
+        <span>组串数：</span>
         <InputNumber
           v-model:value="batch.count"
           :max="50"
           :min="1"
           :precision="0"
-          :placeholder="$t('powerstation.string.batchStringCount')"
-          class="w-28"
+          class="batch-field__input"
         />
+      </label>
+      <label class="batch-field">
+        <span>组件最大功率：</span>
         <InputNumber
           v-model:value="batch.maxModulePower"
           :min="0"
-          :placeholder="$t('powerstation.string.batchMaxModulePower')"
-          class="w-40"
+          class="batch-field__input"
         />
+      </label>
+      <label class="batch-field">
+        <span>组串容量：</span>
         <InputNumber
           v-model:value="batch.stringCapacity"
           :min="0"
-          :placeholder="$t('powerstation.string.batchStringCapacity')"
-          class="w-40"
+          class="batch-field__input"
         />
+      </label>
+      <label class="batch-field">
+        <span>系数：</span>
         <InputNumber
           v-model:value="batch.coefficient"
           :max="10"
           :min="0"
           :precision="2"
-          :placeholder="$t('powerstation.string.batchCoefficient')"
-          class="w-24"
+          class="batch-field__input"
         />
+      </label>
+      <label class="batch-field">
+        <span>运维可行性：</span>
         <Select
           v-model:value="batch.pvType"
-          :options="pvTypeOptions"
-          :placeholder="$t('powerstation.string.batchPvType')"
           allow-clear
-          class="w-40"
+          :options="pvTypeOptions"
+          class="batch-field__input"
         />
-        <Button type="primary" @click="handleBatchSave">
-          {{ $t('powerstation.string.batchSave') }}
-        </Button>
-      </template>
+      </label>
+      <label class="batch-field">
+        <span>备注：</span>
+        <Input v-model:value="batch.remark" class="batch-field__input" />
+      </label>
     </div>
 
     <Grid>
@@ -669,22 +700,20 @@ async function doSave() {
         <Button danger size="small" type="link" @click="handleDeleteRow(row)">
           {{ $t('powerstation.string.delete') }}
         </Button>
+        <Button
+          v-if="row._editing"
+          size="small"
+          type="link"
+          @click="row._editing = false"
+        >
+          取消
+        </Button>
       </template>
     </Grid>
 
-    <div class="mt-3 flex items-center gap-3">
-      <span class="text-sm">{{ $t('powerstation.string.rowCount') }}</span>
-      <InputNumber
-        v-model:value="rowCount"
-        :max="50"
-        :min="1"
-        :precision="0"
-        class="w-24"
-      />
-      <Button @click="handleAddRows">
-        {{ $t('powerstation.string.addRows') }}
-      </Button>
-    </div>
+<button class="add-row-dash" type="button" @click="handleAddRow">
+      + 添加一行数据
+    </button>
 
     <AntModal
       v-model:open="remarkOpen"
@@ -727,4 +756,83 @@ async function doSave() {
   height: 48px;
   width: 48px;
 }
-</style>
+
+.string-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.string-toolbar__left,
+.string-toolbar__right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.batch-type-select {
+  width: 200px;
+}
+
+.batch-fields {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 14px;
+}
+
+.batch-field {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  font-size: 13px;
+  color: #595959;
+  white-space: nowrap;
+}
+
+.batch-field__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.add-row-dash {
+  width: 100%;
+  padding: 10px;
+  margin-top: 12px;
+  font-size: 14px;
+  color: #595959;
+  cursor: pointer;
+  background: #fff;
+  border: 1px dashed #d9d9d9;
+  border-radius: 4px;
+}
+
+.add-row-dash:hover {
+  color: #1677ff;
+  border-color: #1677ff;
+}
+
+:deep(.vxe-table--header .vxe-header--column) {
+  background: #d7e8ff;
+}
+
+:deep(.vxe-table--header-wrapper) {
+  background: #d7e8ff;
+}
+
+@media (max-width: 1200px) {
+  .batch-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .batch-fields {
+    grid-template-columns: 1fr;
+  }
+}</style>

@@ -333,7 +333,7 @@ export interface AofeiStringConfig {
 const stringConfigMap = new Map<string, AofeiStringConfig[]>();
 
 // 为前 10 台逆变器生成组串配置
-for (let i = 1; i <= 10; i++) {
+for (let i = 2; i <= 10; i++) {
   const sn = `INV2024030${pad(i)}`;
   const count = 8 + (i % 4);
   const list: AofeiStringConfig[] = [];
@@ -347,7 +347,7 @@ for (let i = 1; i <= 10; i++) {
       maxModulePower: power,
       moduleQuantity: quantity,
       pvIndex: `PV${p}`,
-      pvType: p % 3 === 0 ? 'Unfeasible' : 'Feasible',
+      pvType: p % 3 === 0 ? 'GiveUp' : p % 2 === 0 ? 'Waiting' : 'Feasible',
       remark: p === 1 ? '靠近围栏，巡检不便' : '',
       sn,
       stringCapacity: quantity * power,
@@ -376,8 +376,9 @@ export function saveStringConfigs(sn: string, list: AofeiStringConfig[]) {
 export const DICTS: Record<string, any> = {
   pv_type: {
     valueList: [
-      { code: 'Feasible', desc: '可行', id: 'dict-pv-1' },
-      { code: 'Unfeasible', desc: '不可行', id: 'dict-pv-2' },
+      { code: 'Feasible', desc: '正常运维型', id: 'dict-pv-1' },
+      { code: 'Waiting', desc: '等待恢复型', id: 'dict-pv-2' },
+      { code: 'GiveUp', desc: '伤重弃疗型', id: 'dict-pv-3' },
     ],
   },
 };

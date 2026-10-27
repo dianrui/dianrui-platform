@@ -34,8 +34,9 @@ const VALUE_SEEDS: Record<string, DictValueRow[]> = {
     ['ds-3', 'Offline', '启用', ''],
   ],
   pv_type: [
-    ['pv-1', 'Feasible', '启用', '默认'],
-    ['pv-2', 'Unfeasible', '启用', ''],
+    ['pv-1', '正常运维型', '启用', '默认'],
+    ['pv-2', '等待恢复型', '启用', ''],
+    ['pv-3', '伤重弃疗型', '启用', ''],
   ],
   alarm_level: [
     ['al-1', '严重', '启用', ''],
