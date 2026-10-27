@@ -6,6 +6,7 @@ import { Page } from '@vben/common-ui';
 import {
   Button,
   Card,
+  DatePicker,
   Empty,
   Form,
   FormItem,
@@ -189,15 +190,9 @@ const baseTree: RegionNode[] = [
 
 const activeType = ref<TypeKey>('NORMAL');
 const selectedKeys = ref<Array<number | string>>(['site-bdh']);
-const batch = ref<string>();
+const batch = ref<any>();
 const statusFilter = ref<string[]>([]);
 const stationKeyword = ref('');
-
-const batchOptions = [
-  { label: '2026-10-27', value: '2026-10-27' },
-  { label: '2026-10-26', value: '2026-10-26' },
-  { label: '2026-10-25', value: '2026-10-25' },
-];
 
 const statusOptions = ['优', '良', '中', '可', '差'].map((level) => ({
   label: level,
@@ -360,27 +355,34 @@ function submitDispatch() {
             <TabPane key="GIVE_UP_TREATMENT" tab="伤重弃疗型" />
           </Tabs>
 
-          <Select
-            v-model:value="batch"
-            allow-clear
-            :options="batchOptions"
-            class="mb-3 w-full"
-            placeholder="请选择批次"
-          />
-          <Select
-            v-model:value="statusFilter"
-            allow-clear
-            mode="multiple"
-            :options="statusOptions"
-            class="mb-3 w-full"
-            placeholder="请选择组串状态"
-          />
-          <Input
-            v-model:value="stationKeyword"
-            allow-clear
-            class="mb-2"
-            placeholder="请输入电站名称或省市地区"
-          />
+          <Form class="string-filter" layout="vertical">
+            <FormItem label="选择批次">
+              <DatePicker.RangePicker
+                v-model:value="batch"
+                allow-clear
+                class="w-full"
+                format="YYYY-MM-DD"
+                :placeholder="['开始日期', '结束日期']"
+              />
+            </FormItem>
+            <FormItem label="组串状态">
+              <Select
+                v-model:value="statusFilter"
+                allow-clear
+                :max-tag-count="2"
+                mode="multiple"
+                :options="statusOptions"
+                placeholder="请选择组串状态"
+              />
+            </FormItem>
+            <FormItem label="电站名称">
+              <Input
+                v-model:value="stationKeyword"
+                allow-clear
+                placeholder="请输入电站名称或省市地区"
+              />
+            </FormItem>
+          </Form>
 
           <div class="text-muted-foreground mb-2 text-xs">
             异常组串数量：<span class="text-foreground">89</span>
@@ -547,3 +549,13 @@ function submitDispatch() {
     </div>
   </Page>
 </template>
+
+<style scoped>
+.string-filter :deep(.ant-form-item) {
+  margin-bottom: 14px;
+}
+
+.string-filter :deep(.ant-form-item:last-child) {
+  margin-bottom: 12px;
+}
+</style>

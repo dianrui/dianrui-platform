@@ -435,30 +435,25 @@ export interface AofeiStringHealthRow {
 
 export const aofeiStringHealthRows: AofeiStringHealthRow[] = (() => {
   const rows: AofeiStringHealthRow[] = [];
-  const levels = ['excellent', 'good', 'medium', 'fair', 'poor'];
-  let seq = 0;
-  for (let d = 1; d <= 5; d++) {
-    for (let p = 1; p <= 4; p++) {
-      seq += 1;
-      const lv = pick(levels, seq);
-      rows.push({
-        abnormalReason: pick(
-          ['组串电流偏低', '组串电压异常', '组件遮挡', '接线故障'],
-          seq,
-        ),
-        createdDate: `2026-09-${pad(10 + (seq % 18))} 10:00:00`,
-        devName: `${pad(d)}号逆变器`,
-        maxModulePower: 550,
-        moduleQuantity: 18 + (p % 3) * 4,
-        processState: pick(['待处理', '已派单', '已处理'], seq),
-        pvIndex: `PV${p}`,
-        serviceHours: Math.round((2.5 + (seq % 6) * 0.5) * 10) / 10,
-        siteName: pick(POWERSTATIONS, d - 1).name,
-        stringCapacity: (18 + (p % 3) * 4) * 550,
-        stringHealthLevel: lv,
-        stringHealthScore: 60 + ((seq * 7) % 40),
-      });
-    }
+  const devices = ['6#NB', '1#NB', '2#NB', '3#NB', '4#NB', '5#NB', '7#NB'];
+  for (let i = 0; i < 81; i++) {
+    const isBad = i === 0;
+    rows.push({
+      abnormalReason: isBad ? '组串电压异常' : '运行正常',
+      createdDate: `2026-10-${pad(26 - (i % 10))} 10:00:00`,
+      devName: devices[Math.min(Math.floor(i / 12), devices.length - 1)]!,
+      maxModulePower: 610,
+      moduleQuantity: 18,
+      processState: isBad ? '已处理' : '已派单',
+      pvIndex: isBad ? 'PV20' : `PV${(20 - (i % 19)).toString().padStart(2, '0')}`,
+      serviceHours: isBad
+        ? -0.01
+        : Math.round((1.4 + (i % 20) * 0.12) * 100) / 100,
+      siteName: '不冻河净水厂光伏',
+      stringCapacity: 10980,
+      stringHealthLevel: isBad ? '差' : '优',
+      stringHealthScore: isBad ? 0 : 100,
+    });
   }
   return rows;
 })();

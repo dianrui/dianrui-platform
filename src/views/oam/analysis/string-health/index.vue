@@ -6,6 +6,20 @@ import type { TableColumnsType } from 'ant-design-vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 
+import { Page } from '@vben/common-ui';
+import {
+  ArrowDown,
+  CircleAlert,
+  CircleCheckBig,
+  CircleHelp,
+  CircleX,
+  Grip,
+  IconifyIcon,
+  LayoutGrid,
+  RotateCw,
+  Settings,
+} from '@vben/icons';
+
 import {
   Button,
   DatePicker,
@@ -17,54 +31,82 @@ import {
   Select,
   Table,
   Tag,
+  Tree,
 } from 'ant-design-vue';
+import dayjs from 'dayjs';
 
-import { getUnusualStringPage } from '#/api/oam/analysis';
+import { getStringHealthPage } from '#/api/oam/analysis';
 import { getPowerstationList } from '#/api/oam/powerstation/device';
-import TableToolbar from '#/components/oam/table-toolbar/index.vue';
-import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'StringHealth' });
 
 type HealthLevel = '优' | '良' | '中' | '可' | '差';
 
+interface StationTreeNode {
+  children?: StationTreeNode[];
+  isStation?: boolean;
+  key: string;
+  stationName?: string;
+  title: string;
+}
+
 const route = useRoute();
 
 const stationName = ref<string>();
+const stationKeyword = ref('');
+const selectedKeys = ref<string[]>([]);
+const expandedKeys = ref<string[]>([]);
+const batchRange = ref<[string, string]>([
+  dayjs().format('YYYY-MM-DD'),
+  dayjs().format('YYYY-MM-DD'),
+]);
+const statusFilter = ref<HealthLevel[]>([]);
 const keyword = ref('');
-const batchRange = ref<any>();
-const statusFilter = ref<HealthLevel>();
-const stationOptions = ref<Array<{ label: string; value: string }>>([]);
-const rows = ref<AnalysisApi.UnusualStringRow[]>([]);
+const rows = ref<AnalysisApi.StringHealthRow[]>([]);
 const loading = ref(false);
+const currentPage = ref(1);
+const pageSize = ref(10);
 const selectedRowKeys = ref<string[]>([]);
+const stationRows = ref<
+  Array<{
+    city: string;
+    name: string;
+    province: string;
+    rowName: string;
+    uuid: string;
+  }>
+>([]);
+const selectedCity = ref<string>();
+const selectedProvince = ref<string>();
+
+const CITY_BY_STATION: Record<string, string> = {
+  杭州滨江屋顶分布式电站: '杭州市',
+  宁波慈溪渔光互补电站: '宁波市',
+  苏州工业园区地面电站: '苏州市',
+  合肥肥东山丘电站: '合肥市',
+  上海临港屋顶电站: '上海市',
+  乌兰察布不冻河净水厂光伏: '乌兰察布市',
+  不冻河净水厂光伏: '乌兰察布市',
+  商都三大倾污水厂光伏: '乌兰察布市',
+  大同云冈区山地电站: '大同市',
+  渭南大荔农光互补电站: '渭南市',
+  潍坊寒亭分布式电站: '潍坊市',
+};
+
+const STATION_ALIASES: Record<string, string> = {
+  乌兰察布不冻河净水厂光伏: '不冻河净水厂光伏',
+};
 
 const dispatchOpen = ref(false);
-const dispatchTargets = ref<AnalysisApi.UnusualStringRow[]>([]);
+const dispatchTargets = ref<AnalysisApi.StringHealthRow[]>([]);
 const dispatchForm = reactive({
   owner: '',
   remark: '',
   title: '异常组串处理工单',
 });
 
-const reasonDefs = [
-  { color: 'red', key: 'broken', label: '破损' },
-  { color: 'orange', key: 'shade', label: '遮挡' },
-  { color: 'volcano', key: 'voltageAbnormal', label: '电压异常' },
-  { color: 'magenta', key: 'diodeFault', label: '二极管故障' },
-  { color: 'gold', key: 'lowEfficiency', label: '组串低效' },
-  { color: 'lime', key: 'lowEfficiencyShade', label: '低效灰尘遮挡' },
-  { color: 'blue', key: 'workAbnormal', label: '工作异常' },
-];
-
-const statusOptions: Array<{ label: string; value: HealthLevel }> = [
-  { label: '优', value: '优' },
-  { label: '良', value: '良' },
-  { label: '中', value: '中' },
-  { label: '可', value: '可' },
-  { label: '差', value: '差' },
-];
-
+const levels: HealthLevel[] = ['优', '良', '中', '可', '差'];
+const statusOptions = levels.map((level) => ({ label: level, value: level }));
 const statusColor: Record<HealthLevel, string> = {
   优: 'green',
   良: 'blue',
@@ -72,115 +114,213 @@ const statusColor: Record<HealthLevel, string> = {
   可: 'orange',
   差: 'red',
 };
+const levelIcons = {
+  优: CircleCheckBig,
+  良: CircleCheckBig,
+  中: CircleHelp,
+  可: CircleAlert,
+  差: CircleX,
+};
 
-function rowKey(row: Record<string, any>) {
-  return `${row.siteName}-${row.devName}-${row.stringName}`;
-}
-
-function levelOf(row: Record<string, any>): HealthLevel {
-  const diff = Number((row as Record<string, any>).diff ?? 0);
-  const hasReason = reasonDefs.some(
-    (item) => Number((row as Record<string, any>)[item.key] ?? 0) > 0,
-  );
-  if (hasReason || diff < 0) {
-    return '差';
+function levelOf(row: any): HealthLevel {
+  const level = String(row.stringHealthLevel ?? '') as HealthLevel;
+  if (levels.includes(level)) {
+    return level;
   }
-  if (diff >= 4) {
-    return '良';
+  const score = Number(row.stringHealthScore ?? 0);
+  if (score >= 90) return '优';
+  if (score >= 75) return '良';
+  if (score >= 65) return '中';
+  if (score > 0) return '可';
+  return '差';
+}
+
+function stationTreeData(): StationTreeNode[] {
+  const provinces = new Map<string, StationTreeNode>();
+  for (const station of stationRows.value) {
+    const province = station.province || '其他';
+    if (!provinces.has(province)) {
+      provinces.set(province, {
+        children: [],
+        key: `province:${province}`,
+        title: province,
+      });
+    }
+    const cityKey = `city:${province}/${station.city}`;
+    let cityNode = provinces
+      .get(province)
+      ?.children?.find((node) => node.key === cityKey);
+    if (!cityNode) {
+      cityNode = {
+        children: [],
+        key: cityKey,
+        title: station.city,
+      };
+      provinces.get(province)?.children?.push(cityNode);
+    }
+    cityNode.children?.push({
+      isStation: true,
+      key: `station:${station.name}`,
+      stationName: station.name,
+      title: station.name,
+    });
   }
-  if (diff >= 2) {
-    return '中';
+  return [...provinces.values()];
+}
+
+const treeData = computed(() => stationTreeData());
+
+const visibleTree = computed(() => {
+  const word = stationKeyword.value.trim().toLowerCase();
+  if (!word) {
+    return treeData.value;
   }
-  if (diff > 0) {
-    return '可';
+  const filter = (nodes: StationTreeNode[]): StationTreeNode[] =>
+    nodes.flatMap((node) => {
+      if (node.title.toLowerCase().includes(word)) {
+        return [node];
+      }
+      const children = filter(node.children ?? []);
+      return children.length > 0 ? [{ ...node, children }] : [];
+    });
+  return filter(treeData.value);
+});
+
+const stationScopedRows = computed(() => {
+  if (stationName.value) {
+    return rows.value.filter((row) => row.siteName === stationName.value);
   }
-  return '优';
-}
+  if (selectedCity.value) {
+    const names = new Set(
+      stationRows.value
+        .filter((station) => station.city === selectedCity.value)
+        .map((station) => station.rowName),
+    );
+    return rows.value.filter((row) => names.has(row.siteName));
+  }
+  if (selectedProvince.value) {
+    const names = new Set(
+      stationRows.value
+        .filter((station) => station.province === selectedProvince.value)
+        .map((station) => station.rowName),
+    );
+    return rows.value.filter((row) => names.has(row.siteName));
+  }
+  return rows.value;
+});
 
-function healthScoreOf(row: Record<string, any>) {
-  const level = levelOf(row);
-  return { 优: 100, 良: 90, 中: 75, 可: 65, 差: 0 }[level];
-}
-
-function capacityOf(row: Record<string, any>) {
-  return levelOf(row) === '差' ? 10.98 : 10.58;
-}
-
-function stringCountOf(row: Record<string, any>) {
-  return levelOf(row) === '差' ? 18 : 1;
-}
-
-function maxPowerOf(row: Record<string, any>) {
-  return levelOf(row) === '差' ? 610 : 0;
-}
-
-function formatNumber(value: number | undefined) {
-  return Number(value ?? 0).toLocaleString('zh-CN', {
-    maximumFractionDigits: 2,
-  });
-}
-
-const columns: TableColumnsType<AnalysisApi.UnusualStringRow> = [
-  {
-    dataIndex: 'siteName',
-    ellipsis: true,
-    key: 'siteName',
-    title: '电站名称',
-    width: 190,
-  },
-  { dataIndex: 'devName', key: 'devName', title: '逆变器', width: 100 },
-  { dataIndex: 'stringName', key: 'stringName', title: '组串', width: 90 },
-  { key: 'status', title: '状态', width: 80 },
-  { key: 'healthScore', title: '组串健康分数', width: 130 },
-  { dataIndex: 'fullServiceHours', key: 'fullServiceHours', title: '满发小时数', width: 120 },
-  { key: 'capacity', title: '组串容量(kWp)', width: 130 },
-  { key: 'stringCount', title: '组串数量', width: 100 },
-  { key: 'maxPower', title: '组串最大功率(kWp)', width: 160 },
-];
-
-const pagination = computed(() => ({
-  pageSize: 10,
-  pageSizeOptions: ['10', '20', '50', '100'],
-  showSizeChanger: true,
-  showTotal: (total: number, range: [number, number]) =>
-    `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`,
-}));
-
-const overview = computed(() => {
-  const levels: HealthLevel[] = ['优', '良', '中', '可', '差'];
-  return levels.map((level) => {
+const overview = computed(() =>
+  levels.map((level) => {
     const scoped = rows.value.filter((row) => levelOf(row) === level);
     return {
-      capacity: formatNumber(
-        scoped.reduce((total, row) => total + capacityOf(row), 0),
-      ),
+      capacity: (
+        scoped.reduce((total, row) => total + Number(row.stringCapacity ?? 0), 0) /
+        1000
+      ).toFixed(2),
       count: scoped.length,
       label: level,
     };
-  });
-});
+  }),
+);
+
+const totalOverview = computed(() => ({
+  capacity: overview.value
+    .reduce((total, item) => total + Number(item.capacity), 0)
+    .toFixed(2),
+  count: rows.value.length,
+}));
+
+const abnormalCount = computed(
+  () =>
+    stationScopedRows.value.filter(
+      (row) =>
+        levelOf(row) === '差' &&
+        String((row as any).processState ?? '') !== '已处理',
+    ).length,
+);
 
 const filteredRows = computed(() => {
   const word = keyword.value.trim().toLowerCase();
-  return rows.value.filter((row) => {
-    if (statusFilter.value && levelOf(row) !== statusFilter.value) {
+  return stationScopedRows.value.filter((row) => {
+    if (
+      statusFilter.value.length > 0 &&
+      !statusFilter.value.includes(levelOf(row))
+    ) {
       return false;
     }
     if (!word) {
       return true;
     }
-    const text = `${row.siteName ?? ''}${row.devName ?? ''}${row.stringName ?? ''}`;
-    return text.toLowerCase().includes(word);
+    return `${row.siteName ?? ''}${row.devName ?? ''}${row.pvIndex ?? ''}`
+      .toLowerCase()
+      .includes(word);
   });
 });
 
-const batchLabel = computed(() => {
-  if (batchRange.value?.length === 2) {
-    return `${batchRange.value[0]}至${batchRange.value[1]}`;
-  }
-  const today = new Date().toISOString().slice(0, 10);
-  return `${today}至${today}`;
+const pagedRows = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return filteredRows.value.slice(start, start + pageSize.value);
 });
+
+const batchLabel = computed(
+  () => `${batchRange.value?.[0] ?? ''}至${batchRange.value?.[1] ?? ''}`,
+);
+
+const pagination = computed(() => ({
+  current: currentPage.value,
+  pageSize: pageSize.value,
+  pageSizeOptions: ['10', '20', '50', '100'],
+  showSizeChanger: true,
+  showTotal: (total: number, range: [number, number]) =>
+    `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`,
+  total: filteredRows.value.length,
+  onChange: (page: number, size: number) => {
+    currentPage.value = page;
+    pageSize.value = size;
+  },
+}));
+
+const columns: TableColumnsType<AnalysisApi.StringHealthRow> = [
+  {
+    dataIndex: 'siteName',
+    ellipsis: true,
+    key: 'siteName',
+    title: '电站名称',
+    width: 120,
+  },
+  { dataIndex: 'devName', key: 'devName', title: '逆变器', width: 80 },
+  { dataIndex: 'pvIndex', key: 'pvIndex', title: '组串', width: 70 },
+  { key: 'status', title: '状态', width: 64 },
+  { key: 'healthScore', title: '组串健康分数', width: 140 },
+  {
+    dataIndex: 'serviceHours',
+    key: 'serviceHours',
+    title: '满发小时数',
+    width: 100,
+  },
+  {
+    dataIndex: 'stringCapacity',
+    key: 'stringCapacity',
+    title: '组串容量(kWp)',
+    width: 112,
+  },
+  {
+    dataIndex: 'moduleQuantity',
+    key: 'moduleQuantity',
+    title: '组串数量',
+    width: 80,
+  },
+  {
+    dataIndex: 'maxModulePower',
+    key: 'maxModulePower',
+    title: '组串最大功率(kWp)',
+    width: 132,
+  },
+];
+
+function rowKey(row: Record<string, any>) {
+  return `${row.siteName}-${row.devName}-${row.pvIndex}`;
+}
 
 const rowSelection = computed(() => ({
   selectedRowKeys: selectedRowKeys.value,
@@ -189,30 +329,36 @@ const rowSelection = computed(() => ({
   },
 }));
 
-async function loadRows() {
-  loading.value = true;
-  try {
-    const body = await getUnusualStringPage({
-      current: 1,
-      pageSize: 1000,
-      siteName: stationName.value,
-    });
-    rows.value = body?.data ?? [];
-    selectedRowKeys.value = [];
-  } finally {
-    loading.value = false;
-  }
+function handleTreeSelect(
+  keys: Array<number | string>,
+  info: any,
+) {
+  selectedKeys.value = keys.map((key) => String(key));
+  const key = String(info.node.key ?? keys[0] ?? '');
+  stationName.value = info.node.isStation ? info.node.stationName : undefined;
+  selectedCity.value = key.startsWith('city:') ? info.node.title : undefined;
+  selectedProvince.value = key.startsWith('province:')
+    ? info.node.title
+    : undefined;
+  currentPage.value = 1;
+}
+
+function applyQuery() {
+  currentPage.value = 1;
 }
 
 function handleReset() {
   stationName.value = undefined;
+  selectedCity.value = undefined;
+  selectedProvince.value = undefined;
+  selectedKeys.value = [];
   keyword.value = '';
-  batchRange.value = undefined;
-  statusFilter.value = undefined;
-  loadRows();
+  statusFilter.value = [];
+  batchRange.value = [dayjs().format('YYYY-MM-DD'), dayjs().format('YYYY-MM-DD')];
+  currentPage.value = 1;
 }
 
-function openDispatch(targets: AnalysisApi.UnusualStringRow[]) {
+function openDispatch(targets: AnalysisApi.StringHealthRow[]) {
   if (targets.length === 0) {
     message.warning('暂无可派单的异常组串');
     return;
@@ -233,245 +379,433 @@ function submitDispatch() {
   selectedRowKeys.value = [];
 }
 
-function handleRefresh() {
-  loadRows();
-  message.success('刷新成功');
+async function loadRows() {
+  loading.value = true;
+  try {
+    const body = await getStringHealthPage({ current: 1, pageSize: 1000 });
+    rows.value = body?.data ?? [];
+    if (rows.value[0]) {
+      selectedRowKeys.value = [rowKey(rows.value[0])];
+    }
+    if (!stationName.value && rows.value[0]?.siteName) {
+      stationName.value = rows.value[0].siteName;
+      selectedKeys.value = [`station:${rows.value[0].siteName}`];
+    }
+  } finally {
+    loading.value = false;
+  }
 }
 
-function exportCsv() {
-  if (filteredRows.value.length === 0) {
-    message.warning('暂无可导出的数据');
-    return;
-  }
-  const header = [
-    '电站名称',
-    '逆变器',
-    '组串',
-    '状态',
-    '组串健康分数',
-    '满发小时数',
-    '组串容量(kWp)',
-    '组串数量',
-    '组串最大功率(kWp)',
-  ];
-  const body = filteredRows.value.map((row) => [
-    row.siteName ?? '',
-    row.devName ?? '',
-    row.stringName ?? '',
-    levelOf(row),
-    healthScoreOf(row),
-    row.fullServiceHours ?? '',
-    capacityOf(row),
-    stringCountOf(row),
-    maxPowerOf(row),
+async function loadStations() {
+  const list = (await getPowerstationList()) ?? [];
+  stationRows.value = list.map((station) => {
+    const displayName = STATION_ALIASES[station.name] ?? station.name;
+    return {
+      city: CITY_BY_STATION[displayName] ?? '其他',
+      name: displayName,
+      province: station.province ?? '其他',
+      rowName: station.name,
+      uuid: station.uuid,
+    };
+  });
+  expandedKeys.value = stationRows.value.flatMap((station) => [
+    `province:${station.province || '其他'}`,
+    `city:${station.province || '其他'}/${station.city}`,
   ]);
-  const csv = [header, ...body]
-    .map((cells) =>
-      cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
-    )
-    .join('\r\n');
-  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `异常组串派单-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  message.success(`已导出 ${filteredRows.value.length} 条数据`);
 }
 
 onMounted(async () => {
-  const list = (await getPowerstationList()) ?? [];
-  stationOptions.value = list.map((station) => ({
-    label: station.name,
-    value: station.name,
-  }));
-
+  await Promise.all([loadStations(), loadRows()]);
   const defaultSiteId = String(route.params.defaultSiteId ?? '');
-  if (defaultSiteId) {
-    const match = list.find(
-      (station) =>
-        station.uuid === defaultSiteId || station.name === defaultSiteId,
+  if (defaultSiteId && defaultSiteId !== 'undefined') {
+    const match = stationRows.value.find(
+      (station) => station.uuid === defaultSiteId || station.name === defaultSiteId,
     );
     if (match) {
       stationName.value = match.name;
+      selectedKeys.value = [`station:${match.name}`];
     }
   }
-
-  await loadRows();
 });
 </script>
 
 <template>
-  <OamTablePageLayout title="异常组串派单">
-    <template #filters>
-      <Form class="filter-form" layout="inline">
-        <FormItem label="电站">
-          <Select
-            v-model:value="stationName"
-            allow-clear
-            :options="stationOptions"
-            class="filter-input filter-input--station"
-            placeholder="请选择电站"
-            show-search
-            @change="loadRows"
-          />
-        </FormItem>
-        <FormItem label="批次">
-          <DatePicker.RangePicker
-            v-model:value="batchRange"
-            class="filter-input filter-input--range"
-            format="YYYY-MM-DD"
-            :placeholder="['开始日期', '结束日期']"
-            value-format="YYYY-MM-DD"
-          />
-        </FormItem>
-        <FormItem label="状态">
-          <Select
-            v-model:value="statusFilter"
-            allow-clear
-            :options="statusOptions"
-            class="filter-input filter-input--status"
-            placeholder="请选择"
-          />
-        </FormItem>
-        <FormItem label="关键字">
-          <Input
-            v-model:value="keyword"
-            allow-clear
-            class="filter-input"
-            placeholder="请输入关键字搜索"
-            @press-enter="loadRows"
-          />
-        </FormItem>
-        <div class="filter-actions">
-          <Button @click="handleReset">重 置</Button>
-          <Button type="primary" @click="loadRows">查 询</Button>
-        </div>
-      </Form>
-    </template>
-
-    <template #toolbar>
-      <TableToolbar
-        :column-setting="false"
-        :density="false"
-        @export="exportCsv"
-        @refresh="handleRefresh"
+  <Page title="异常组串派单" content-class="!p-4 xl:!p-5">
+    <div class="flex min-h-full flex-col gap-4 lg:flex-row">
+      <section
+        class="bg-card flex min-h-[620px] w-full shrink-0 flex-col rounded-md p-4 lg:w-[330px]"
       >
-        <Button type="primary" @click="dispatchSelected">一键派单</Button>
-      </TableToolbar>
-    </template>
-
-        <div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
-          <span class="text-muted-foreground">异常组串数量：</span>
-          <span class="font-semibold">{{ filteredRows.length }}</span>
-          <span class="text-muted-foreground">统计时间：{{ batchLabel }}</span>
+        <div class="mb-3 flex items-center justify-between">
+          <div class="text-base font-semibold">选择电站</div>
+          <div class="flex items-center gap-0.5">
+            <Button
+              size="small"
+              title="刷新"
+              type="text"
+              @click="loadRows"
+            >
+              <RotateCw class="size-4" />
+            </Button>
+          </div>
         </div>
 
-        <div class="mb-4">
-          <div class="mb-2 text-sm font-semibold">组串总览</div>
-          <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <div
-              v-for="item in overview"
-              :key="item.label"
-              class="rounded-md border p-3"
-            >
-              <div class="flex items-center gap-2">
-                <span class="text-muted-foreground text-sm">{{ item.label }}</span>
-                <span class="font-semibold">{{ item.count }}个</span>
+        <Input
+          v-model:value="stationKeyword"
+          allow-clear
+          class="mb-3"
+          placeholder="请输入查询"
+        >
+          <template #prefix>
+            <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
+          </template>
+        </Input>
+
+        <div
+          class="mb-3 rounded bg-muted-foreground/10 px-3 py-2 text-sm text-muted-foreground"
+        >
+          异常组串数量：{{ abnormalCount }}
+        </div>
+
+        <div class="min-h-0 flex-1 overflow-auto">
+          <Tree
+            v-model:expanded-keys="expandedKeys"
+            v-model:selected-keys="selectedKeys"
+            :tree-data="visibleTree"
+            block-node
+            show-line
+            @select="handleTreeSelect"
+          >
+            <template #title="node">
+              <span
+                class="truncate"
+                :class="node.isStation ? 'text-sm' : 'text-sm font-medium'"
+              >
+                {{ node.title }}
+              </span>
+            </template>
+          </Tree>
+        </div>
+      </section>
+
+      <div class="flex min-w-0 flex-1 flex-col gap-4">
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div class="health-card health-card--total">
+            <div class="health-card__icon"><LayoutGrid class="size-7" /></div>
+            <div class="min-w-0">
+              <div class="health-card__title">组串总览</div>
+              <div class="health-card__value">
+                <strong>{{ totalOverview.count }}</strong> 个
+                <span class="mx-1 text-muted-foreground">|</span>
+                {{ totalOverview.capacity }} kWp
               </div>
-              <div class="text-muted-foreground mt-1 text-xs">
-                {{ item.capacity }}kWp
+            </div>
+          </div>
+          <div
+            v-for="item in overview.slice(0, 3)"
+            :key="item.label"
+            class="health-card"
+            :class="`health-card--${item.label}`"
+          >
+            <div class="health-card__icon">
+              <component :is="levelIcons[item.label as HealthLevel]" class="size-7" />
+            </div>
+            <div class="min-w-0">
+              <div class="health-card__title">{{ item.label }}</div>
+              <div class="health-card__value">
+                <strong>{{ item.count }}</strong> 个
+                <span class="mx-1 text-muted-foreground">|</span>
+                {{ item.capacity }} kWp
+              </div>
+            </div>
+          </div>
+          <div
+            v-for="item in overview.slice(3)"
+            :key="item.label"
+            class="health-card health-card--wide"
+            :class="`health-card--${item.label}`"
+          >
+            <div class="health-card__icon">
+              <component :is="levelIcons[item.label as HealthLevel]" class="size-7" />
+            </div>
+            <div class="min-w-0">
+              <div class="health-card__title">{{ item.label }}</div>
+              <div class="health-card__value">
+                <strong>{{ item.count }}</strong> 个
+                <span class="mx-1 text-muted-foreground">|</span>
+                {{ item.capacity }} kWp
               </div>
             </div>
           </div>
         </div>
 
-        <Table
-          class="min-h-0"
-          :columns="columns"
-          :data-source="filteredRows"
-          :loading="loading"
-          :pagination="pagination"
-          :row-selection="rowSelection"
-          :row-key="rowKey"
-          :scroll="{ x: 1100 }"
-          size="middle"
+        <Card
+          :bordered="false"
+          class="rounded-xl shadow-sm"
+          :body-style="{ padding: '18px 24px' }"
         >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'status'">
-              <Tag :color="statusColor[levelOf(record)]">
-                {{ levelOf(record) }}
-              </Tag>
-            </template>
-            <template v-else-if="column.key === 'healthScore'">
-              {{ healthScoreOf(record) }} 分
-            </template>
-            <template v-else-if="column.key === 'fullServiceHours'">
-              {{ formatNumber(record.fullServiceHours ?? 0) }}
-            </template>
-            <template v-else-if="column.key === 'capacity'">
-              {{ formatNumber(capacityOf(record)) }}
-            </template>
-            <template v-else-if="column.key === 'stringCount'">
-              {{ stringCountOf(record) }}
-            </template>
-            <template v-else-if="column.key === 'maxPower'">
-              {{ formatNumber(maxPowerOf(record)) }}
-            </template>
-          </template>
-        </Table>
-
-      <Modal v-model:open="dispatchOpen" title="一键派单" @ok="submitDispatch">
-        <Form layout="vertical">
-          <FormItem label="工单名称">
-            <Input v-model:value="dispatchForm.title" />
-          </FormItem>
-          <FormItem label="工作负责人">
-            <Input
-              v-model:value="dispatchForm.owner"
-              placeholder="请输入工作负责人"
-            />
-          </FormItem>
-          <FormItem label="派单组串">
-            <div class="text-muted-foreground text-sm">
-              {{ dispatchTargets.length }} 个异常组串
+          <Form class="health-filter" layout="inline">
+            <FormItem label="批次">
+              <DatePicker.RangePicker
+                v-model:value="batchRange"
+                class="w-[230px] max-w-full"
+                format="YYYY-MM-DD"
+                :placeholder="['开始日期', '结束日期']"
+                value-format="YYYY-MM-DD"
+              />
+            </FormItem>
+            <FormItem label="状态">
+              <Select
+                v-model:value="statusFilter"
+                allow-clear
+                class="w-[260px] max-w-full"
+                :max-tag-count="2"
+                mode="multiple"
+                :options="statusOptions"
+                placeholder="请输入关键字搜索"
+              />
+            </FormItem>
+            <div class="filter-actions">
+              <Button @click="handleReset">重 置</Button>
+              <Button type="primary" @click="applyQuery">查 询</Button>
             </div>
-          </FormItem>
-          <FormItem label="备注">
-            <Input.TextArea
-              v-model:value="dispatchForm.remark"
-              :rows="3"
-              placeholder="请输入备注"
-            />
-          </FormItem>
-        </Form>
-      </Modal>
-  </OamTablePageLayout>
+          </Form>
+        </Card>
+
+        <Card
+          :bordered="false"
+          class="rounded-xl shadow-sm"
+          :body-style="{ padding: '16px' }"
+        >
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <Button type="primary" @click="dispatchSelected">一键派单</Button>
+            <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>统计时间：{{ batchLabel }}</span>
+              <Button size="small" title="排序" type="text">
+                <ArrowDown class="size-4" />
+              </Button>
+              <Button size="small" title="刷新" type="text" @click="loadRows">
+                <RotateCw class="size-4" />
+              </Button>
+              <Button size="small" title="切换密度" type="text">
+                <Grip class="size-4" />
+              </Button>
+              <Button size="small" title="列设置" type="text">
+                <Settings class="size-4" />
+              </Button>
+            </div>
+          </div>
+
+          <Table
+            :columns="columns"
+            :data-source="pagedRows"
+            :loading="loading"
+            :pagination="pagination"
+            :row-key="rowKey"
+            :row-selection="rowSelection"
+            :scroll="{ x: 900 }"
+            :row-class-name="
+              (record) =>
+                selectedRowKeys.includes(rowKey(record))
+                  ? 'health-row--selected'
+                  : ''
+            "
+            size="middle"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'status'">
+                <Tag :color="statusColor[levelOf(record)]">
+                  {{ levelOf(record) }}
+                </Tag>
+              </template>
+              <template v-else-if="column.key === 'healthScore'">
+                <div class="health-score">
+                  <div
+                    class="health-score__track"
+                    :class="{
+                      'health-score__track--bad': levelOf(record) === '差',
+                    }"
+                  >
+                    <div
+                      class="health-score__fill"
+                      :class="{
+                        'health-score__fill--bad': levelOf(record) === '差',
+                      }"
+                      :style="{ width: `${Number(record.stringHealthScore ?? 0)}%` }"
+                    ></div>
+                  </div>
+                  <span>{{ Number(record.stringHealthScore ?? 0) }} 分</span>
+                </div>
+              </template>
+              <template v-else-if="column.key === 'serviceHours'">
+                {{ record.serviceHours ?? '-' }}
+              </template>
+              <template v-else-if="column.key === 'stringCapacity'">
+                {{ record.stringCapacity ?? '-' }}
+              </template>
+              <template v-else-if="column.key === 'moduleQuantity'">
+                {{ record.moduleQuantity ?? '-' }}
+              </template>
+              <template v-else-if="column.key === 'maxModulePower'">
+                {{ record.maxModulePower ?? '-' }}
+              </template>
+            </template>
+          </Table>
+        </Card>
+      </div>
+    </div>
+
+    <Modal v-model:open="dispatchOpen" title="一键派单" @ok="submitDispatch">
+      <Form layout="vertical">
+        <FormItem label="工单名称">
+          <Input v-model:value="dispatchForm.title" />
+        </FormItem>
+        <FormItem label="工作负责人">
+          <Input v-model:value="dispatchForm.owner" placeholder="请输入工作负责人" />
+        </FormItem>
+        <FormItem label="派单组串">
+          <div class="text-muted-foreground text-sm">
+            {{ dispatchTargets.length }} 个异常组串
+          </div>
+        </FormItem>
+        <FormItem label="备注">
+          <Input.TextArea
+            v-model:value="dispatchForm.remark"
+            :rows="3"
+            placeholder="请输入备注"
+          />
+        </FormItem>
+      </Form>
+    </Modal>
+  </Page>
 </template>
 
 <style scoped>
-.filter-form {
+.health-card {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  align-items: flex-end;
+  gap: 14px;
+  align-items: center;
+  min-height: 92px;
+  padding: 16px 20px;
+  background: #f5f9ff;
+  border: 1px solid transparent;
+  border-radius: 8px;
 }
 
-.filter-form :deep(.ant-form-item) {
+.health-card--total {
+  background: #eef4ff;
+  border-color: #d6e4ff;
+}
+
+.health-card--优 {
+  background: #effaf2;
+  border-color: #d9f2e1;
+}
+
+.health-card--良 {
+  background: #eef7ff;
+  border-color: #d7ebff;
+}
+
+.health-card--中 {
+  background: #fffbe6;
+  border-color: #fff1b8;
+}
+
+.health-card--可 {
+  background: #fff7e6;
+  border-color: #ffe7ba;
+}
+
+.health-card--差 {
+  background: #fff1f0;
+  border-color: #ffccc7;
+}
+
+.health-card--wide {
+  grid-column: span 2;
+}
+
+.health-card__icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  color: #1677ff;
+  background: rgb(255 255 255 / 72%);
+  border-radius: 8px;
+}
+
+.health-card--优 .health-card__icon {
+  color: #52c41a;
+}
+
+.health-card--良 .health-card__icon {
+  color: #1677ff;
+}
+
+.health-card--中 .health-card__icon {
+  color: #faad14;
+}
+
+.health-card--可 .health-card__icon {
+  color: #fa8c16;
+}
+
+.health-card--差 .health-card__icon {
+  color: #ff4d4f;
+}
+
+.health-card__title {
+  margin-bottom: 5px;
+  font-size: 13px;
+  color: rgb(0 0 0 / 65%);
+}
+
+.health-card__value {
+  font-size: 16px;
+  color: rgb(0 0 0 / 65%);
+  white-space: nowrap;
+}
+
+.health-card__value strong {
+  font-size: 22px;
+  font-weight: 600;
+  color: rgb(0 0 0 / 88%);
+}
+
+:deep(.ant-table-thead > tr > th) {
+  padding: 12px 8px;
+  color: rgb(0 0 0 / 88%);
+  font-weight: 600;
+  background: #d7e8ff;
+  border-right: 1px solid #f0f0f0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+:deep(.ant-table-thead > tr > th::before) {
+  display: none;
+}
+
+:deep(.ant-table-tbody > tr > td) {
+  padding: 12px 8px;
+  color: rgb(0 0 0 / 88%);
+}
+
+.health-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  align-items: center;
+}
+
+.health-filter :deep(.ant-form-item) {
   margin-bottom: 0;
 }
 
-.filter-input {
-  width: 150px;
-}
-
-.filter-input--station {
-  width: 200px;
-}
-
-.filter-input--range {
-  width: 200px;
+.health-filter :deep(.ant-form-item-control) {
+  min-width: 260px;
 }
 
 .filter-actions {
@@ -480,14 +814,59 @@ onMounted(async () => {
   margin-left: auto;
 }
 
-@media (max-width: 768px) {
-  .filter-input,
-  .filter-input--station,
-  .filter-input--range {
+.health-score {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 130px;
+}
+
+.health-score__track {
+  flex: 1;
+  height: 10px;
+  overflow: hidden;
+  background: #f0f0f0;
+  border-radius: 5px;
+}
+
+.health-score__fill {
+  height: 100%;
+  background: #52c41a;
+  border-radius: 5px;
+}
+
+.health-score__fill--bad {
+  background: #ffccc7;
+}
+
+.health-score__track--bad {
+  background: #fff1f0;
+  border: 1px solid #ffccc7;
+}
+
+:deep(.health-row--selected > td) {
+  background: #e6f4ff !important;
+}
+
+@media (max-width: 767px) {
+  .health-card {
+    min-height: 80px;
+    padding: 14px;
+  }
+
+  .health-card--wide {
+    grid-column: span 1;
+  }
+
+  .health-filter {
+    align-items: stretch;
+  }
+
+  .health-filter :deep(.ant-form-item) {
     width: 100%;
   }
 
-  .filter-form :deep(.ant-form-item) {
+  .health-filter :deep(.ant-form-item-control) {
     width: 100%;
   }
 
