@@ -6,7 +6,7 @@ import type { EchartsUIType } from '@vben/plugins/echarts';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
-import { IconifyIcon } from '@vben/icons';
+import { IconifyIcon, RotateCw } from '@vben/icons';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
@@ -35,6 +35,30 @@ defineOptions({ name: 'PowerStationRealTimeMonitoring' });
 
 const DM = 'monitor.deviceMonitor';
 const DEFAULT_STATION_UUID = 'ps-0006';
+
+const CITY_BY_STATION: Record<string, string> = {
+  乌兰察布不冻河净水厂光伏: '乌兰察布市',
+  不冻河净水厂光伏: '乌兰察布市',
+  商都三大倾污水厂光伏: '乌兰察布市',
+  杭州滨江屋顶分布式电站: '杭州市',
+  宁波慈溪渔光互补电站: '宁波市',
+  苏州工业园区地面电站: '苏州市',
+  合肥肥东山丘电站: '合肥市',
+  上海临港屋顶电站: '上海市',
+  大同云冈区山地电站: '大同市',
+  渭南大荔农光互补电站: '渭南市',
+  潍坊寒亭分布式电站: '潍坊市',
+};
+
+function stationLabel(name: string) {
+  if (name.includes('不冻河')) {
+    return '不冻河净水厂光伏';
+  }
+  if (name.includes('三大倾')) {
+    return '三大倾污水厂';
+  }
+  return name;
+}
 
 interface TreeNode {
   children?: TreeNode[];
@@ -96,21 +120,6 @@ const filteredTree = computed(() =>
   filterTree(treeData.value, keyword.value.trim().toLowerCase()),
 );
 
-const treeCount = computed(() => {
-  let count = 0;
-  const walk = (nodes: TreeNode[]) => {
-    for (const node of nodes) {
-      if (node.isLeaf) {
-        count++;
-      } else if (node.children) {
-        walk(node.children);
-      }
-    }
-  };
-  walk(treeData.value);
-  return count;
-});
-
 const deviceStatus = computed(() => {
   const state = info.value?.alarmstate;
   if (state === 'Offline') {
@@ -169,31 +178,31 @@ const acRows = computed(() => {
 
 const statsList = computed(() => [
   {
-    label: $t(`${DM}.inverter.pdc`),
+    label: '直流总功率',
     value: `${dev.value?.dcPower?.pdc ?? 0}W`,
   },
   {
-    label: $t(`${DM}.inverter.p`),
+    label: '总有功功率',
     value: `${((dev.value?.power?.p ?? 0) * 1000).toFixed(0)}W`,
   },
   {
-    label: $t(`${DM}.inverter.q`),
+    label: '总无功功率',
     value: `${dev.value?.power?.q ?? 0}kvar`,
   },
   {
-    label: $t(`${DM}.inverter.pf`),
+    label: '输出功率因数',
     value: `${dev.value?.powerFactor?.pf ?? 0}`,
   },
   {
-    label: $t(`${DM}.inverter.pgf`),
+    label: '电网频率',
     value: `${dev.value?.frequency?.pgf ?? 0}Hz`,
   },
   {
-    label: $t(`${DM}.inverter.tph`),
+    label: '累计发电量',
     value: `${dev.value?.energy?.tph ?? 0}kWh`,
   },
   {
-    label: $t(`${DM}.inverter.dph`),
+    label: '当日发电量',
     value: `${dev.value?.energy?.dph ?? 0}kWh`,
   },
 ]);
@@ -294,6 +303,7 @@ async function buildTree() {
       continue;
     }
     const provinceName = station.province ?? '其他';
+    const cityName = CITY_BY_STATION[station.name] ?? '其他';
     const provinceKey = `prov-${provinceName}`;
     let province = provinces.get(provinceKey);
     if (!province) {
@@ -305,19 +315,38 @@ async function buildTree() {
       };
       provinces.set(provinceKey, province);
     }
-    province.children!.push({
-      children: inverters.map((d) => {
-        leaves.push({ sn: d.sn, stationUuid: station.uuid });
-        return {
-          isLeaf: true,
-          key: d.sn,
-          sn: d.sn,
-          title: d.name,
-        };
-      }),
+    const cityKey = `city-${provinceName}-${cityName}`;
+    let cityNode = province.children?.find((node) => node.key === cityKey);
+    if (!cityNode) {
+      cityNode = {
+        children: [],
+        key: cityKey,
+        selectable: false,
+        title: cityName,
+      };
+      province.children?.push(cityNode);
+    }
+    const deviceNodes = inverters.map((d) => {
+      leaves.push({ sn: d.sn, stationUuid: station.uuid });
+      return {
+        isLeaf: true,
+        key: d.sn,
+        sn: d.sn,
+        title: d.name,
+      };
+    });
+    cityNode.children?.push({
+      children: [
+        {
+          children: deviceNodes,
+          key: `inverter-${station.uuid}`,
+          selectable: false,
+          title: '逆变器',
+        },
+      ],
       key: `st-${station.uuid}`,
       selectable: false,
-      title: station.name,
+      title: stationLabel(station.name),
     });
   }
 
@@ -364,33 +393,26 @@ onMounted(buildTree);
 </script>
 
 <template>
-  <Page :title="$t('menu.PowerStation.RealTimeMonitoring')">
-    <div
-      class="grid gap-3 lg:grid-cols-[320px_minmax(0,1fr)]"
-    >
-      <!-- 设备选择 -->
-      <section
-        class="bg-card flex min-h-[560px] flex-col rounded-md p-4"
-      >
-        <div class="mb-2 flex items-center justify-between">
-          <div class="text-base font-semibold">
-            {{ $t('monitor.list.selectDevice') }}
-          </div>
-          <span class="text-muted-foreground text-xs">
-            {{ treeCount }} 台设备
-          </span>
+  <Page auto-content-height content-class="!p-2">
+    <div class="monitor-page">
+      <aside class="monitor-tree-card">
+        <div class="monitor-tree-head">
+          <span class="monitor-tree-title">选择设备</span>
+          <Button size="small" type="text" @click="handleRefresh">
+            <RotateCw class="size-4" />
+          </Button>
         </div>
         <Input
           v-model:value="keyword"
-          :placeholder="$t('monitor.list.searchPlaceholder')"
           allow-clear
-          class="mb-3"
+          class="monitor-search"
+          placeholder="请输入电站名称或设备SN"
         >
           <template #prefix>
             <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
           </template>
         </Input>
-        <div class="min-h-0 flex-1 overflow-auto rounded border border-border/60 p-2">
+        <div class="monitor-tree-body">
           <Tree
             v-model:expanded-keys="expandedKeys"
             :selected-keys="selectedKeys"
@@ -401,188 +423,402 @@ onMounted(buildTree);
           >
             <template #title="{ title, dataRef }">
               <span
-                class="inline-flex items-center gap-1.5"
-                :class="
-                  dataRef?.isLeaf
-                    ? dataRef.key === currentSn
-                      ? 'font-medium text-emerald-600'
-                      : ''
-                    : 'font-medium'
-                "
+                class="monitor-tree-node"
+                :class="{ 'monitor-tree-node--active': dataRef?.key === currentSn }"
               >
-                <IconifyIcon
-                  v-if="dataRef?.isLeaf"
-                  class="text-emerald-500"
-                  icon="lucide:map-pin"
-                />
                 {{ title }}
               </span>
             </template>
           </Tree>
         </div>
-        <div class="mt-2 flex justify-between text-[11px] text-muted-foreground">
-          <span>按省份 / 电站 / 逆变器分组</span>
-          <span>共 {{ treeCount }} 台逆变器</span>
-        </div>
-      </section>
+      </aside>
 
-      <!-- 设备详情 -->
-      <section class="bg-card flex flex-col rounded-md p-4">
+      <main class="monitor-main">
         <template v-if="info">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-xl font-semibold">{{ info.name }}</span>
+          <section class="monitor-header">
+            <div class="monitor-header-title">
+              <span class="monitor-device-name">{{ info.name }}</span>
               <Tag :color="deviceStatus.color">{{ deviceStatus.label }}</Tag>
-              <span class="text-muted-foreground text-xs">
-                {{ info.powerStationName }}
-              </span>
             </div>
-            <Button :loading="loading" size="small" @click="handleRefresh">
-              <IconifyIcon class="mr-1" icon="lucide:refresh-cw" />
-              {{ $t('monitor.list.refresh') }}
-            </Button>
-          </div>
-
-          <div
-            class="mt-3 grid grid-cols-1 gap-x-8 gap-y-2 border-b border-border pb-3 text-sm sm:grid-cols-2"
-          >
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-muted-foreground">
-                {{ $t(`${DM}.header.sn`) }}
-              </span>
-              <span class="truncate">{{ info.sn }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-muted-foreground">
-                {{ $t(`${DM}.header.model`) }}
-              </span>
-              <span class="truncate">{{ info.model }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-muted-foreground">
-                {{ $t(`${DM}.header.value`) }}
-              </span>
-              <span>{{ info.value ?? 0 }}W</span>
-            </div>
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-muted-foreground">
-                {{ $t(`${DM}.header.effective`) }}
-              </span>
-              <span>{{ info.effective ?? 0 }}</span>
-            </div>
-          </div>
-
-          <Tabs v-model:active-key="activeTab" class="mt-2">
-            <TabPane key="real" :tab="$t(`${DM}.tabs.real`)">
-              <div class="grid grid-cols-3 gap-2">
-                <div class="rounded bg-slate-50 px-3 py-2 text-center">
-                  <div class="text-muted-foreground text-[11px]">
-                    {{ $t(`${DM}.inverter.tf`) }}
-                  </div>
-                  <div class="mt-1 text-base font-semibold text-blue-600">
-                    {{ dev?.tf ?? 0 }}%
-                  </div>
-                </div>
-                <div class="rounded bg-slate-50 px-3 py-2 text-center">
-                  <div class="text-muted-foreground text-[11px]">
-                    {{ $t(`${DM}.inverter.tcin`) }}
-                  </div>
-                  <div class="mt-1 text-base font-semibold text-blue-600">
-                    {{ dev?.temp?.tcin ?? '-' }}°C
-                  </div>
-                </div>
-                <div class="rounded bg-slate-50 px-3 py-2 text-center">
-                  <div class="text-muted-foreground text-[11px]">
-                    {{ $t(`${DM}.inverter.inverterStatus`) }}
-                  </div>
-                  <div class="mt-1 text-base font-semibold text-blue-600">
-                    {{
-                      $t(
-                        `${DM}.enum.inverterStatus.${dev?.status?.inverterStatus ?? 'standby'}`,
-                      )
-                    }}
-                  </div>
-                </div>
+            <div class="monitor-header-meta">
+              <div class="monitor-meta-item">
+                <span>设备SN：</span>
+                <strong>{{ info.sn }}</strong>
               </div>
+              <div class="monitor-meta-item">
+                <span>设备型号：</span>
+                <strong>{{ info.model }}</strong>
+              </div>
+              <div class="monitor-meta-item">
+                <span>额定输出功率：</span>
+                <strong>{{ info.value ?? 0 }}W</strong>
+              </div>
+              <div class="monitor-meta-item">
+                <span>当日有效利用时长：</span>
+                <strong>{{ info.effective ?? 0 }}</strong>
+              </div>
+            </div>
+          </section>
 
-              <div
-                class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12 xl:items-start"
-              >
-                <div class="min-w-0 xl:col-span-4">
-                  <div class="mb-1 text-sm font-medium">
-                    {{ $t(`${DM}.inverter.dc`) }}
-                  </div>
+          <section class="monitor-detail-card">
+            <Tabs v-model:active-key="activeTab" class="monitor-tabs">
+              <TabPane key="real" tab="实时数据">
+                <div class="monitor-summary">
+                  <span>转换效率：<strong>{{ dev?.tf ?? 0 }}%</strong></span>
+                  <span>机身温度：<strong>{{ dev?.temp?.tcin ?? '-' }}°C</strong></span>
+                  <span>设备状态：<strong>{{ dev?.status?.inverterStatus ?? '-' }}</strong></span>
+                </div>
+
+                <div class="realtime-grid">
                   <Table
                     :columns="dcColumns"
                     :data-source="dcRows"
                     :loading="loading"
                     :pagination="false"
-                    :scroll="{ y: 388 }"
+                    class="monitor-data-table"
                     row-key="key"
                     size="small"
                   />
-                </div>
 
-                <div class="min-w-0 xl:col-span-4">
-                  <div class="mb-1 text-sm font-medium">
-                    {{ $t(`${DM}.tabs.real`) }}
-                  </div>
-                  <div class="space-y-1.5 rounded border border-border/60 p-2">
-                    <div
-                      v-for="item in statsList"
-                      :key="item.label"
-                      class="flex items-center justify-between gap-2 border-b border-dashed border-border/60 pb-1 text-[11px] last:border-none last:pb-0"
-                    >
-                      <span class="text-muted-foreground">{{ item.label }}</span>
-                      <span class="whitespace-nowrap font-medium">
-                        {{ item.value }}
-                      </span>
+                  <div class="realtime-center">
+                    <div class="dcac-flow">
+                      <span class="dcac-line dcac-line--left"></span>
+                      <div class="dcac-box">
+                        <span>DC/AC</span>
+                        <IconifyIcon icon="lucide:activity" />
+                      </div>
+                      <span class="dcac-line dcac-line--right"></span>
+                    </div>
+                    <div class="realtime-stats">
+                      <div
+                        v-for="item in statsList"
+                        :key="item.label"
+                        class="realtime-stat"
+                      >
+                        <span>{{ item.label }}：</span>
+                        <strong>{{ item.value }}</strong>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div class="min-w-0 xl:col-span-4">
-                  <div class="mb-1 text-sm font-medium">
-                    {{ $t(`${DM}.inverter.ac`) }}
-                  </div>
                   <Table
                     :columns="acColumns"
                     :data-source="acRows"
                     :loading="loading"
                     :pagination="false"
+                    class="monitor-data-table"
                     row-key="key"
                     size="small"
                   />
                 </div>
-              </div>
-            </TabPane>
+              </TabPane>
 
-            <TabPane key="history" :tab="$t(`${DM}.tabs.history`)">
-              <div class="mb-2 flex flex-wrap items-center gap-2">
-                <Select
-                  v-model:value="historyParam"
-                  :options="historyParamOptions"
-                  class="w-48"
-                  size="small"
-                />
-                <Button
-                  :loading="historyLoading"
-                  size="small"
-                  type="primary"
-                  @click="loadHistory"
-                >
-                  查询
-                </Button>
-                <span class="text-muted-foreground text-xs">
-                  近 24 小时
-                </span>
-              </div>
-              <EchartsUI ref="historyChartRef" height="300px" />
-            </TabPane>
-          </Tabs>
+              <TabPane key="history" tab="历史监控">
+                <div class="history-toolbar">
+                  <Select
+                    v-model:value="historyParam"
+                    :options="historyParamOptions"
+                    class="w-48"
+                    size="small"
+                  />
+                  <Button
+                    :loading="historyLoading"
+                    size="small"
+                    type="primary"
+                    @click="loadHistory"
+                  >
+                    查询
+                  </Button>
+                  <span class="text-muted-foreground text-xs">近 24 小时</span>
+                </div>
+                <EchartsUI ref="historyChartRef" height="340px" />
+              </TabPane>
+            </Tabs>
+          </section>
         </template>
-        <Empty v-else :description="$t('monitor.list.noDevice')" />
-      </section>
+        <Empty v-else description="请选择设备" />
+      </main>
     </div>
   </Page>
 </template>
+<style scoped>
+.monitor-page {
+  display: flex;
+  gap: 16px;
+  height: calc(100vh - 168px);
+  min-height: 680px;
+}
+
+.monitor-tree-card {
+  display: flex;
+  flex: 0 0 330px;
+  flex-direction: column;
+  width: 330px;
+  padding: 20px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+}
+
+.monitor-tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.monitor-tree-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f1f1f;
+}
+
+.monitor-search {
+  margin-bottom: 14px;
+}
+
+.monitor-tree-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.monitor-tree-body :deep(.ant-tree) {
+  background: transparent;
+}
+
+.monitor-tree-body :deep(.ant-tree-node-content-wrapper.ant-tree-node-selected) {
+  background: #e6f4ff;
+}
+
+.monitor-tree-node {
+  font-size: 14px;
+}
+
+.monitor-tree-node--active {
+  color: #1677ff;
+}
+
+.monitor-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding-right: 6px;
+  overflow-y: auto;
+}
+
+.monitor-header,
+.monitor-detail-card {
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+}
+
+.monitor-header {
+  padding: 18px 24px;
+}
+
+.monitor-header-title {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.monitor-device-name {
+  font-size: 20px;
+  font-weight: 600;
+  color: #1f1f1f;
+}
+
+.monitor-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 56px;
+  margin-top: 20px;
+  font-size: 14px;
+  color: #595959;
+}
+
+.monitor-meta-item strong {
+  font-weight: 500;
+  color: #1f1f1f;
+}
+
+.monitor-detail-card {
+  flex: 1;
+  padding: 8px 20px 24px;
+}
+
+.monitor-tabs :deep(.ant-tabs-nav) {
+  margin-bottom: 10px;
+}
+
+.monitor-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  font-size: 14px;
+  color: #595959;
+}
+
+.monitor-summary strong {
+  color: #1f1f1f;
+  font-weight: 500;
+}
+
+.realtime-grid {
+  display: grid;
+  grid-template-columns: 300px minmax(220px, 1fr) 300px;
+  gap: 24px;
+  align-items: start;
+  margin-top: 26px;
+}
+
+.monitor-data-table {
+  width: 100%;
+}
+
+.monitor-data-table :deep(.ant-table-thead > tr > th) {
+  padding: 10px 8px;
+  font-weight: 600;
+  color: #1f1f1f;
+  text-align: center;
+  background: #d7e8ff;
+  border-bottom: 1px solid #eff3fa;
+}
+
+.monitor-data-table :deep(.ant-table-thead > tr > th::before) {
+  display: none;
+}
+
+.monitor-data-table :deep(.ant-table-tbody > tr > td) {
+  padding: 9px 8px;
+  color: #1677ff;
+  text-align: center;
+  border-bottom: 1px solid #f0f4fa;
+}
+
+.monitor-data-table :deep(.ant-table-placeholder) {
+  display: none;
+}
+
+.realtime-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 10px;
+}
+
+.dcac-flow {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 24px;
+}
+
+.dcac-line {
+  flex: 1;
+  height: 4px;
+  background: #d6e9ff;
+  border-radius: 2px;
+}
+
+.dcac-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  color: #fff;
+  background: #1677ff;
+  border-radius: 10px;
+}
+
+.dcac-box span {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.dcac-box :deep(svg) {
+  width: 28px;
+  height: 18px;
+}
+
+.realtime-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 0 12px;
+  font-size: 14px;
+  color: #8c8c8c;
+}
+
+.realtime-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.realtime-stat strong {
+  font-weight: 500;
+  color: #595959;
+}
+
+.history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 1200px) {
+  .monitor-page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .monitor-tree-card {
+    flex-basis: 280px;
+    width: 280px;
+  }
+
+  .realtime-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .realtime-center {
+    padding: 20px 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .monitor-page {
+    flex-direction: column;
+  }
+
+  .monitor-tree-card {
+    flex: none;
+    width: 100%;
+    height: 320px;
+  }
+
+  .monitor-header-meta {
+    gap: 10px 24px;
+  }
+
+  .monitor-summary {
+    gap: 10px 24px;
+  }
+
+  .realtime-grid {
+    gap: 16px;
+  }
+}
+</style>
