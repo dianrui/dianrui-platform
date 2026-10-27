@@ -6,11 +6,8 @@ import type { TableColumnsType } from 'ant-design-vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 
-import { Page } from '@vben/common-ui';
-
 import {
   Button,
-  Card,
   DatePicker,
   Form,
   FormItem,
@@ -25,6 +22,7 @@ import {
 import { getUnusualStringPage } from '#/api/oam/analysis';
 import { getPowerstationList } from '#/api/oam/powerstation/device';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'StringHealth' });
 
@@ -305,10 +303,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page auto-content-height>
-    <div class="flex h-full flex-col gap-3 overflow-auto pb-2">
-      <h1 class="px-1 text-xl font-semibold">异常组串派单</h1>
-
+  <OamTablePageLayout title="异常组串派单">
+    <template #filters>
       <Form class="filter-form" layout="inline">
         <FormItem label="电站">
           <Select
@@ -353,26 +349,24 @@ onMounted(async () => {
           <Button type="primary" @click="loadRows">查 询</Button>
         </div>
       </Form>
+    </template>
 
-      <Card
-        :bordered="false"
-        class="flex min-h-0 flex-1 flex-col"
-        :body-style="{ display: 'flex', flexDirection: 'column', minHeight: 0 }"
+    <template #toolbar>
+      <TableToolbar
+        :column-setting="false"
+        :density="false"
+        @export="exportCsv"
+        @refresh="handleRefresh"
       >
-        <div class="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        <Button type="primary" @click="dispatchSelected">一键派单</Button>
+      </TableToolbar>
+    </template>
+
+        <div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
           <span class="text-muted-foreground">异常组串数量：</span>
           <span class="font-semibold">{{ filteredRows.length }}</span>
           <span class="text-muted-foreground">统计时间：{{ batchLabel }}</span>
         </div>
-
-        <TableToolbar
-          :column-setting="false"
-          :density="false"
-          @export="exportCsv"
-          @refresh="handleRefresh"
-        >
-          <Button type="primary" @click="dispatchSelected">一键派单</Button>
-        </TableToolbar>
 
         <div class="mb-4">
           <div class="mb-2 text-sm font-semibold">组串总览</div>
@@ -427,7 +421,6 @@ onMounted(async () => {
             </template>
           </template>
         </Table>
-      </Card>
 
       <Modal v-model:open="dispatchOpen" title="一键派单" @ok="submitDispatch">
         <Form layout="vertical">
@@ -454,8 +447,7 @@ onMounted(async () => {
           </FormItem>
         </Form>
       </Modal>
-    </div>
-  </Page>
+  </OamTablePageLayout>
 </template>
 
 <style scoped>
@@ -464,10 +456,6 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 12px 16px;
   align-items: flex-end;
-  padding: 12px 16px;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
 }
 
 .filter-form :deep(.ant-form-item) {
@@ -475,15 +463,15 @@ onMounted(async () => {
 }
 
 .filter-input {
-  width: 180px;
+  width: 150px;
 }
 
 .filter-input--station {
-  width: 280px;
+  width: 200px;
 }
 
 .filter-input--range {
-  width: 260px;
+  width: 200px;
 }
 
 .filter-actions {

@@ -369,6 +369,23 @@ onMounted(load);
 </template>
 
 <style scoped>
+:deep(.ant-table-thead > tr > th) {
+  padding: 12px 8px;
+  color: rgb(0 0 0 / 88%);
+  font-weight: 600;
+  background: #d7e8ff;
+  border-right: 1px solid #f0f0f0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+:deep(.ant-table-thead > tr > th::before) {
+  display: none;
+}
+
+:deep(.ant-table-tbody > tr > td) {
+  padding: 12px 8px;
+}
+
 .filter-form {
   display: flex;
   flex-wrap: wrap;
