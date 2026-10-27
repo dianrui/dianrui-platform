@@ -366,7 +366,7 @@ onMounted(buildTree);
 <template>
   <Page :title="$t('menu.PowerStation.RealTimeMonitoring')">
     <div
-      class="grid gap-3 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]"
+      class="grid gap-3 lg:grid-cols-[320px_minmax(0,1fr)]"
     >
       <!-- 设备选择 -->
       <section

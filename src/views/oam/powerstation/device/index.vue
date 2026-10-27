@@ -19,8 +19,6 @@ import {
   Modal as AntModal,
   Select,
   Table,
-  TabPane,
-  Tabs,
   Tag,
 } from 'ant-design-vue';
 
@@ -100,6 +98,13 @@ const tableTypes = computed(() =>
         { name: 'GaugeTable', title: '计量表' },
         { name: 'WeatherStation', title: '气象站' },
       ],
+);
+
+const deviceTypeOptions = computed(() =>
+  tableTypes.value.map((item) => ({
+    label: item.title,
+    value: item.name,
+  })),
 );
 
 const visibleColumnKeys = ref<string[]>([
@@ -251,7 +256,7 @@ function handleTableChange(pag: any) {
   loadDevices();
 }
 
-function handleTabChange(name: string | number) {
+function handleTabChange(name: unknown) {
   activeType.value = String(name);
   checkedSns.value = [];
   page.current = 1;
@@ -413,6 +418,15 @@ onMounted(async () => {
     <template #filters>
       <!-- 筛选区 -->
       <Form class="filter-form" layout="inline">
+        <FormItem label="设备类型">
+          <Select
+            v-model:value="activeType"
+            :options="deviceTypeOptions"
+            class="filter-input"
+            placeholder="请选择"
+            @change="handleTabChange"
+          />
+        </FormItem>
         <FormItem label="ID">
           <Input
             v-model:value="filters.id"
@@ -486,22 +500,6 @@ onMounted(async () => {
           </Button>
         </div>
       </Form>
-    </template>
-
-    <template #tabs>
-      <!-- 设备类型标签页 -->
-      <Tabs
-        class="px-4 pt-3"
-        :active-key="activeType"
-        size="small"
-        @change="handleTabChange"
-      >
-        <TabPane
-          v-for="t in tableTypes"
-          :key="t.name"
-          :tab="t.title"
-        />
-      </Tabs>
     </template>
 
     <template #toolbar>
