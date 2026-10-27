@@ -1174,7 +1174,7 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .station-card {
@@ -1352,13 +1352,13 @@ onMounted(async () => {
 }
 
 .forecast-card {
-  flex: 0 0 250px;
-  min-height: 250px;
+  flex: 0 0 auto;
+  min-height: 0;
 }
 
 .cleaning-card {
-  flex: 0 0 497px;
-  min-height: 497px;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .section-head {
