@@ -7,20 +7,23 @@ import type { EchartsUIType } from '@vben/plugins/echarts';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { Page, useVbenModal } from '@vben/common-ui';
-import { IconifyIcon } from '@vben/icons';
+import { IconifyIcon, Pin, Plus, RotateCw } from '@vben/icons';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
   Button,
   Card,
   DatePicker,
+  Dropdown,
   Input,
+  Menu,
+  MenuItem,
   message,
   Select,
   Table,
   TabPane,
   Tabs,
-  Tag,
+  Tree,
 } from 'ant-design-vue';
 
 import {
@@ -49,7 +52,6 @@ const DEFAULT_STATION_UUID = 'ps-0006';
 
 const stations = ref<DashboardApi.MapStation[]>([]);
 const selectedUuid = ref('');
-const activeProvince = ref('');
 const stationKeyword = ref('');
 
 const station = ref<DashboardApi.StationInfo | null>(null);
@@ -63,6 +65,7 @@ const cleanPageSize = 5;
 
 const powerTab = ref('station');
 const powerRange = ref<'day' | 'month'>('day');
+const cleanTab = ref('start');
 const inverterOptions = ref<Array<{ label: string; value: string }>>([]);
 const inverterSn = ref('');
 
@@ -77,28 +80,117 @@ const historyChartRef = ref<EchartsUIType>();
 const { renderEcharts: renderPowerChart } = useEcharts(powerChartRef);
 const { renderEcharts: renderHistoryChart } = useEcharts(historyChartRef);
 
-const provinceOptions = computed(() => {
-  const set = new Set<string>();
-  for (const s of stations.value) {
-    if (s.province) {
-      set.add(s.province);
+interface StationTreeNode {
+  children?: StationTreeNode[];
+  isStation?: boolean;
+  key: string;
+  stationUuid?: string;
+  title: string;
+}
+
+const CITY_BY_STATION: Record<string, string> = {
+  乌兰察布不冻河净水厂光伏: '乌兰察布市',
+  不冻河净水厂光伏: '乌兰察布市',
+  商都三大倾污水厂光伏: '乌兰察布市',
+  杭州滨江屋顶分布式电站: '杭州市',
+  宁波慈溪渔光互补电站: '宁波市',
+  苏州工业园区地面电站: '苏州市',
+  合肥肥东山丘电站: '合肥市',
+  上海临港屋顶电站: '上海市',
+  大同云冈区山地电站: '大同市',
+  渭南大荔农光互补电站: '渭南市',
+  潍坊寒亭分布式电站: '潍坊市',
+};
+
+const stationTree = computed<StationTreeNode[]>(() => {
+  const provinces = new Map<string, StationTreeNode>();
+  for (const item of stations.value) {
+    const province = item.province || '其他';
+    const city = CITY_BY_STATION[item.name] ?? '其他';
+    if (!provinces.has(province)) {
+      provinces.set(province, {
+        children: [],
+        key: `province:${province}`,
+        title: province,
+      });
     }
+    const provinceNode = provinces.get(province)!;
+    const cityKey = `city:${province}/${city}`;
+    let cityNode = provinceNode.children?.find((node) => node.key === cityKey);
+    if (!cityNode) {
+      cityNode = { children: [], key: cityKey, title: city };
+      provinceNode.children?.push(cityNode);
+    }
+    cityNode.children?.push({
+      isStation: true,
+      key: `station:${item.uuid}`,
+      stationUuid: item.uuid,
+      title: stationLabel(item.name),
+    });
   }
-  return [...set];
+  return [...provinces.values()];
 });
 
-const visibleStations = computed(() => {
+function stationLabel(name: string) {
+  if (name.includes('不冻河')) {
+    return '不冻河净水厂光伏';
+  }
+  if (name.includes('三大倾')) {
+    return '三大倾污水厂';
+  }
+  return name;
+}
+
+const treeExpandedKeys = ref<string[]>([]);
+const treeSelectedKeys = ref<string[]>([]);
+
+const filteredTree = computed(() => {
   const keyword = stationKeyword.value.trim().toLowerCase();
-  return stations.value.filter((s) => {
-    const matchProvince =
-      !activeProvince.value ||
-      activeProvince.value === $t(`${DM}.allProvinces`) ||
-      s.province === activeProvince.value;
-    const matchKeyword =
-      !keyword || s.name.toLowerCase().includes(keyword);
-    return matchProvince && matchKeyword;
-  });
+  if (!keyword) {
+    return stationTree.value;
+  }
+  const filter = (nodes: StationTreeNode[]): StationTreeNode[] =>
+    nodes.flatMap((node) => {
+      if (node.title.toLowerCase().includes(keyword)) {
+        return [node];
+      }
+      const children = filter(node.children ?? []);
+      return children.length > 0 ? [{ ...node, children }] : [];
+    });
+  return filter(stationTree.value);
 });
+
+function collectTreeKeys(nodes: StationTreeNode[]): string[] {
+  return nodes.flatMap((node) =>
+    node.children?.length
+      ? [node.key, ...collectTreeKeys(node.children)]
+      : [],
+  );
+}
+
+function handleTreeSelect(keys: Array<number | string>) {
+  const key = String(keys[0] ?? '');
+  if (key.startsWith('station:')) {
+    selectStation(key.slice('station:'.length));
+  }
+}
+
+function handleTreeKeyword() {
+  treeExpandedKeys.value = collectTreeKeys(filteredTree.value);
+}
+
+function handleAddStation() {
+  message.info('新增电站功能建设中');
+}
+
+function handlePinStation() {
+  message.info('已固定当前电站');
+}
+
+function handleRefreshStations() {
+  loadAll();
+  message.success('刷新成功');
+}
 
 const selectedMeta = computed(
   () => stations.value.find((s) => s.uuid === selectedUuid.value) ?? null,
@@ -112,21 +204,25 @@ const installCapacity = computed(
   () => station.value?.installcapacity ?? selectedMeta.value?.installcapacity ?? 0,
 );
 
-const statusTag = computed(() => {
-  const online = (selectedMeta.value?.status ?? 'Normal') !== 'Offline';
-  return {
-    color: online ? 'success' : 'default',
-    label: online
-      ? $t('powerstation.enum.alarmstate.Normal')
-      : $t('powerstation.enum.alarmstate.Offline'),
-  };
-});
-
 const powerPercent = computed(() => {
   const p = energy.value?.p ?? 0;
   const cap = energy.value?.installCapacity ?? 0;
   return cap ? ((p / cap) * 100).toFixed(2) : '0.00';
 });
+
+const currentWeather = computed(() => forecast.value[0] ?? null);
+const weatherDate = computed(() => today());
+const stationDisplayName = computed(() => stationLabel(selectedStationName.value));
+const weatherTemp = computed(() => {
+  const day = currentWeather.value;
+  return day ? `${day.low ?? 0}°C ~ ${day.high ?? 0}°C` : '-';
+});
+
+function forecastLabel(day: DashboardApi.ForecastDay, index: number) {
+  if (index === 0) return '今天';
+  if (index === 1) return '明天';
+  return day.weekday || String(day.date ?? '').slice(5);
+}
 
 const kpiList = computed(() => [
   {
@@ -172,22 +268,10 @@ const periodLabel = computed(() => {
 });
 
 const historyStats = computed(() => {
-  let latest = historyRows.value.at(-1)?.powerGeneration ?? 0;
-  if (historyPeriod.value === 'month') {
-    latest =
-      historyRows.value.find((row) => row.date === historyMonth.value)
-        ?.powerGeneration ?? latest;
-  } else if (historyPeriod.value === 'year') {
-    const latestYear = String(historyRows.value.at(-1)?.date ?? '').slice(0, 4);
-    latest = historyRows.value
-      .filter((row) => String(row.date).startsWith(latestYear))
-      .reduce((sum, row) => sum + row.powerGeneration, 0);
-  } else if (historyPeriod.value === 'all') {
-    latest = historyRows.value.reduce(
-      (sum, row) => sum + row.powerGeneration,
-      0,
-    );
-  }
+  const latest = historyRows.value.reduce(
+    (sum, row) => sum + Number(row.powerGeneration ?? 0),
+    0,
+  );
   const cap = installCapacity.value || 1;
   const coal = (latest * 0.4) / 1000;
   const co2 = (latest * 0.475) / 1000;
@@ -223,34 +307,7 @@ const historyStats = computed(() => {
 const cleanColumns = computed(() => [
   { dataIndex: 'startTime', title: $t(`${DM}.startTime`) },
   { dataIndex: 'endTime', title: $t(`${DM}.endTime`) },
-  { dataIndex: 'operation', title: $t(`${DM}.operation`), width: 90 },
 ]);
-
-const mapBounds = computed(() => {
-  const lngs = stations.value.map((s) => Number(s.longitude));
-  const lats = stations.value.map((s) => Number(s.latitude));
-  return {
-    maxLat: Math.max(...lats),
-    maxLng: Math.max(...lngs),
-    minLat: Math.min(...lats),
-    minLng: Math.min(...lngs),
-  };
-});
-
-function pinStyle(item: DashboardApi.MapStation) {
-  const pad = 10;
-  const { maxLat, maxLng, minLat, minLng } = mapBounds.value;
-  const lng = Number(item.longitude);
-  const lat = Number(item.latitude);
-  const x =
-    maxLng === minLng ? 50 : ((lng - minLng) / (maxLng - minLng)) * 100;
-  const y =
-    maxLat === minLat ? 50 : (1 - (lat - minLat) / (maxLat - minLat)) * 100;
-  return {
-    left: `${pad + (x / 100) * (100 - pad * 2)}%`,
-    top: `${pad + (y / 100) * (100 - pad * 2)}%`,
-  };
-}
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -272,27 +329,12 @@ function weatherIcon(weather: string) {
   return 'lucide:sun';
 }
 
-function shortName(name: string) {
-  return name.replace(/电站$/, '').replace(/分布式电站$/, '');
-}
-
 function selectStation(uuid: string) {
   if (uuid === selectedUuid.value) {
     return;
   }
   selectedUuid.value = uuid;
-  const meta = stations.value.find((s) => s.uuid === uuid);
-  if (meta?.province) {
-    activeProvince.value = meta.province;
-  }
-}
-
-function selectProvince(province: string) {
-  activeProvince.value = province;
-  const first = visibleStations.value[0];
-  if (first && first.uuid !== selectedUuid.value) {
-    selectStation(first.uuid);
-  }
+  treeSelectedKeys.value = [`station:${uuid}`];
 }
 
 async function loadStation() {
@@ -396,40 +438,57 @@ async function loadHistoryChart() {
   if (!selectedUuid.value) {
     return;
   }
-  const type = historyPeriod.value === 'all' ? 'day' : 'month';
-  const list =
+  const type = historyPeriod.value === 'year' ? 'month' : 'day';
+  let list =
     (await getPowerGenerationHistory({
       powerStationUuid: selectedUuid.value,
       type,
     })) ?? [];
+  if (historyPeriod.value === 'month') {
+    const monthKey = historyMonth.value.slice(5);
+    list = list.filter(
+      (row) =>
+        String(row.date).startsWith(historyMonth.value) ||
+        String(row.date).startsWith(monthKey),
+    );
+  }
   historyRows.value = list;
 
-  let labels = list.map((r) => r.date);
-  let values = list.map((r) => r.powerGeneration);
+  const labels = list.map((r) => r.date);
+  const values = list.map((r) => r.powerGeneration);
 
-  if (historyPeriod.value === 'year') {
-    const grouped = new Map<string, number>();
-    for (const row of list) {
-      const year = String(row.date).slice(0, 4);
-      grouped.set(year, (grouped.get(year) ?? 0) + row.powerGeneration);
-    }
-    labels = [...grouped.keys()];
-    values = [...grouped.values()];
-  }
-
+  const average = values.length
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : 0;
   renderHistoryChart({
     grid: { bottom: 30, containLabel: true, left: 10, right: 20, top: 30 },
     series: [
       {
-        areaStyle: { opacity: 0.12 },
+        barMaxWidth: 16,
         data: values,
+        itemStyle: { color: '#6c9ffc' },
         name: $t(`${DM}.generation`),
-        smooth: true,
+        type: 'bar',
+      },
+      {
+        data: values.map(() => average),
+        lineStyle: { type: 'dashed', color: '#ff7a7a', width: 1 },
+        name: '平均值',
+        symbol: 'none',
         type: 'line',
       },
     ],
     tooltip: { trigger: 'axis' },
-    xAxis: { data: labels, type: 'category' },
+    xAxis: {
+      axisLabel: {
+        formatter: (value: string) =>
+          historyPeriod.value === 'all'
+            ? String(value).slice(5)
+            : String(value).slice(-2),
+      },
+      data: labels,
+      type: 'category',
+    },
     yAxis: { name: 'kWh', type: 'value' },
   });
 }
@@ -446,12 +505,6 @@ async function loadAll() {
   ]);
   await Promise.all([loadPowerChart(), loadHistoryChart()]);
 }
-
-function handleCleanPageChange(next: number) {
-  cleanPage.value = next;
-  loadCleanLogs();
-}
-
 
 const cleanModalRow = ref<DashboardApi.CleanLogRow | null>(null);
 const cleanModalValues = ref<{ endTime?: string; startTime?: string }>({});
@@ -535,574 +588,307 @@ watch(historyPeriod, () => {
   loadHistoryChart();
 });
 
+watch(historyMonth, () => {
+  if (historyPeriod.value === 'month') {
+    loadHistoryChart();
+  }
+});
+
 onMounted(async () => {
   const list = (await getMonitorStationList()) ?? [];
   stations.value = list;
   const preferred =
     list.find((s) => s.uuid === DEFAULT_STATION_UUID) ?? list[0];
   if (preferred) {
-    activeProvince.value = preferred.province ?? '';
     selectedUuid.value = preferred.uuid;
+    treeSelectedKeys.value = [`station:${preferred.uuid}`];
   }
+  treeExpandedKeys.value = collectTreeKeys(stationTree.value);
 });
 </script>
 
 <template>
-  <Page auto-content-height>
-    <div
-      class="grid min-h-0 gap-3 lg:h-full lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]"
-    >
-      <!-- 地图 + 电站选择 -->
-      <section
-        class="relative min-h-[580px] overflow-hidden rounded-lg border border-border bg-[#e6f1e3] lg:min-h-0"
-      >
-        <svg
-          class="absolute inset-0 h-full w-full"
-          preserveAspectRatio="xMidYMid slice"
-          viewBox="0 0 900 680"
-        >
-          <defs>
-            <linearGradient id="mapBg" x1="0" x2="1" y1="0" y2="1">
-              <stop offset="0" stop-color="#f2f8ef" />
-              <stop offset="1" stop-color="#d6e9d2" />
-            </linearGradient>
-            <pattern
-              height="44"
-              id="mapGrid"
-              patternUnits="userSpaceOnUse"
-              width="44"
-            >
-              <path
-                d="M 44 0 L 0 0 0 44"
-                fill="none"
-                stroke="#b7d5b1"
-                stroke-opacity=".35"
-                stroke-width="1"
-              />
-            </pattern>
-          </defs>
-          <rect fill="url(#mapBg)" height="680" width="900" />
-          <rect fill="url(#mapGrid)" height="680" width="900" />
-          <path
-            d="M0 160 C120 100 210 200 330 150 C440 105 520 175 640 140 C760 105 830 160 900 130 L900 400 C800 430 730 380 640 430 C540 485 450 420 350 470 C250 520 150 470 60 520 L0 500 Z"
-            fill="#c3ddbd"
-            opacity=".75"
-          />
-          <path
-            d="M-20 380 C120 330 230 400 350 360 C470 320 560 390 700 340 C800 305 870 345 930 320 L930 680 L-20 680 Z"
-            fill="#cfe5ca"
-            opacity=".9"
-          />
-          <path
-            d="M520 -20 C470 90 560 170 520 250 C490 310 560 380 520 460 C490 530 550 590 520 700"
-            fill="none"
-            stroke="#a8cfe6"
-            stroke-linecap="round"
-            stroke-width="10"
-          />
-          <path
-            d="M120 40 C180 110 150 200 220 260 C280 315 260 400 320 450 C370 495 360 570 410 650"
-            fill="none"
-            stroke="#b6d7ee"
-            stroke-linecap="round"
-            stroke-width="5"
-          />
-          <ellipse cx="690" cy="520" fill="#bcdcb6" opacity=".8" rx="150" ry="90" />
-          <ellipse cx="180" cy="580" fill="#bcdcb6" opacity=".6" rx="130" ry="70" />
-        </svg>
-
-        <!-- 电站标记 -->
-        <button
-          v-for="item in visibleStations"
-          :key="`pin-${item.uuid}`"
-          class="group absolute z-[5] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
-          :style="pinStyle(item)"
-          type="button"
-          @click="selectStation(item.uuid)"
-        >
-          <span
-            class="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white shadow-md transition transform group-hover:scale-110"
-            :class="
-              item.uuid === selectedUuid
-                ? 'bg-red-500'
-                : item.status === 'Offline'
-                  ? 'bg-slate-400'
-                  : 'bg-emerald-500'
-            "
-          >
-            <IconifyIcon class="text-sm text-white" icon="lucide:zap" />
-          </span>
-          <span
-            class="mt-1 max-w-[150px] truncate rounded bg-white/90 px-1.5 py-0.5 text-[11px] shadow-sm"
-            :class="
-              item.uuid === selectedUuid
-                ? 'font-medium text-red-500'
-                : 'text-slate-600'
-            "
-          >
-            {{ shortName(item.name) }}
-          </span>
-        </button>
-
-        <!-- 选择面板 -->
-        <div
-          class="absolute inset-y-3 left-3 z-10 flex w-[min(540px,calc(100%-24px))] flex-col rounded-lg border border-white/60 bg-white/95 p-3 shadow-lg backdrop-blur"
-        >
-          <div class="mb-2 flex items-center justify-between">
-            <div class="text-base font-semibold">
-              {{ $t(`${DM}.selectStation`) }}
-            </div>
-            <div class="text-xs text-muted-foreground">
-              {{ visibleStations.length }}
-              {{ $t(`${DM}.stationCount`) }}
-            </div>
+  <Page auto-content-height content-class="!p-2">
+    <div class="station-dashboard">
+      <aside class="station-tree-panel">
+        <div class="station-tree-head">
+          <span class="station-tree-title">选择电站</span>
+          <div class="station-tree-actions">
+            <Button size="small" title="新增电站" type="text" @click="handleAddStation">
+              <Plus class="size-4" />
+            </Button>
+            <Button size="small" title="固定电站" type="text" @click="handlePinStation">
+              <Pin class="size-4" />
+            </Button>
+            <Button size="small" title="刷新" type="text" @click="handleRefreshStations">
+              <RotateCw class="size-4" />
+            </Button>
           </div>
-          <Input
-            v-model:value="stationKeyword"
-            :placeholder="$t(`${DM}.searchStation`)"
-            allow-clear
-            class="mb-2"
+        </div>
+        <Input
+          v-model:value="stationKeyword"
+          allow-clear
+          class="station-search"
+          placeholder="请输入查询"
+          @input="handleTreeKeyword"
+        >
+          <template #prefix>
+            <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
+          </template>
+        </Input>
+        <div class="station-tree-body">
+          <Tree
+            v-model:expanded-keys="treeExpandedKeys"
+            v-model:selected-keys="treeSelectedKeys"
+            :tree-data="filteredTree"
+            block-node
+            show-line
+            @select="handleTreeSelect"
           >
-            <template #prefix>
-              <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
+            <template #title="node">
+              <span
+                class="truncate text-sm"
+                :class="node.isStation ? '' : 'font-medium'"
+              >
+                {{ node.title }}
+              </span>
             </template>
-          </Input>
-          <div class="mb-2 flex flex-wrap gap-1.5">
-            <button
-              v-for="p in [
-                $t(`${DM}.allProvinces`),
-                ...provinceOptions,
-              ]"
-              :key="p"
-              class="rounded border px-2 py-1 text-xs transition"
-              :class="
-                activeProvince === p ||
-                (p === $t(`${DM}.allProvinces`) && !activeProvince)
-                  ? 'border-emerald-500 bg-emerald-50 text-emerald-600'
-                  : 'border-border bg-white text-slate-600 hover:border-emerald-300'
-              "
-              type="button"
-              @click="selectProvince(p)"
-            >
-              {{ p }}
-            </button>
-          </div>
-          <div class="min-h-0 flex-1 overflow-y-auto pr-1">
-            <div
-              v-if="visibleStations.length === 0"
-              class="py-8 text-center text-sm text-muted-foreground"
-            >
-              {{ $t(`${DM}.noStation`) }}
-            </div>
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                v-for="item in visibleStations"
-                :key="item.uuid"
-                class="flex items-center gap-2 rounded-md border bg-white/90 px-2.5 py-2 text-left shadow-sm transition hover:border-emerald-400"
-                :class="
-                  item.uuid === selectedUuid
-                    ? 'border-red-400 ring-2 ring-red-100'
-                    : 'border-border'
-                "
-                type="button"
-                @click="selectStation(item.uuid)"
-              >
-                <span
-                  class="h-2 w-2 shrink-0 rounded-full"
-                  :class="
-                    item.status === 'Offline'
-                      ? 'bg-slate-400'
-                      : 'bg-emerald-500'
-                  "
-                />
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm font-medium">
-                    {{ item.name }}
-                  </span>
-                  <span class="text-muted-foreground block text-[11px]">
-                    {{ item.province }} · 装机 {{ item.installcapacity ?? 0 }}kWp
-                  </span>
-                </span>
-                <span
-                  v-if="item.uuid === selectedUuid"
-                  class="text-[11px] text-red-500"
-                >
-                  当前
-                </span>
-              </button>
-            </div>
-          </div>
-          <div
-            class="mt-2 flex items-center justify-between border-t border-border pt-2 text-[11px] text-muted-foreground"
-          >
-            <span class="flex items-center gap-1">
-              <span class="h-2 w-2 rounded-full bg-emerald-500" /> 在线
-            </span>
-            <span class="flex items-center gap-1">
-              <span class="h-2 w-2 rounded-full bg-slate-400" /> 离线
-            </span>
-            <span class="flex items-center gap-1">
-              <span class="h-2 w-2 rounded-full bg-red-500" /> 当前电站
-            </span>
-          </div>
+          </Tree>
         </div>
+      </aside>
 
-        <div
-          class="absolute right-3 bottom-3 z-[5] rounded bg-white/80 px-2 py-1 text-[11px] text-slate-500 shadow-sm"
-        >
-          光伏电站分布
-        </div>
-      </section>
-
-      <!-- 右侧看板 -->
-      <aside class="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-        <div
-          v-if="selectedStationName"
-          class="bg-card rounded-md p-3 shadow-sm"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <span class="text-lg font-semibold">{{ selectedStationName }}</span>
-              <Tag :color="statusTag.color">{{ statusTag.label }}</Tag>
-              <span class="text-muted-foreground text-xs">
-                {{ selectedMeta?.province || '' }}
-              </span>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <Button
-                size="small"
-                class="border-blue-400 text-blue-500"
-                @click="handleSync"
-              >
-                {{ $t(`${DM}.syncHistory`) }}
-              </Button>
-              <Button
-                size="small"
-                class="border-emerald-400 text-emerald-600"
-                @click="handleEditClean()"
-              >
-                {{ $t(`${DM}.cleaningSetting`) }}
-              </Button>
-            </div>
-          </div>
-          <div class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-muted-foreground">
-                {{ $t(`${DM}.chargeperson`) }}
-              </span>
-              <span class="truncate">{{ station?.chargeperson || '-' }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-muted-foreground">
-                {{ $t(`${DM}.phone`) }}
-              </span>
-              <span class="truncate">{{ station?.phone || '-' }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-muted-foreground">
-                {{ $t(`${DM}.installCapacity`) }}
-              </span>
-              <span>{{ installCapacity }} kWp</span>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-muted-foreground">今日发电量</span>
-              <span>{{ selectedMeta?.todayEnergy ?? 0 }} kWh</span>
-            </div>
-          </div>
-          <div class="mt-1.5 flex items-center justify-between gap-2 text-sm">
-            <span class="text-muted-foreground">
-              {{ $t(`${DM}.address`) }}
-            </span>
-            <span class="truncate text-right">{{ station?.address || '-' }}</span>
-          </div>
-        </div>
-
-        <Card
-          :bordered="false"
-          class="mt-3 shadow-sm"
-          size="small"
-          :title="$t(`${DM}.energyFlow`)"
-        >
-          <div
-            class="flex flex-wrap items-center justify-between gap-2 py-1"
-          >
-            <div class="flex min-w-[92px] flex-col items-center">
-              <div
-                class="flex h-16 w-16 items-center justify-center rounded-full bg-amber-50"
-              >
-                <AofeiIcon color="#f59e0b" name="guangfu" :size="34" />
-              </div>
-              <div class="mt-1 text-xs font-medium">
-                {{ $t(`${DM}.pvModule`) }}
-              </div>
-              <div class="text-muted-foreground text-[11px]">
-                {{ $t(`${DM}.dcPower`) }}：{{ energy?.p ?? 0 }}kw
-              </div>
-              <div class="text-muted-foreground text-[11px]">
-                {{ $t(`${DM}.installCapacity`) }}：{{
-                  energy?.installCapacity ?? 0
-                }}kWp
-              </div>
-            </div>
-
-            <div class="relative hidden h-px flex-1 md:block">
-              <div class="border-t border-dashed border-emerald-400" />
-              <span
-                class="absolute top-[-2px] left-0 h-1 w-1 rounded-full bg-emerald-500"
-              />
-              <span
-                class="absolute top-[-2px] right-0 h-1 w-1 rounded-full bg-emerald-500"
-              />
-            </div>
-
-            <div class="flex min-w-[90px] flex-col items-center">
-              <div
-                class="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50"
-              >
-                <AofeiIcon color="#3b82f6" name="nibianqi" :size="34" />
-              </div>
-              <div class="mt-1 text-xs font-medium">
-                {{ $t(`${DM}.inverter`) }}
-              </div>
-              <div class="text-muted-foreground text-[11px]">
-                {{ $t(`${DM}.dcPower`) }}：{{ energy?.pdc ?? 0 }}kw
-              </div>
-            </div>
-
-            <div class="relative hidden h-px flex-1 md:block">
-              <div class="border-t border-dashed border-emerald-400" />
-              <span
-                class="absolute top-[-2px] left-0 h-1 w-1 rounded-full bg-emerald-500"
-              />
-              <span
-                class="absolute top-[-2px] right-0 h-1 w-1 rounded-full bg-emerald-500"
-              />
-            </div>
-
-            <div class="flex items-center gap-3">
-              <div class="flex min-w-[76px] flex-col items-center">
-                <div
-                  class="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100"
-                >
-                  <AofeiIcon color="#9ca3af" name="zu" :size="30" />
-                </div>
-                <div class="mt-1 text-xs font-medium">
-                  {{ $t(`${DM}.grid`) }}
-                </div>
-              </div>
-              <div class="flex min-w-[76px] flex-col items-center">
-                <div
-                  class="flex h-14 w-14 items-center justify-center rounded-full bg-yellow-50"
-                >
-                  <AofeiIcon color="#eab308" name="lsyd" :size="30" />
-                </div>
-                <div class="mt-1 text-xs font-medium">
-                  {{ $t(`${DM}.load`) }}
-                </div>
-                <div class="text-primary text-[11px]">{{ powerPercent }}%</div>
-              </div>
-            </div>
-          </div>
-
-          <div
-            class="mt-2 grid grid-cols-2 gap-2 border-t border-border pt-3 sm:grid-cols-3 xl:grid-cols-5"
-          >
-            <div v-for="k in kpiList" :key="k.title" class="text-center">
-              <div class="text-muted-foreground text-[11px]">{{ k.title }}</div>
-              <div class="mt-1 text-lg font-semibold text-blue-600">
-                {{ (k.value ?? 0).toFixed(k.precision) }}
-                <span class="text-[11px] font-normal">{{ k.suffix }}</span>
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        <div class="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
-          <Card
-            :bordered="false"
-            class="shadow-sm"
-            size="small"
-            :title="$t(`${DM}.forecast`)"
-          >
-            <template #extra>
-              <span class="text-xs">{{ forecast[0]?.city || '' }}</span>
-            </template>
-            <div class="grid grid-cols-5 gap-1">
-              <div
-                v-for="(day, idx) in forecast.slice(0, 5)"
-                :key="day.date"
-                class="flex flex-col items-center rounded bg-slate-50/80 px-1 py-2 text-center"
-              >
-                <span class="text-[11px] font-medium">
-                  {{
-                    idx === 0
-                      ? $t(`${DM}.today`)
-                      : idx === 1
-                        ? $t(`${DM}.tomorrow`)
-                        : day.weekday
-                  }}
-                </span>
-                <IconifyIcon
-                  :icon="weatherIcon(day.weather)"
-                  :title="day.weather"
-                  class="my-1 text-xl text-amber-500"
-                />
-                <span class="text-muted-foreground text-[10px]">
-                  {{ day.weather }}
-                </span>
-                <span class="text-[10px]">{{ day.low }}~{{ day.high }}℃</span>
-              </div>
-            </div>
-          </Card>
-
-          <Card
-            :bordered="false"
-            class="shadow-sm"
-            size="small"
-            :title="$t(`${DM}.cleaningLogs`)"
-          >
-            <Table
-              :columns="cleanColumns"
-              :data-source="cleanRows"
-              :locale="{ emptyText: $t(`${DM}.noData`) }"
-              :pagination="false"
-              :scroll="{ y: 108 }"
-              row-key="id"
-              size="small"
-            >
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.dataIndex === 'operation'">
-                  <Button
-                    size="small"
-                    type="link"
-                    @click="handleEditClean(record as DashboardApi.CleanLogRow)"
-                  >
-                    {{ $t(`${DM}.setting`) }}
-                  </Button>
+      <main class="station-content">
+        <section class="station-header">
+          <div class="station-header-info">
+            <div class="station-name-row">
+              <span class="station-name">{{ stationDisplayName }}</span>
+              <Dropdown trigger="click">
+                <Button class="operation-btn" size="small">操作</Button>
+                <template #overlay>
+                  <Menu>
+                    <MenuItem key="sync" @click="handleSync">
+                      同步逆变器历史数据
+                    </MenuItem>
+                    <MenuItem key="clean" @click="handleEditClean()">
+                      清洗时间配置
+                    </MenuItem>
+                  </Menu>
                 </template>
-              </template>
-            </Table>
-            <div
-              v-if="cleanTotal > cleanPageSize"
-              class="mt-1 flex justify-end"
-            >
-              <Button
-                :disabled="cleanPage <= 1"
-                size="small"
-                type="link"
-                @click="handleCleanPageChange(cleanPage - 1)"
-              >
-                上一页
-              </Button>
-              <Button
-                :disabled="cleanPage * cleanPageSize >= cleanTotal"
-                size="small"
-                type="link"
-                @click="handleCleanPageChange(cleanPage + 1)"
-              >
-                下一页
-              </Button>
+              </Dropdown>
+            </div>
+            <div class="station-meta">
+              <span>装机容量（kWp）：{{ installCapacity }}</span>
+              <span>负责人：{{ station?.chargeperson || '' }}</span>
+              <span>电话：{{ station?.phone || '' }}</span>
+            </div>
+            <div class="station-address">
+              电站地址：{{ station?.address || '-' }}
+            </div>
+          </div>
+          <div class="weather-hero">
+            <span class="weather-hero__date">{{ weatherDate }}</span>
+            <IconifyIcon
+              class="weather-hero__icon"
+              :icon="weatherIcon(currentWeather?.weather || '多云')"
+            />
+            <span class="weather-hero__text">
+              {{ currentWeather?.weather || '多云' }}
+            </span>
+            <span class="weather-hero__temp">{{ weatherTemp }}</span>
+          </div>
+        </section>
+
+        <div class="station-main-grid">
+          <Card
+            :bordered="false"
+            class="station-card energy-card"
+            :body-style="{ padding: '0' }"
+          >
+            <div class="flow-title">能量流动图</div>
+            <div class="energy-flow">
+              <div class="energy-node">
+                <div class="energy-circle energy-circle--pv">
+                  <AofeiIcon color="#1677ff" name="guangfu" :size="38" />
+                </div>
+                <div class="energy-name">光伏板组件</div>
+                <div class="energy-desc">直流功率：{{ energy?.p ?? 0 }}kw</div>
+                <div class="energy-desc">
+                  装机容量：{{ energy?.installCapacity ?? 0 }}kWp
+                </div>
+              </div>
+              <div class="energy-connector"></div>
+              <div class="energy-node">
+                <div class="energy-circle energy-circle--inverter">
+                  <AofeiIcon color="#52c41a" name="nibianqi" :size="38" />
+                </div>
+                <div class="energy-name">逆变器</div>
+                <div class="energy-desc">直流功率：{{ energy?.pdc ?? 0 }}kw</div>
+              </div>
+              <div class="energy-connector"></div>
+              <div class="energy-output">
+                <div class="energy-node">
+                  <div class="energy-circle energy-circle--grid">
+                    <AofeiIcon color="#69b1ff" name="zu" :size="34" />
+                  </div>
+                  <div class="energy-name">电网</div>
+                </div>
+                <div class="energy-vertical"></div>
+                <div class="energy-node">
+                  <div class="energy-circle energy-circle--load">
+                    <AofeiIcon color="#ff7875" name="lsyd" :size="34" />
+                  </div>
+                  <div class="energy-name energy-name--load">用电</div>
+                  <div class="energy-load-value">{{ powerPercent }}%</div>
+                </div>
+              </div>
+            </div>
+            <div class="energy-kpis">
+              <div v-for="k in kpiList" :key="k.title" class="energy-kpi">
+                <div class="energy-kpi__label">{{ k.title }}</div>
+                <div class="energy-kpi__value">
+                  {{ (k.value ?? 0).toFixed(k.precision) }}
+                </div>
+                <div class="energy-kpi__unit">{{ k.suffix }}</div>
+              </div>
             </div>
           </Card>
+
+          <div class="station-side">
+            <Card
+              :bordered="false"
+              class="station-card forecast-card"
+              :body-style="{ padding: '16px 18px' }"
+            >
+              <div class="section-head section-head--compact">
+                <span class="section-title">天气预报</span>
+                <span class="section-extra">{{ forecast[0]?.city || '' }}</span>
+              </div>
+              <div class="forecast-grid">
+                <div
+                  v-for="(day, idx) in forecast.slice(0, 4)"
+                  :key="day.date"
+                  class="forecast-day"
+                >
+                  <span class="forecast-day__label">
+                    {{ forecastLabel(day, idx) }}
+                  </span>
+                  <IconifyIcon
+                    class="forecast-day__icon"
+                    :icon="weatherIcon(day.weather)"
+                  />
+                  <span class="forecast-day__weather">{{ day.weather }}</span>
+                  <span class="forecast-day__temp">
+                    {{ day.low }}~{{ day.high }}℃
+                  </span>
+                </div>
+              </div>
+            </Card>
+
+            <Card
+              :bordered="false"
+              class="station-card cleaning-card"
+              :body-style="{ padding: '16px 18px' }"
+            >
+              <div class="section-head section-head--compact">
+                <span class="section-title">清洗日志</span>
+              </div>
+              <div class="clean-tabs">
+                <button
+                  class="clean-tab"
+                  :class="{ 'clean-tab--active': cleanTab === 'start' }"
+                  type="button"
+                  @click="cleanTab = 'start'"
+                >
+                  开始时间
+                </button>
+                <button
+                  class="clean-tab"
+                  :class="{ 'clean-tab--active': cleanTab === 'end' }"
+                  type="button"
+                  @click="cleanTab = 'end'"
+                >
+                  完成时间
+                </button>
+              </div>
+              <Table
+                :columns="cleanColumns"
+                :data-source="cleanRows"
+                :locale="{ emptyText: $t(`${DM}.noData`) }"
+                :pagination="false"
+                :show-header="false"
+                :scroll="{ y: 96 }"
+                row-key="id"
+                size="small"
+              />
+            </Card>
+          </div>
         </div>
 
         <Card
           :bordered="false"
-          class="mt-3 shadow-sm"
-          size="small"
-          :title="$t(`${DM}.powerHistory`)"
+          class="station-card history-card"
+          :body-style="{ padding: '18px 20px' }"
         >
-          <template #extra>
-            <div class="flex flex-wrap items-center gap-2">
+          <div class="section-head">
+            <span class="section-title">发电历史</span>
+            <div class="section-tools">
+              <Tabs v-model:active-key="historyPeriod" class="inline-tabs">
+                <TabPane key="month" tab="月" />
+                <TabPane key="year" tab="年" />
+                <TabPane key="all" tab="全部" />
+              </Tabs>
               <DatePicker
                 v-model:value="historyMonth"
                 :allow-clear="false"
+                class="history-date"
                 picker="month"
-                size="small"
-                style="width: 110px"
                 value-format="YYYY-MM"
               />
-              <Tabs v-model:active-key="historyPeriod" size="small">
-                <TabPane key="month" :tab="$t(`${DM}.month`)" />
-                <TabPane key="year" :tab="$t(`${DM}.year`)" />
-                <TabPane key="all" :tab="$t(`${DM}.all`)" />
-              </Tabs>
             </div>
-          </template>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-            <div
-              v-for="stat in historyStats"
-              :key="stat.label"
-              class="rounded bg-slate-50/80 px-2 py-2 text-center"
-            >
-              <div class="text-muted-foreground text-[11px]">
-                {{ stat.label }}
-              </div>
-              <div class="mt-1 text-lg font-semibold text-blue-600">
-                {{ stat.value }}
-                <span class="text-muted-foreground text-[11px] font-normal">
-                  {{ stat.unit }}
-                </span>
+          </div>
+          <div class="history-stats">
+            <div v-for="stat in historyStats" :key="stat.label" class="history-stat">
+              <div class="history-stat__label">{{ stat.label }}</div>
+              <div class="history-stat__value">
+                {{ stat.value }}<span>{{ stat.unit }}</span>
               </div>
             </div>
           </div>
-          <EchartsUI ref="historyChartRef" class="mt-2" height="220px" />
+          <EchartsUI ref="historyChartRef" height="260px" />
         </Card>
 
         <Card
           :bordered="false"
-          class="mt-3 shadow-sm"
-          size="small"
-          :title="$t(`${DM}.power`)"
+          class="station-card power-card"
+          :body-style="{ padding: '18px 20px' }"
         >
-          <template #extra>
-            <div class="flex flex-wrap items-center gap-2">
-              <Select
-                v-model:value="powerRange"
-                :options="[
-                  { label: $t(`${DM}.byDay`), value: 'day' },
-                  { label: $t(`${DM}.byMonth`), value: 'month' },
-                ]"
-                size="small"
-                style="width: 90px"
-              />
-              <DatePicker
-                v-if="powerRange === 'day'"
-                v-model:value="powerDate"
-                :allow-clear="false"
-                picker="date"
-                size="small"
-                style="width: 120px"
-                value-format="YYYY-MM-DD"
-              />
-              <DatePicker
-                v-else
-                v-model:value="powerMonth"
-                :allow-clear="false"
-                picker="month"
-                size="small"
-                style="width: 110px"
-                value-format="YYYY-MM"
-              />
-              <Tabs v-model:active-key="powerTab" size="small">
-                <TabPane key="station" :tab="$t(`${DM}.station`)" />
-                <TabPane key="inverter" :tab="$t(`${DM}.inverter`)" />
-              </Tabs>
-              <Select
-                v-if="powerTab === 'inverter'"
-                v-model:value="inverterSn"
-                :options="inverterOptions"
-                :placeholder="$t(`${DM}.inverter`)"
-                size="small"
-                style="width: 150px"
-              />
-            </div>
-          </template>
-          <EchartsUI ref="powerChartRef" height="220px" />
+          <div class="section-head">
+            <span class="section-title">发电功率</span>
+            <DatePicker
+              v-model:value="powerDate"
+              :allow-clear="false"
+              class="power-date"
+              picker="date"
+              value-format="YYYY-MM-DD"
+            />
+          </div>
+          <div class="power-tools">
+            <Tabs v-model:active-key="powerTab" class="inline-tabs">
+              <TabPane key="station" tab="电站" />
+              <TabPane key="inverter" tab="逆变器" />
+            </Tabs>
+            <Select
+              v-if="powerTab === 'inverter'"
+              v-model:value="inverterSn"
+              :options="inverterOptions"
+              class="inverter-select"
+              placeholder="请选择逆变器"
+            />
+          </div>
+          <EchartsUI ref="powerChartRef" height="300px" />
         </Card>
-      </aside>
+      </main>
     </div>
-
     <CleanModal class="w-[480px]">
       <div class="flex flex-col gap-3 py-2">
         <div class="flex items-center gap-3">
@@ -1162,3 +948,607 @@ onMounted(async () => {
     </SyncModal>
   </Page>
 </template>
+
+<style scoped>
+.station-dashboard {
+  display: flex;
+  gap: 16px;
+  height: calc(100vh - 170px);
+  min-height: 680px;
+}
+
+.station-tree-panel {
+  display: flex;
+  flex: 0 0 300px;
+  flex-direction: column;
+  width: 300px;
+  padding: 20px 18px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+}
+
+.station-tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.station-tree-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f1f1f;
+}
+
+.station-tree-actions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.station-tree-actions :deep(.ant-btn) {
+  color: #1677ff;
+}
+
+.station-search {
+  margin-bottom: 12px;
+}
+
+.station-tree-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.station-tree-body :deep(.ant-tree) {
+  background: transparent;
+}
+
+.station-tree-body :deep(.ant-tree-node-content-wrapper.ant-tree-node-selected) {
+  color: #1677ff;
+  background: #e6f4ff;
+}
+
+.station-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding-right: 6px;
+  overflow-y: auto;
+}
+
+.station-header {
+  display: flex;
+  flex-shrink: 0;
+  min-height: 160px;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+}
+
+.station-header-info {
+  flex: 1;
+  min-width: 0;
+  padding: 18px 24px;
+}
+
+.station-name-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.station-name {
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 600;
+  color: #1f1f1f;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.operation-btn {
+  color: #1677ff;
+  border-color: #91caff;
+}
+
+.operation-btn:hover {
+  color: #0958d9;
+  border-color: #1677ff;
+}
+
+.station-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  margin-top: 22px;
+  font-size: 14px;
+  color: #595959;
+}
+
+.station-address {
+  margin-top: 14px;
+  overflow: hidden;
+  font-size: 14px;
+  color: #595959;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weather-hero {
+  position: relative;
+  display: flex;
+  flex: 0 0 230px;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 230px;
+  padding: 14px 18px;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(180deg, #2f86f6 0%, #8fd3ff 100%);
+}
+
+.weather-hero::before,
+.weather-hero::after {
+  position: absolute;
+  content: '';
+  background: rgb(255 255 255 / 18%);
+  border-radius: 50%;
+}
+
+.weather-hero::before {
+  top: -36px;
+  right: -28px;
+  width: 150px;
+  height: 86px;
+}
+
+.weather-hero::after {
+  top: 30px;
+  left: -40px;
+  width: 120px;
+  height: 60px;
+}
+
+.weather-hero__date {
+  position: relative;
+  z-index: 1;
+  align-self: flex-end;
+  font-size: 13px;
+}
+
+.weather-hero__icon {
+  position: relative;
+  z-index: 1;
+  margin-top: 2px;
+  font-size: 42px;
+  color: rgb(255 255 255 / 92%);
+}
+
+.weather-hero__text {
+  position: relative;
+  z-index: 1;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.weather-hero__temp {
+  position: relative;
+  z-index: 1;
+  font-size: 13px;
+}
+
+.station-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  gap: 16px;
+}
+
+.station-card {
+  overflow: hidden;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+}
+
+.station-card :deep(.ant-card-body) {
+  height: 100%;
+}
+
+.energy-card {
+  min-height: 497px;
+}
+
+.flow-title {
+  position: relative;
+  padding: 18px 20px 13px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1677ff;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.flow-title::after {
+  position: absolute;
+  bottom: -1px;
+  left: 20px;
+  width: 74px;
+  height: 2px;
+  content: '';
+  background: #1677ff;
+}
+
+.energy-flow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 278px;
+  padding: 42px 28px 20px;
+}
+
+.energy-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 102px;
+  text-align: center;
+}
+
+.energy-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+}
+
+.energy-circle--pv {
+  background: #e6f4ff;
+}
+
+.energy-circle--inverter {
+  background: #f6ffed;
+}
+
+.energy-circle--grid {
+  background: #eef4ff;
+}
+
+.energy-circle--load {
+  background: #fff1f0;
+}
+
+.energy-name {
+  margin-top: 12px;
+  font-size: 14px;
+  color: #595959;
+}
+
+.energy-name--load {
+  color: #ff7875;
+}
+
+.energy-desc {
+  margin-top: 5px;
+  font-size: 12px;
+  color: #8c8c8c;
+}
+
+.energy-load-value {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #ff7875;
+}
+
+.energy-connector {
+  position: relative;
+  flex: 1;
+  margin-top: 38px;
+  border-top: 2px dashed #52c41a;
+}
+
+.energy-connector::before,
+.energy-connector::after {
+  position: absolute;
+  top: -4px;
+  width: 6px;
+  height: 6px;
+  content: '';
+  background: #52c41a;
+  border-radius: 50%;
+}
+
+.energy-connector::before {
+  left: 0;
+}
+
+.energy-connector::after {
+  right: 0;
+}
+
+.energy-output {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.energy-vertical {
+  height: 50px;
+  margin: 2px 0;
+  border-left: 2px dashed #52c41a;
+}
+
+.energy-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 18px 20px 16px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.energy-kpi__label {
+  font-size: 13px;
+  color: #595959;
+}
+
+.energy-kpi__value {
+  margin-top: 8px;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #1f1f1f;
+}
+
+.energy-kpi__unit {
+  margin-top: 3px;
+  font-size: 13px;
+  color: #8c8c8c;
+}
+
+.station-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.forecast-card {
+  flex: 0 0 253px;
+  min-height: 253px;
+}
+
+.cleaning-card {
+  flex: 0 0 181px;
+  min-height: 181px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.section-head--compact {
+  margin-bottom: 12px;
+}
+
+.section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f1f1f;
+}
+
+.section-extra {
+  font-size: 12px;
+  color: #8c8c8c;
+}
+
+.section-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.forecast-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  text-align: center;
+}
+
+.forecast-day {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.forecast-day__label {
+  font-weight: 500;
+  color: #1f1f1f;
+}
+
+.forecast-day__icon {
+  font-size: 24px;
+  color: #faad14;
+}
+
+.forecast-day__weather {
+  color: #8c8c8c;
+}
+
+.forecast-day__temp {
+  font-size: 11px;
+  color: #595959;
+}
+
+.clean-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 10px;
+  overflow: hidden;
+  background: #f0f7ff;
+  border-radius: 4px;
+}
+
+.clean-tab {
+  padding: 7px 8px;
+  font-size: 13px;
+  color: #1677ff;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.clean-tab--active {
+  color: #fff;
+  background: #1677ff;
+}
+
+.cleaning-card :deep(.ant-table-thead) {
+  display: none;
+}
+
+.cleaning-card :deep(.ant-table) {
+  background: transparent;
+}
+
+.history-card,
+.power-card {
+  flex-shrink: 0;
+}
+
+.inline-tabs :deep(.ant-tabs-nav) {
+  margin: 0;
+}
+
+.inline-tabs :deep(.ant-tabs-nav::before) {
+  border-bottom: 0;
+}
+
+.inline-tabs :deep(.ant-tabs-tab) {
+  padding: 4px 0;
+}
+
+.history-date {
+  width: 120px;
+}
+
+.history-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 0 4px;
+}
+
+.history-stat__label {
+  font-size: 13px;
+  color: #595959;
+}
+
+.history-stat__value {
+  margin-top: 10px;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #1f1f1f;
+}
+
+.history-stat__value span {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #8c8c8c;
+}
+
+.power-tools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 2px 0 4px;
+}
+
+.power-date {
+  width: 130px;
+}
+
+.inverter-select {
+  width: 170px;
+}
+
+@media (max-width: 1200px) {
+  .station-dashboard {
+    height: auto;
+    min-height: 0;
+  }
+
+  .station-tree-panel {
+    flex-basis: 280px;
+    width: 280px;
+  }
+
+  .station-main-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .station-side {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .station-dashboard {
+    flex-direction: column;
+  }
+
+  .station-tree-panel {
+    flex: none;
+    width: 100%;
+    height: 300px;
+  }
+
+  .station-header {
+    flex-direction: column;
+  }
+
+  .weather-hero {
+    flex: none;
+    width: 100%;
+    min-height: 130px;
+  }
+
+  .station-side {
+    display: flex;
+  }
+
+  .energy-flow {
+    padding: 28px 12px 18px;
+  }
+
+  .energy-connector {
+    min-width: 18px;
+  }
+
+  .energy-kpis,
+  .history-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .station-meta {
+    gap: 8px 20px;
+  }
+}
+</style>
