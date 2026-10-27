@@ -1,0 +1,31 @@
+{
+  "classification": {
+    "title": "告警分类",
+    "name": "名称",
+    "alarmLevel": "告警级别",
+    "category": "故障类别",
+    "inventoryObject": "监控对象",
+    "measurementType": "一级指标",
+    "measurementSeries": "二级指标",
+    "parameterMeasurementType": "监控参数一级指标",
+    "operation": "操作"
+  },
+  "mapping": {
+    "title": "告警分类映射",
+    "alarmId": "原始告警id",
+    "deviceModel": "设备型号",
+    "name": "原始告警名称",
+    "alarmFaultClassificationId": "告警分类",
+    "inventoryObject": "监控对象",
+    "category": "故障类别",
+    "alarmLevelDesc": "告警级别",
+    "operation": "操作"
+  },
+  "enum": {
+    "level": {
+      "severe": "严重",
+      "important": "重要",
+      "general": "一般"
+    }
+  }
+}

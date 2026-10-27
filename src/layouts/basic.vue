@@ -7,7 +7,7 @@ import { useRouter } from 'vue-router';
 import { AuthenticationLoginExpiredModal } from '@vben/common-ui';
 import { VBEN_DOC_URL, VBEN_GITHUB_URL } from '@vben/constants';
 import { useWatermark } from '@vben/hooks';
-import { BookOpenText, CircleHelp, SvgGithubIcon } from '@vben/icons';
+import { BookOpenText, CircleHelp, Repeat, SvgGithubIcon } from '@vben/icons';
 import {
   BasicLayout,
   LockScreen,
@@ -19,6 +19,12 @@ import { useAccessStore, useUserStore } from '@vben/stores';
 import { openWindow } from '@vben/utils';
 
 import { $t } from '#/locales';
+import {
+  getPlatformLabel,
+  getStoredPlatform,
+  PLATFORM_OPTIONS,
+  setStoredPlatform,
+} from '#/platforms';
 import { useAuthStore } from '#/store';
 import LoginForm from '#/views/_core/authentication/login.vue';
 
@@ -85,6 +91,20 @@ const showDot = computed(() =>
   notifications.value.some((item) => !item.isRead),
 );
 
+const currentPlatform = computed(() => getStoredPlatform());
+const platformLabel = computed(() => getPlatformLabel(currentPlatform.value));
+const otherPlatform = computed(
+  () =>
+    PLATFORM_OPTIONS.find((item) => item.value !== currentPlatform.value) ??
+    PLATFORM_OPTIONS[0]!,
+);
+
+function switchPlatform() {
+  const target = otherPlatform.value;
+  setStoredPlatform(target.value);
+  window.location.assign(target.homePath);
+}
+
 const menus = computed(() => [
   {
     handler: () => {
@@ -92,6 +112,11 @@ const menus = computed(() => [
     },
     icon: 'lucide:user',
     text: $t('page.auth.profile'),
+  },
+  {
+    handler: switchPlatform,
+    icon: Repeat,
+    text: `切换到${otherPlatform.value.label}`,
   },
   {
     handler: () => {
@@ -218,7 +243,7 @@ watch(
 
 <template>
   <BasicLayout @clear-preferences-and-logout="handleLogout">
-    <template #logo-text>光伏营账平台</template>
+    <template #logo-text>{{ platformLabel }}</template>
     <template #header-right-1>
       <span class="text-foreground/80 hidden px-2 text-sm lg:inline">
         山西广粤新能源有限公司

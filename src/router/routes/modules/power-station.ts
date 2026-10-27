@@ -31,6 +31,7 @@ const systemRole = () => import('#/views/power-station/pages/system-role/index.v
 const routes: RouteRecordRaw[] = [
   {
     meta: {
+      platform: 'charging',
       icon: 'ant-design:unordered-list-outlined',
       order: 1,
       title: '电站管理',
@@ -105,6 +106,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     meta: {
+      platform: 'charging',
       icon: 'ant-design:bar-chart-outlined',
       order: 3,
       title: '统计报表',
@@ -152,6 +154,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     meta: {
+      platform: 'charging',
       icon: 'ant-design:account-book-outlined',
       order: 2,
       title: '电费管理',
@@ -199,6 +202,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     meta: {
+      platform: 'charging',
       icon: 'ant-design:money-collect-outlined',
       order: 4,
       title: '系统配置',
@@ -228,6 +232,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     meta: {
+      platform: 'charging',
       icon: 'ant-design:setting-outlined',
       order: 5,
       title: '系统管理',

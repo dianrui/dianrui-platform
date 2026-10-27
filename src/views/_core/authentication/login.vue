@@ -2,16 +2,24 @@
 import type { VbenFormSchema } from '@vben/common-ui';
 import type { BasicOption } from '@vben/types';
 
-import { computed, markRaw } from 'vue';
+import { computed } from 'vue';
 
-import { AuthenticationLogin, SliderCaptcha, z } from '@vben/common-ui';
+import { AuthenticationLogin, z } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 
+import { getStoredPlatform, PLATFORM_OPTIONS } from '#/platforms';
 import { useAuthStore } from '#/store';
 
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
+
+const PLATFORM_SELECT_OPTIONS: BasicOption[] = PLATFORM_OPTIONS.map(
+  (item) => ({
+    label: item.label,
+    value: item.value,
+  }),
+);
 
 const MOCK_USER_OPTIONS: BasicOption[] = [
   {
@@ -30,6 +38,17 @@ const MOCK_USER_OPTIONS: BasicOption[] = [
 
 const formSchema = computed((): VbenFormSchema[] => {
   return [
+    {
+      component: 'VbenSelect',
+      componentProps: {
+        options: PLATFORM_SELECT_OPTIONS,
+        placeholder: '请选择登录平台',
+      },
+      defaultValue: getStoredPlatform(),
+      fieldName: 'platform',
+      label: '登录平台',
+      rules: z.string().min(1, { message: '请选择登录平台' }),
+    },
     {
       component: 'VbenSelect',
       componentProps: {
@@ -78,13 +97,6 @@ const formSchema = computed((): VbenFormSchema[] => {
       label: $t('authentication.password'),
       rules: z.string().min(1, { message: $t('authentication.passwordTip') }),
     },
-    {
-      component: markRaw(SliderCaptcha),
-      fieldName: 'captcha',
-      rules: z.boolean().refine((value) => value, {
-        message: $t('authentication.verifyRequiredTip'),
-      }),
-    },
   ];
 });
 </script>
@@ -93,6 +105,13 @@ const formSchema = computed((): VbenFormSchema[] => {
   <AuthenticationLogin
     :form-schema="formSchema"
     :loading="authStore.loginLoading"
+    :show-code-login="false"
+    :show-forget-password="false"
+    :show-qrcode-login="false"
+    :show-register="false"
+    :show-third-party-login="false"
+    sub-title="请选择平台后登录，两个平台共用账号体系；演示账号 vben / 123456"
+    title="光伏智能管家"
     @submit="authStore.authLogin"
   />
 </template>

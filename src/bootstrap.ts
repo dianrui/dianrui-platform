@@ -3,13 +3,14 @@ import { createApp, watchEffect } from 'vue';
 import { registerAccessDirective } from '@vben/access';
 import { registerLoadingDirective } from '@vben/common-ui/es/loading';
 import { preferences } from '@vben/preferences';
-import { initStores, useAccessStore, useUserStore } from '@vben/stores';
+import { initStores } from '@vben/stores';
 import '@vben/styles';
 import '@vben/styles/antd';
 
 import { useTitle } from '@vueuse/core';
 
 import { $t, setupI18n } from '#/locales';
+import { getPlatformLabel, getStoredPlatform } from '#/platforms';
 
 import { initComponentAdapter } from './adapter/component';
 import { initSetupVbenForm } from './adapter/form';
@@ -46,26 +47,6 @@ async function bootstrap(namespace: string) {
   // 配置 pinia-tore
   await initStores(app, { namespace });
 
-  /**
-   * 演示会话：复刻页面不依赖真实登录服务。
-   * 接入真实后端时，删除这段逻辑即可恢复登录页跳转。
-   */
-  const accessStore = useAccessStore();
-  const userStore = useUserStore();
-  if (!accessStore.accessToken) {
-    accessStore.setAccessToken('demo-access-token');
-  }
-  if (!userStore.userInfo) {
-    userStore.setUserInfo({
-      avatar: '/avatar.svg',
-      homePath: '/PowerStation/powerStationList',
-      realName: '山西广粤新能源有限公司',
-      roles: ['super'],
-      userId: '1',
-      username: 'demo',
-    } as any);
-  }
-
   // 安装权限指令
   registerAccessDirective(app);
 
@@ -85,7 +66,8 @@ async function bootstrap(namespace: string) {
     if (preferences.app.dynamicTitle) {
       const routeTitle = router.currentRoute.value.meta?.title;
       const pageTitle =
-        (routeTitle ? `${$t(routeTitle)} - ` : '') + preferences.app.name;
+        (routeTitle ? `${$t(routeTitle)} - ` : '') +
+        getPlatformLabel(getStoredPlatform());
       useTitle(pageTitle);
     }
   });

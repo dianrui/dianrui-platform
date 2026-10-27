@@ -1,0 +1,352 @@
+<script lang="ts" setup>
+import type { StatisticApi } from '#/api/oam/statistic';
+
+import { computed, onMounted, reactive, ref } from 'vue';
+
+import { Page } from '@vben/common-ui';
+
+import {
+  Button,
+  Form,
+  FormItem,
+  message,
+  Radio,
+  RadioGroup,
+  RangePicker,
+  Select,
+  Table,
+} from 'ant-design-vue';
+
+import { getPowerstationList } from '#/api/oam/powerstation/device';
+import TableToolbar from '#/components/oam/table-toolbar/index.vue';
+import { getPowerGenerationPage } from '#/api/oam/statistic';
+
+defineOptions({ name: 'StatisticalPowerGeneration' });
+
+type Unit = 'day' | 'month' | 'year';
+
+const loading = ref(false);
+const unit = ref<Unit>('day');
+const rows = ref<StatisticApi.PowerGenerationRow[]>([]);
+const stationOptions = ref<Array<{ label: string; value: string }>>([]);
+
+const filters = reactive<{
+  date?: any;
+  powerstationname?: string;
+}>({
+  date: undefined,
+  powerstationname: undefined,
+});
+
+const pagination = reactive({
+  current: 1,
+  pageSize: 10,
+  total: 0,
+});
+
+const unitOptions = [
+  { label: '日', value: 'day' },
+  { label: '月', value: 'month' },
+  { label: '年', value: 'year' },
+];
+
+const dateRangeProps = computed(() => {
+  if (unit.value === 'year') {
+    return { picker: 'year' as const, valueFormat: 'YYYY' };
+  }
+  if (unit.value === 'month') {
+    return { picker: 'month' as const, valueFormat: 'YYYY-MM' };
+  }
+  return { picker: 'date' as const, valueFormat: 'YYYY-MM-DD' };
+});
+
+const columns = computed(() => {
+  const hourColumns = Array.from({ length: 24 }, (_, hour) => ({
+    align: 'right' as const,
+    dataIndex: `hour${hour}`,
+    key: `hour${hour}`,
+    title: `${hour}时`,
+    width: 62,
+  }));
+  return [
+    {
+      dataIndex: 'powerstationname',
+      ellipsis: true,
+      fixed: 'left' as const,
+      key: 'powerstationname',
+      title: '电站名称',
+      width: 240,
+    },
+    {
+      dataIndex: 'date',
+      fixed: 'left' as const,
+      key: 'date',
+      title: '日期',
+      width: 116,
+    },
+    ...hourColumns,
+    {
+      align: 'right' as const,
+      dataIndex: 'totalGeneration',
+      fixed: 'right' as const,
+      key: 'totalGeneration',
+      title: '总发电量(kWh)',
+      width: 140,
+    },
+  ];
+});
+
+const paginationConfig = computed(() => ({
+  current: pagination.current,
+  pageSize: pagination.pageSize,
+  showQuickJumper: false,
+  showSizeChanger: false,
+  showTotal: (total: number, range: [number, number]) =>
+    `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`,
+  total: pagination.total,
+  onChange: (page: number, pageSize: number) => {
+    pagination.current = page;
+    pagination.pageSize = pageSize;
+    fetchRows();
+  },
+}));
+
+const tableLocale = { emptyText: '暂无数据' };
+
+function displayDate(raw?: string) {
+  if (!raw) {
+    return '-';
+  }
+  if (unit.value === 'year') {
+    return raw.slice(0, 4);
+  }
+  if (unit.value === 'month') {
+    return raw.slice(0, 7);
+  }
+  return raw.slice(0, 10);
+}
+
+function normalizeRow(
+  row: StatisticApi.PowerGenerationRow,
+): StatisticApi.PowerGenerationRow {
+  const normalized = {
+    ...row,
+    _key: `${row.powerstationname}-${row.date}`,
+    date: displayDate(row.date),
+    hours: row.hours ?? [],
+    totalGeneration: row.totalGeneration ?? 0,
+  } as StatisticApi.PowerGenerationRow;
+  const hours = normalized.hours;
+  for (let hour = 0; hour < 24; hour++) {
+    normalized[`hour${hour}`] = hours[hour] ?? 0;
+  }
+  return normalized;
+}
+
+async function fetchRows() {
+  loading.value = true;
+  try {
+    const body = await getPowerGenerationPage({
+      current: pagination.current,
+      pageSize: pagination.pageSize,
+      date: filters.date,
+      powerstationname: filters.powerstationname,
+      unit: unit.value,
+    });
+    rows.value = (body?.data ?? []).map((row) => normalizeRow(row));
+    pagination.total = body?.total ?? 0;
+  } finally {
+    loading.value = false;
+  }
+}
+
+function handleQuery() {
+  pagination.current = 1;
+  fetchRows();
+}
+
+function handleReset() {
+  filters.powerstationname = undefined;
+  filters.date = undefined;
+  unit.value = 'day';
+  pagination.current = 1;
+  fetchRows();
+}
+
+function handleUnitChange() {
+  filters.date = undefined;
+  pagination.current = 1;
+  fetchRows();
+}
+
+async function loadStations() {
+  try {
+    const list = await getPowerstationList();
+    stationOptions.value = (list ?? []).map((item) => ({
+      label: item.name,
+      value: item.name,
+    }));
+  } catch {
+    stationOptions.value = [];
+  }
+}
+
+function handleRefresh() {
+  fetchRows();
+  message.success('刷新成功');
+}
+
+function exportCsv() {
+  if (rows.value.length === 0) {
+    message.warning('暂无可导出的数据');
+    return;
+  }
+  const header = [
+    '电站名称',
+    '日期',
+    ...Array.from({ length: 24 }, (_, i) => `${i}时`),
+    '总发电量(kWh)',
+  ];
+  const body = rows.value.map((row: any) => [
+    row.powerstationname ?? '',
+    row.date ?? '',
+    ...Array.from({ length: 24 }, (_, i) => row[`hour${i}`] ?? 0),
+    row.totalGeneration ?? 0,
+  ]);
+  const csv = [header, ...body]
+    .map((cells) =>
+      cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
+    )
+    .join('\r\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `发电量统计-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  message.success(`已导出 ${rows.value.length} 条数据`);
+}
+
+onMounted(async () => {
+  await loadStations();
+  await fetchRows();
+});
+</script>
+
+<template>
+  <Page>
+    <div class="power-generation-page bg-card rounded-md p-4">
+      <Form class="filter-form" layout="vertical">
+        <div class="filter-row">
+          <FormItem class="filter-item filter-item--station" label="电站">
+            <Select
+              v-model:value="filters.powerstationname"
+              allow-clear
+              :options="stationOptions"
+              placeholder="请选择"
+              show-search
+            />
+          </FormItem>
+          <FormItem class="filter-item filter-item--unit" label="单位">
+            <RadioGroup v-model:value="unit" @change="handleUnitChange">
+              <Radio v-for="item in unitOptions" :key="item.value" :value="item.value">
+                {{ item.label }}
+              </Radio>
+            </RadioGroup>
+          </FormItem>
+          <FormItem class="filter-item filter-item--date" label="日期">
+            <RangePicker
+              v-model:value="filters.date"
+              allow-clear
+              class="w-full"
+              :placeholder="['请选择', '请选择']"
+              v-bind="dateRangeProps"
+            />
+          </FormItem>
+        </div>
+        <div class="filter-actions">
+          <Button type="primary" @click="handleReset">重 置</Button>
+          <Button type="primary" @click="handleQuery">查 询</Button>
+        </div>
+      </Form>
+
+      <TableToolbar
+        class="mt-4"
+        :column-setting="false"
+        :density="false"
+        @export="exportCsv"
+        @refresh="handleRefresh"
+      />
+
+      <Table
+        :columns="columns"
+        :data-source="rows"
+        :loading="loading"
+        :locale="tableLocale"
+        :pagination="paginationConfig"
+        :scroll="{ x: 1800 }"
+        row-key="_key"
+        size="middle"
+      />
+    </div>
+  </Page>
+</template>
+
+<style scoped>
+.power-generation-page {
+  min-height: 100%;
+  overflow: hidden;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+}
+
+.filter-form :deep(.ant-form-item) {
+  margin-bottom: 0;
+}
+
+.filter-item {
+  width: 220px;
+}
+
+.filter-item--station {
+  width: 320px;
+}
+
+.filter-item--unit {
+  width: 240px;
+}
+
+.filter-item--date {
+  width: 320px;
+}
+
+.filter-actions {
+  display: flex;
+  gap: 42px;
+  margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+  .filter-item,
+  .filter-item--station,
+  .filter-item--unit,
+  .filter-item--date {
+    width: 100%;
+  }
+
+  .filter-actions {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .filter-actions :deep(.ant-btn) {
+    flex: 1;
+  }
+}
+</style>

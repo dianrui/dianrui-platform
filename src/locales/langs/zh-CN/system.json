@@ -1,0 +1,130 @@
+{
+  "common": {
+    "save": "保存",
+    "back": "返回",
+    "tips": "请填写必填字段",
+    "saveSuccess": "保存成功",
+    "saveFail": "保存失败",
+    "loadFail": "数据不存在"
+  },
+  "settlementOrgan": {
+    "title": "结算组织",
+    "number": "序号",
+    "index": "序号",
+    "status": "状态",
+    "operation": "操作",
+    "selectPlaceholder": "请选择",
+    "code": "组织编码",
+    "name": "组织名称",
+    "submitter": "提交人",
+    "taxpayerNum": "纳税人识别号",
+    "organParentName": "上级组织",
+    "bankType": "银行名称",
+    "account": "银行账户",
+    "createrName": "创建人",
+    "createdDate": "创建时间"
+  },
+  "account": {
+    "title": "账号管理",
+    "newTitle": "新建账号",
+    "editTitle": "编辑账号",
+    "operation": "操作",
+    "edit": "编辑",
+    "new": "新建账号",
+    "index": "序号",
+    "createdDate": "创建时间",
+    "tenantName": "租户",
+    "fullName": "姓名",
+    "username": "用户名",
+    "phone": "手机号",
+    "roleName": "角色",
+    "state": "状态",
+    "siteUuid": "电站",
+    "validityPeriod": "有效期"
+  },
+  "role": {
+    "title": "角色管理",
+    "newTitle": "新建角色",
+    "editTitle": "编辑角色",
+    "operation": "操作",
+    "edit": "编辑",
+    "new": "新建角色",
+    "index": "序号",
+    "code": "角色编码",
+    "name": "角色名称",
+    "description": "角色描述",
+    "remark": "备注",
+    "createTime": "创建时间"
+  },
+  "logAction": {
+    "title": "操作日志",
+    "operModule": "操作模块",
+    "status": "状态",
+    "operName": "操作人",
+    "operIp": "IP地址",
+    "method": "请求方法",
+    "operParam": "请求参数",
+    "operTime": "请求时间",
+    "errorMsg": "提示信息"
+  },
+  "logLogin": {
+    "title": "登录日志",
+    "fullName": "登录用户名",
+    "loginUsername": "登录账号",
+    "state": "登录状态",
+    "loginType": "登陆类型",
+    "loginIp": "登陆IP",
+    "loginTime": "登陆时间",
+    "tenantName": "所属租户",
+    "errorMsg": "提示信息"
+  },
+  "dictionary": {
+    "title": "字典管理",
+    "desc": "字典名称",
+    "code": "字典编码",
+    "disabled": "状态",
+    "createPerson": "创建人",
+    "createdDate": "创建时间",
+    "chargePerson": "修改人",
+    "chargeDate": "修改时间",
+    "operation": "操作",
+    "viewData": "查看数据"
+  },
+  "dictionaryValue": {
+    "title": "字典数据",
+    "desc": "字典描述",
+    "code": "字典编码",
+    "disabled": "状态",
+    "defaulted": "默认",
+    "sort": "排序",
+    "remark": "备注",
+    "chargePerson": "维护人",
+    "chargeDate": "维护时间"
+  },
+  "button": {
+    "back": "返回"
+  },
+  "enum": {
+    "accountState": {
+      "0": "正常",
+      "1": "停用"
+    },
+    "status": {
+      "0": "成功",
+      "1": "失败"
+    },
+    "loginType": {
+      "sys": "系统",
+      "wx": "微信",
+      "app": "APP"
+    },
+    "disabled": {
+      "0": "启用",
+      "1": "停用"
+    },
+    "defaulted": {
+      "1": "是",
+      "0": "否"
+    }
+  }
+}

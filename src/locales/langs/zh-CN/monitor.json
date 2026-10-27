@@ -1,0 +1,157 @@
+{
+  "list": {
+    "title": "实时监测",
+    "selectDevice": "选择设备",
+    "inverter": "逆变器",
+    "voltage": "电压",
+    "current": "电流",
+    "time": "时间",
+    "sn": "设备SN",
+    "name": "设备名称",
+    "e": "当日发电量(kWh)",
+    "dc": "直流电压(V)",
+    "u": "交流电压(V)",
+    "i": "交流电流(A)",
+    "p": "有功功率(kW)",
+    "pf": "功率因数",
+    "freq": "频率(Hz)",
+    "eff": "转换效率(%)",
+    "temp": "温度(℃)",
+    "alarmState": "设备状态",
+    "searchPlaceholder": "请输入电站名称或设备SN",
+    "refresh": "刷新",
+    "noDevice": "请选择设备"
+  },
+  "deviceMonitor": {
+    "selector": {
+      "station": "电站",
+      "device": "设备"
+    },
+    "tabs": {
+      "real": "实时数据",
+      "history": "历史监控"
+    },
+    "header": {
+      "sn": "设备SN",
+      "model": "设备型号",
+      "value": "额定输出功率(W)",
+      "effective": "并网后有效运行时长(h)",
+      "realTimeState": "实时状态",
+      "normal": "正常",
+      "offline": "离线"
+    },
+    "gaugeTable": {
+      "lmPlus": "上月正向",
+      "lmMinus": "上月反向",
+      "Plus": "当前正向",
+      "Minus": "当前反向",
+      "tip": "尖",
+      "peak": "峰",
+      "flat": "平",
+      "valley": "谷",
+      "ph": "有功总电量",
+      "time": "抄表时间",
+      "unit": "kWh"
+    },
+    "inverter": {
+      "tf": "转换效率(%)",
+      "tcin": "环境温度(℃)",
+      "inverterStatus": "设备状态",
+      "ac": "交流",
+      "dc": "直流",
+      "u": "电压(V)",
+      "i": "电流(A)",
+      "pdc": "直流总功率(W)",
+      "p": "总有功功率(kW)",
+      "q": "总无功功率(kVar)",
+      "pf": "输出功率因数",
+      "pgf": "电网频率(Hz)",
+      "tph": "累计发电量(kWh)",
+      "dph": "当日发电量(kWh)"
+    },
+    "robot": {
+      "index": "序号",
+      "status": "清洗状态",
+      "startTime": "清洗开始时间",
+      "endTime": "清洗结束时间",
+      "editor": "操作",
+      "report": "查看报告",
+      "start": "开始清洗",
+      "date": "清洗日期",
+      "success": "清洗成功",
+      "before": "清理前",
+      "after": "清理后",
+      "time": "清洗时间",
+      "efficiency": "当前机器人清洗效率为",
+      "title": "清洗报告",
+      "generation": "发电量(kWh)"
+    },
+    "municipalElectricity": {
+      "index": "序号",
+      "status": "告警状态",
+      "time": "状态变更时间",
+      "date": "变更日期"
+    },
+    "camera": {
+      "live": "实时画面",
+      "stream": "视频流地址",
+      "offline": "设备离线，无法获取视频流"
+    },
+    "history": {
+      "parameter": "监控参数",
+      "query": "查询",
+      "inverter": {
+        "GENERATION": "发电量(kWh)",
+        "VOLTAGE_DC": "直流电压(V)",
+        "CURRENT_DC": "直流电流(A)",
+        "POWER_DC": "直流总功率(W)",
+        "VOLTAGE_AC": "交流电压(V)",
+        "CURRENT_AC": "交流电流(A)",
+        "POWER_ACTIVE": "输出有功功率(kW)",
+        "POWER_REACTIVE": "交流侧无功功率(kVar)",
+        "POWER_FACTOR": "功率因数",
+        "FREQUENCY": "频率(Hz)",
+        "EFFICIENCY": "转换效率(%)",
+        "TEMPERATURE": "温度(℃)",
+        "STATUS": "设备状态"
+      },
+      "gauge": {
+        "REVERSE_PEAK": "上月反向有功尖电量(kWh)",
+        "REVERSE_OFF_PEAK": "上月反向有功谷电量(kWh)",
+        "REVERSE_SHOULDER": "上月反向有功平电量(kWh)",
+        "REVERSE_VALLEY": "上月反向有功峰电量(kWh)",
+        "FORWARD_PEAK": "上月正向有功尖电量(kWh)",
+        "FORWARD_OFF_PEAK": "上月正向有功谷电量(kWh)",
+        "FORWARD_SHOULDER": "上月正向有功平电量(kWh)",
+        "FORWARD_VALLEY": "上月正向有功峰电量(kWh)",
+        "REVERSE_TOTAL": "反向总有功电能(kWh)",
+        "FORWARD_TOTAL": "正向总有功电能(kWh)",
+        "CURRENT_FORWARD_PEAK": "当前正向有功峰电量(kWh)",
+        "CURRENT_REVERSE_PEAK": "当前反向有功峰电量(kWh)"
+      }
+    },
+    "enum": {
+      "cleanState": {
+        "cleaning": "清洗中",
+        "over": "清洗完成"
+      },
+      "realTimeState": {
+        "standby": "待机",
+        "cleaning": "清扫中",
+        "charging": "充电中"
+      },
+      "inverterStatus": {
+        "running": "运行",
+        "standby": "待机",
+        "fault": "故障"
+      }
+    }
+  },
+  "enum": {
+    "alarmState": {
+      "Normal": "正常",
+      "Alarm": "告警",
+      "Offline": "离线"
+    }
+  }
+}

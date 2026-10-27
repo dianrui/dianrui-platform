@@ -1,0 +1,29 @@
+{
+  "list": {
+    "title": "String Information",
+    "sn": "Device SN",
+    "deviceName": "Device name",
+    "siteName": "Power station name",
+    "pvIndex": "String No.",
+    "moduleQuantity": "Module quantity",
+    "maxModulePower": "Max module power (W)",
+    "stringCapacity": "String capacity (Wp)",
+    "moduleOpenCircuitVoltage": "Open-circuit voltage (V)",
+    "moduleShortCircuitCurrent": "Short-circuit current (A)",
+    "optimalModuleOperatingVoltage": "Max operating voltage (V)",
+    "optimalModuleOperatingCurrent": "Max operating current (A)",
+    "coefficient": "Coefficient",
+    "pvType": "Feasibility",
+    "remark": "Remark",
+    "operation": "Operation",
+    "edit": "Edit",
+    "delete": "Delete",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saveSuccess": "Saved successfully",
+    "saveFail": "Save failed",
+    "deleteSuccess": "Deleted successfully",
+    "deleteFail": "Delete failed",
+    "deleteConfirm": "Please confirm whether to delete it?"
+  }
+}

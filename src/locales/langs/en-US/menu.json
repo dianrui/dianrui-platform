@@ -1,0 +1,90 @@
+{
+  "placeholder": "Page under construction",
+  "PowerStation": {
+    "PowerStation": "Power Station Management",
+    "PowerStationPowerStation": "Power Station List",
+    "PowerStationList": "Power Station List",
+    "PowerStationDevice": "Device List",
+    "PowerStationHuaweiPowerstation": "Acquire Power Station",
+    "PowerStationHuaweiDevice": "Acquire Device",
+    "PowerStationPowerStationEdit": "Power Station Information",
+    "PowerStationDeviceEdit": "Device Information",
+    "PowerStationString": "String List",
+    "RealTimeMonitoring": "Real-time Monitoring",
+    "deviceMonitor": "Equipment Monitoring"
+  },
+  "Analysis": {
+    "Analysis": "Diagnostic Analysis",
+    "AnalysisArea": "Regional Analysis",
+    "PowerPlantCleaningAnalysis": "Analysis of Power Station Cleaning",
+    "AnalysisPowerStation": "Power Station Analysis",
+    "AnalysisInverter": "Inverter Analysis",
+    "AnalysisString": "Abnormal String Analysis",
+    "StringInverterAnalysis": "Power Station String Analysis",
+    "StringHealth": "Abnormal Order Dispatching"
+  },
+  "Statistical": {
+    "Statistical": "Statistical Report",
+    "StatisticalPowerGeneration": "Electricity Generation Statistics",
+    "StatisticalAlarm": "Alarm Statistics",
+    "StatisticalWorkOrder": "Work Order Statistics",
+    "StatisticalEarning": "Revenue Statistics",
+    "StatisticalEmissionReduction": "Emission Reduction Statistics",
+    "StatisticalCurve": "Power Generation Curve"
+  },
+  "Charge": {
+    "Charge": "Charging Management",
+    "ChargeEnergy": "Energy Saving Confirmation Form",
+    "ChargeBilling": "Energy Saving Electricity Bill",
+    "ChargeBillingGenerate": "Generate Electricity Bill",
+    "ChargeAging": "Account Age Statistics",
+    "ChargeLiquidated": "Liquidated Damages Management",
+    "ChargeSetting": "Billing Management",
+    "StatisticalOngrid": "On-grid Energy Settlement Statistics",
+    "ChargeEnergyLook": "Energy Saving Confirmation Form Details",
+    "ChargeBillingLook": "Energy Saving Electricity Bill Details",
+    "ChargeSettingEdit": "Set Billing"
+  },
+  "DevOps": {
+    "DevOps": "O&M Management",
+    "DevOpsWorkOrderAlarm": "Alarm Defect Elimination Work Order",
+    "DevOpsWorkOrdeInspection": "Inspection Work Order",
+    "DevOpsWorkOrderString": "String Maintenance Work Order",
+    "DevOpsWorkOrder": "Work Order Management",
+    "DevOpsMaintenance": "Maintenance Records",
+    "DevOpsWorkOrderEdit": "Edit Work Order",
+    "DevOpsWorkOrderLook": "View Work Orders",
+    "DevOpsWorkOrderStringEdit": "Edit Work Order",
+    "DevOpsWorkOrderStringDetail": "View Work Orders",
+    "DevOpsWorkOrderStringAudit": "Audit Work Order",
+    "DevOpsWorkOrderInspectionEdit": "Edit Work Order",
+    "DevOpsWorkOrderInspectionDetail": "View Work Orders",
+    "DevOpsWorkOrderAlarmEdit": "Edit Work Order",
+    "DevOpsWorkOrderAlarmDetail": "View Work Orders",
+    "DevOpsAddInspection": "Add Inspection Form"
+  },
+  "SysConfig": {
+    "SysConfig": "System Configuration",
+    "SysConfigElectricityPrice": "Electricity Price Configuration",
+    "SysConfigOnlinePrice": "On-grid Energy Price",
+    "SysConfigGridConnection": "Grid Connection Information",
+    "SysConfigElectricityPriceEdit": "Edit Electricity Prices"
+  },
+  "AlarmManagement": {
+    "AlarmManagement": "Alarm Management",
+    "AlarmClassification": "Alarm Classification",
+    "AlarmClassificationMapping": "Alarm Classification Mapping"
+  },
+  "System": {
+    "System": "System Management",
+    "SysConfigSettlementOrgan": "Settlement Organization",
+    "SystemAccount": "Account Management",
+    "SystemRole": "Role Management",
+    "SystemLogAction": "Operation Log",
+    "SystemLogLogin": "Login Log",
+    "SystemRoleEdit": "Edit Role",
+    "SystemAccountEdit": "Edit Account",
+    "DataDictionary": "Dictionary Management",
+    "DataDictionaryValue": "Dictionary Value"
+  }
+}

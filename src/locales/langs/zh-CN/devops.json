@@ -1,0 +1,84 @@
+{
+  "workOrder": {
+    "title": "工单管理",
+    "workOrderName": "工单名称",
+    "siteName": "电站名称",
+    "workOrderType": "工单类型",
+    "workOrderState": "状态",
+    "actualProcessingStartTime": "处理开始时间",
+    "actualProcessingEndTime": "处理结束时间",
+    "responsiblePerson": "负责人",
+    "operationMan": "操作人",
+    "workOrderAudit": "审核",
+    "createdDate": "创建时间",
+    "createPerson": "创建人",
+    "index": "序号",
+    "workOrderStepState": "工序状态",
+    "operation": "操作",
+    "view": "查看",
+    "edit": "编辑",
+    "audit": "审核",
+    "newInspection": "新建巡检单"
+  },
+  "workOrderForm": {
+    "newTitle": "新建工单",
+    "editTitle": "编辑工单",
+    "detailTitle": "查看工单",
+    "auditTitle": "审核工单",
+    "workOrderName": "工单名称",
+    "siteName": "电站名称",
+    "workOrderType": "工单类型",
+    "workOrderState": "工单状态",
+    "responsiblePerson": "负责人",
+    "operationMan": "操作人",
+    "startTime": "处理开始时间",
+    "endTime": "处理结束时间",
+    "createdDate": "创建时间",
+    "createPerson": "创建人",
+    "workOrderAudit": "审核状态",
+    "description": "工单说明",
+    "save": "保存",
+    "back": "返回",
+    "approve": "审核通过",
+    "reject": "驳回",
+    "tips": "请填写必填字段",
+    "saveSuccess": "保存成功",
+    "saveFail": "保存失败",
+    "loadFail": "工单不存在",
+    "auditSuccess": "审核完成"
+  },
+  "maintenance": {
+    "title": "巡检记录",
+    "number": "编号",
+    "name": "名称",
+    "workOrderTypeUuid": "工单类型",
+    "siteNames": "电站",
+    "startTime": "开始时间",
+    "completeTime": "完成时间",
+    "chargePerson": "工作负责人",
+    "workOrderState": "工单状态",
+    "createdDate": "创建时间",
+    "createPerson": "创建人",
+    "operation": "操作"
+  },
+  "enum": {
+    "type": {
+      "ALARM_LOSS_ORDER": "告警消缺单",
+      "INSPECTION_ORDER": "巡检工单",
+      "STRING_UPHOLD_ORDER": "组串维护工单"
+    },
+    "state": {
+      "Unstarted": "未开始",
+      "Processing": "处理中",
+      "PendingAudit": "待验收",
+      "Complete": "已完成",
+      "Pass": "通过",
+      "Notpass": "未通过"
+    },
+    "audit": {
+      "Pass": "通过",
+      "NotAudit": "未审核",
+      "NotPass": "已驳回"
+    }
+  }
+}

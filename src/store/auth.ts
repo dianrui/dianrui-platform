@@ -12,6 +12,12 @@ import { defineStore } from 'pinia';
 
 import { getAccessCodesApi, getUserInfoApi, loginApi, logoutApi } from '#/api';
 import { $t } from '#/locales';
+import {
+  getPlatformHomePath,
+  getStoredPlatform,
+  isAppPlatform,
+  setStoredPlatform,
+} from '#/platforms';
 
 export const useAuthStore = defineStore('auth', () => {
   const accessStore = useAccessStore();
@@ -29,11 +35,18 @@ export const useAuthStore = defineStore('auth', () => {
     params: Recordable<any>,
     onSuccess?: () => Promise<void> | void,
   ) {
-    // 异步处理用户登录操作并获取 accessToken
+    const selectedPlatform = isAppPlatform(params.platform)
+      ? params.platform
+      : getStoredPlatform();
+    setStoredPlatform(selectedPlatform);
+
+    // 异步处理登录操作并获取 accessToken
     let userInfo: null | UserInfo = null;
     try {
       loginLoading.value = true;
-      const { accessToken } = await loginApi(params);
+      const credentials = { ...params };
+      delete credentials.platform;
+      const { accessToken } = await loginApi(credentials);
 
       // 如果成功获取到 accessToken
       if (accessToken) {
@@ -45,7 +58,10 @@ export const useAuthStore = defineStore('auth', () => {
           getAccessCodesApi(),
         ]);
 
-        userInfo = fetchUserInfoResult;
+        userInfo = {
+          ...fetchUserInfoResult,
+          homePath: getPlatformHomePath(selectedPlatform),
+        };
 
         userStore.setUserInfo(userInfo);
         accessStore.setAccessCodes(accessCodes);

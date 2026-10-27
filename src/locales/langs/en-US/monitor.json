@@ -1,0 +1,157 @@
+{
+  "list": {
+    "title": "Real-time Monitoring",
+    "selectDevice": "Select Device",
+    "inverter": "Inverter",
+    "voltage": "Voltage",
+    "current": "Current",
+    "time": "Time",
+    "sn": "Device SN",
+    "name": "Device name",
+    "e": "Today's energy yield (kWh)",
+    "dc": "DC voltage (V)",
+    "u": "AC voltage (V)",
+    "i": "AC current (A)",
+    "p": "Active power (kW)",
+    "pf": "Power factor",
+    "freq": "Frequency (Hz)",
+    "eff": "Conversion efficiency (%)",
+    "temp": "Temperature (°C)",
+    "alarmState": "Device status",
+    "searchPlaceholder": "Enter station name or device SN",
+    "refresh": "Refresh",
+    "noDevice": "Select a device"
+  },
+  "deviceMonitor": {
+    "selector": {
+      "station": "Station",
+      "device": "Device"
+    },
+    "tabs": {
+      "real": "Real-time data",
+      "history": "Historical monitoring"
+    },
+    "header": {
+      "sn": "Device SN",
+      "model": "Device model",
+      "value": "Rated output power (W)",
+      "effective": "Grid-connected effective runtime (h)",
+      "realTimeState": "Real-time status",
+      "normal": "Normal",
+      "offline": "Offline"
+    },
+    "gaugeTable": {
+      "lmPlus": "Last month forward",
+      "lmMinus": "Last month reverse",
+      "Plus": "Current forward",
+      "Minus": "Current reverse",
+      "tip": "Top",
+      "peak": "Peak",
+      "flat": "Standard",
+      "valley": "Valley",
+      "ph": "Total active power",
+      "time": "Meter reading time",
+      "unit": "kWh"
+    },
+    "inverter": {
+      "tf": "Conversion efficiency (%)",
+      "tcin": "Ambient temperature (°C)",
+      "inverterStatus": "Device status",
+      "ac": "AC",
+      "dc": "DC",
+      "u": "Voltage (V)",
+      "i": "Current (A)",
+      "pdc": "Total DC power (W)",
+      "p": "Total active power (kW)",
+      "q": "Total reactive power (kVar)",
+      "pf": "Output power factor",
+      "pgf": "Grid frequency (Hz)",
+      "tph": "Cumulative power generation (kWh)",
+      "dph": "Today's power generation (kWh)"
+    },
+    "robot": {
+      "index": "No.",
+      "status": "Cleaning status",
+      "startTime": "Cleaning start time",
+      "endTime": "Cleaning end time",
+      "editor": "Operation",
+      "report": "View report",
+      "start": "Start cleaning",
+      "date": "Cleaning date",
+      "success": "Cleaning started successfully",
+      "before": "Before cleaning",
+      "after": "After cleaning",
+      "time": "Cleaning time",
+      "efficiency": "The current robot cleaning efficiency is",
+      "title": "Cleaning report",
+      "generation": "Power generation (kWh)"
+    },
+    "municipalElectricity": {
+      "index": "No.",
+      "status": "Alarm status",
+      "time": "Status change time",
+      "date": "Change date"
+    },
+    "camera": {
+      "live": "Live view",
+      "stream": "Stream URL",
+      "offline": "Device is offline, unable to get the video stream"
+    },
+    "history": {
+      "parameter": "Monitoring parameter",
+      "query": "Query",
+      "inverter": {
+        "GENERATION": "Power generation (kWh)",
+        "VOLTAGE_DC": "DC voltage (V)",
+        "CURRENT_DC": "DC current (A)",
+        "POWER_DC": "Total DC power (W)",
+        "VOLTAGE_AC": "AC voltage (V)",
+        "CURRENT_AC": "AC current (A)",
+        "POWER_ACTIVE": "Output active power (kW)",
+        "POWER_REACTIVE": "Reactive power on the AC side (kVar)",
+        "POWER_FACTOR": "Power factor",
+        "FREQUENCY": "Frequency (Hz)",
+        "EFFICIENCY": "Conversion efficiency (%)",
+        "TEMPERATURE": "Temperature (°C)",
+        "STATUS": "Device status"
+      },
+      "gauge": {
+        "REVERSE_PEAK": "Last month reverse active top energy (kWh)",
+        "REVERSE_OFF_PEAK": "Last month reverse active valley energy (kWh)",
+        "REVERSE_SHOULDER": "Last month reverse active standard energy (kWh)",
+        "REVERSE_VALLEY": "Last month reverse active peak energy (kWh)",
+        "FORWARD_PEAK": "Last month forward active top energy (kWh)",
+        "FORWARD_OFF_PEAK": "Last month forward active valley energy (kWh)",
+        "FORWARD_SHOULDER": "Last month forward active standard energy (kWh)",
+        "FORWARD_VALLEY": "Last month forward active peak energy (kWh)",
+        "REVERSE_TOTAL": "Reverse total active energy (kWh)",
+        "FORWARD_TOTAL": "Forward total active energy (kWh)",
+        "CURRENT_FORWARD_PEAK": "Current forward active peak energy (kWh)",
+        "CURRENT_REVERSE_PEAK": "Current reverse active peak energy (kWh)"
+      }
+    },
+    "enum": {
+      "cleanState": {
+        "cleaning": "Cleaning up",
+        "over": "Cleaning completed"
+      },
+      "realTimeState": {
+        "standby": "Standby",
+        "cleaning": "Cleaning",
+        "charging": "Charging"
+      },
+      "inverterStatus": {
+        "running": "Running",
+        "standby": "Standby",
+        "fault": "Fault"
+      }
+    }
+  },
+  "enum": {
+    "alarmState": {
+      "Normal": "Normal",
+      "Alarm": "Alarm",
+      "Offline": "Offline"
+    }
+  }
+}

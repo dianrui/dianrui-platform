@@ -1,0 +1,76 @@
+{
+  "card": {
+    "get": "Obtain Power Stations",
+    "new": "New Power Station",
+    "query": "Search",
+    "reset": "Reset",
+    "look": "View",
+    "edit": "Edit",
+    "sync": "Sync Device Names and SNs",
+    "delete": "Delete",
+    "syncConfirm": "Sync device names and SNs for this power station?",
+    "deleteConfirm": "Please confirm whether to delete this power station!",
+    "syncSuccess": "Synchronized successfully",
+    "syncFail": "Sync failed",
+    "deleteSuccess": "Deleted successfully!",
+    "deleteFail": "Delete failed!",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "total": "Total {total} items",
+    "chargeperson": "Person in Charge",
+    "phone": "Phone",
+    "builddate": "Construction Date",
+    "installcapacity": "Installed Capacity",
+    "gridsupplypointvoltage": "Grid Connection Voltage",
+    "address": "Address"
+  },
+  "list": {
+    "title": "Power Station List",
+    "name": "Power station name",
+    "provincecitydistrict": "Region",
+    "chargeperson": "Person in charge",
+    "phone": "Contact phone",
+    "builddate": "Commissioning date",
+    "installcapacity": "Installed capacity (kWp)",
+    "gridsupplypointvoltage": "Grid connection voltage",
+    "address": "Detailed address",
+    "operation": "Operation",
+    "new": "Add",
+    "export": "Export",
+    "exportEmpty": "No data to export"
+  },
+  "edit": {
+    "newTitle": "New Power Station",
+    "editTitle": "Edit Power Station",
+    "name": "Power station name",
+    "provincecitydistrict": "Region",
+    "chargeperson": "Person in charge",
+    "phone": "Contact phone",
+    "builddate": "Commissioning date",
+    "installcapacity": "Installed capacity (kWp)",
+    "gridsupplypointvoltage": "Grid connection voltage",
+    "powerstationtype": "Power station type",
+    "powergenerationmode": "Power generation mode",
+    "address": "Detailed address",
+    "save": "Save",
+    "back": "Back",
+    "tips": "Please fill in the required fields!",
+    "saveSuccess": "Save successful!",
+    "saveFail": "Save failed!",
+    "loadFail": "Failed to load power station information!"
+  },
+  "button": {
+    "edit": "Edit"
+  },
+  "enum": {
+    "powerstationtype": {
+      "Centralization": "Centralized",
+      "Distributed": "Distributed"
+    },
+    "powergenerationmode": {
+      "UserInternet": "Self-consumption with surplus fed to grid",
+      "Use": "Self-consumption",
+      "Internet": "Full feed-in to grid"
+    }
+  }
+}

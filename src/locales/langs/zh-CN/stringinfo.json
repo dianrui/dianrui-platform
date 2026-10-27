@@ -1,0 +1,29 @@
+{
+  "list": {
+    "title": "组串信息",
+    "sn": "设备SN",
+    "deviceName": "设备名称",
+    "siteName": "电站名称",
+    "pvIndex": "组串编号",
+    "moduleQuantity": "组件数量",
+    "maxModulePower": "组件最大功率(W)",
+    "stringCapacity": "组串容量(Wp)",
+    "moduleOpenCircuitVoltage": "开路电压(V)",
+    "moduleShortCircuitCurrent": "短路电流(A)",
+    "optimalModuleOperatingVoltage": "最大工作电压(V)",
+    "optimalModuleOperatingCurrent": "最大工作电流(A)",
+    "coefficient": "系数",
+    "pvType": "运维可行性",
+    "remark": "备注",
+    "operation": "操作",
+    "edit": "编辑",
+    "delete": "删除",
+    "save": "保存",
+    "cancel": "取消",
+    "saveSuccess": "保存成功",
+    "saveFail": "保存失败",
+    "deleteSuccess": "删除成功",
+    "deleteFail": "删除失败",
+    "deleteConfirm": "请确认是否删除？"
+  }
+}

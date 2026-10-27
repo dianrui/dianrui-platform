@@ -1,0 +1,83 @@
+{
+  "workOrder": {
+    "title": "Work Orders",
+    "workOrderName": "Work Order Name",
+    "siteName": "Power Station",
+    "workOrderType": "Work Order Type",
+    "workOrderState": "Status",
+    "actualProcessingStartTime": "Processing Start Time",
+    "actualProcessingEndTime": "Processing End Time",
+    "responsiblePerson": "Responsible Person",
+    "operationMan": "Operator",
+    "workOrderAudit": "Audit",
+    "createdDate": "Creation Time",
+    "createPerson": "Creator",
+    "index": "No.",
+    "workOrderStepState": "Process Status",
+    "operation": "Operation",
+    "view": "View",
+    "edit": "Edit",
+    "audit": "Audit",
+    "newInspection": "New Inspection Order"
+  },
+  "workOrderForm": {
+    "newTitle": "New Work Order",
+    "editTitle": "Edit Work Order",
+    "detailTitle": "Work Order Detail",
+    "auditTitle": "Audit Work Order",
+    "workOrderName": "Work Order Name",
+    "siteName": "Power Station",
+    "workOrderType": "Work Order Type",
+    "workOrderState": "Status",
+    "responsiblePerson": "Responsible Person",
+    "operationMan": "Operator",
+    "startTime": "Processing Start Time",
+    "endTime": "Processing End Time",
+    "createdDate": "Creation Time",
+    "createPerson": "Creator",
+    "workOrderAudit": "Audit Status",
+    "description": "Description",
+    "save": "Save",
+    "back": "Back",
+    "approve": "Approve",
+    "reject": "Reject",
+    "tips": "Please fill in the required fields",
+    "saveSuccess": "Saved successfully",
+    "saveFail": "Save failed",
+    "loadFail": "Work order not found",
+    "auditSuccess": "Audit completed"
+  },
+  "maintenance": {
+    "title": "Inspection Records",
+    "number": "Work Order No.",
+    "name": "Work Order Name",
+    "workOrderTypeUuid": "Type",
+    "siteNames": "Power Station",
+    "startTime": "Start Time",
+    "completeTime": "Completion Time",
+    "chargePerson": "Responsible Person",
+    "workOrderState": "Status",
+    "createdDate": "Creation Time",
+    "createPerson": "Creator"
+  },
+  "enum": {
+    "type": {
+      "ALARM_LOSS_ORDER": "Alarm Elimination Order",
+      "INSPECTION_ORDER": "Inspection Order",
+      "STRING_UPHOLD_ORDER": "String Maintenance Order"
+    },
+    "state": {
+      "Unstarted": "Not Started",
+      "Processing": "Processing",
+      "PendingAudit": "Pending Acceptance",
+      "Complete": "Completed",
+      "Pass": "Passed",
+      "Notpass": "Not Passed"
+    },
+    "audit": {
+      "Pass": "Passed",
+      "NotAudit": "Not Audited",
+      "NotPass": "Rejected"
+    }
+  }
+}

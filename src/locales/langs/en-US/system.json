@@ -1,0 +1,130 @@
+{
+  "common": {
+    "save": "Save",
+    "back": "Back",
+    "tips": "Please fill in the required fields",
+    "saveSuccess": "Saved successfully",
+    "saveFail": "Save failed",
+    "loadFail": "Data not found"
+  },
+  "settlementOrgan": {
+    "title": "Settlement Organizations",
+    "number": "No.",
+    "index": "No.",
+    "status": "Status",
+    "operation": "Operation",
+    "selectPlaceholder": "Select",
+    "code": "Organization Code",
+    "name": "Organization Name",
+    "submitter": "Submitter",
+    "taxpayerNum": "Taxpayer Number",
+    "organParentName": "Parent Organization",
+    "bankType": "Bank Name",
+    "account": "Bank Account",
+    "createrName": "Creator",
+    "createdDate": "Creation Time"
+  },
+  "account": {
+    "title": "Account Management",
+    "newTitle": "New Account",
+    "editTitle": "Edit Account",
+    "operation": "Operation",
+    "edit": "Edit",
+    "new": "New Account",
+    "index": "No.",
+    "createdDate": "Creation Time",
+    "tenantName": "Tenant",
+    "fullName": "Full Name",
+    "username": "Username",
+    "phone": "Phone",
+    "roleName": "Role",
+    "state": "Status",
+    "siteUuid": "Power Station",
+    "validityPeriod": "Validity Period"
+  },
+  "role": {
+    "title": "Role Management",
+    "newTitle": "New Role",
+    "editTitle": "Edit Role",
+    "operation": "Operation",
+    "edit": "Edit",
+    "new": "New Role",
+    "index": "No.",
+    "code": "Role Code",
+    "name": "Role Name",
+    "description": "Role Description",
+    "remark": "Remark",
+    "createTime": "Creation Time"
+  },
+  "logAction": {
+    "title": "Operation Logs",
+    "operModule": "Operation Module",
+    "status": "Status",
+    "operName": "Operator",
+    "operIp": "IP Address",
+    "method": "Request Method",
+    "operParam": "Request Params",
+    "operTime": "Request Time",
+    "errorMsg": "Message"
+  },
+  "logLogin": {
+    "title": "Login Logs",
+    "fullName": "Login User Name",
+    "loginUsername": "Login Account",
+    "state": "Login Status",
+    "loginType": "Login Type",
+    "loginIp": "Login IP",
+    "loginTime": "Login Time",
+    "tenantName": "Tenant",
+    "errorMsg": "Message"
+  },
+  "dictionary": {
+    "title": "Data Dictionary",
+    "desc": "Dictionary Name",
+    "code": "Dict Code",
+    "disabled": "Status",
+    "createPerson": "Creator",
+    "createdDate": "Creation Time",
+    "chargePerson": "Modifier",
+    "chargeDate": "Modification Time",
+    "operation": "Operation",
+    "viewData": "View Data"
+  },
+  "dictionaryValue": {
+    "title": "Dict Data",
+    "desc": "Dict Description",
+    "code": "Dict Code",
+    "disabled": "Status",
+    "defaulted": "Default",
+    "sort": "Sort",
+    "remark": "Remark",
+    "chargePerson": "Maintainer",
+    "chargeDate": "Maintenance Time"
+  },
+  "button": {
+    "back": "Back"
+  },
+  "enum": {
+    "accountState": {
+      "0": "Normal",
+      "1": "Disabled"
+    },
+    "status": {
+      "0": "Success",
+      "1": "Failed"
+    },
+    "loginType": {
+      "sys": "System",
+      "wx": "WeChat",
+      "app": "APP"
+    },
+    "disabled": {
+      "0": "Enabled",
+      "1": "Disabled"
+    },
+    "defaulted": {
+      "1": "Yes",
+      "0": "No"
+    }
+  }
+}

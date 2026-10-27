@@ -1,0 +1,76 @@
+{
+  "card": {
+    "get": "获取电站",
+    "new": "新建电站",
+    "query": "查询",
+    "reset": "重置",
+    "look": "查看",
+    "edit": "编辑",
+    "sync": "同步设备名称与SN号",
+    "delete": "删除",
+    "syncConfirm": "确定要同步该电站的设备名称与SN号吗？",
+    "deleteConfirm": "请确认是否删除该电站！",
+    "syncSuccess": "同步成功",
+    "syncFail": "同步失败",
+    "deleteSuccess": "删除成功！",
+    "deleteFail": "删除失败！",
+    "confirm": "确认",
+    "cancel": "取消",
+    "total": "共 {total} 条",
+    "chargeperson": "负责人",
+    "phone": "电话",
+    "builddate": "建设日期",
+    "installcapacity": "装机容量",
+    "gridsupplypointvoltage": "并网点电压",
+    "address": "地址"
+  },
+  "list": {
+    "title": "电站列表",
+    "name": "电站名称",
+    "provincecitydistrict": "所在地区",
+    "chargeperson": "负责人",
+    "phone": "联系电话",
+    "builddate": "建站日期",
+    "installcapacity": "装机容量(kWp)",
+    "gridsupplypointvoltage": "并网点电压",
+    "address": "详细地址",
+    "operation": "操作",
+    "new": "新建",
+    "export": "导出",
+    "exportEmpty": "没有可导出的数据"
+  },
+  "edit": {
+    "newTitle": "新建电站",
+    "editTitle": "编辑电站",
+    "name": "电站名称",
+    "provincecitydistrict": "所在地区",
+    "chargeperson": "负责人",
+    "phone": "联系电话",
+    "builddate": "建站日期",
+    "installcapacity": "装机容量(kWp)",
+    "gridsupplypointvoltage": "并网点电压",
+    "powerstationtype": "电站类型",
+    "powergenerationmode": "发电模式",
+    "address": "详细地址",
+    "save": "保存",
+    "back": "返回",
+    "tips": "请填写必填字段",
+    "saveSuccess": "保存成功！",
+    "saveFail": "保存失败！",
+    "loadFail": "加载电站信息失败！"
+  },
+  "button": {
+    "edit": "编辑"
+  },
+  "enum": {
+    "powerstationtype": {
+      "Centralization": "集中式",
+      "Distributed": "分布式"
+    },
+    "powergenerationmode": {
+      "UserInternet": "自发自用余电上网",
+      "Use": "自用",
+      "Internet": "全额上网"
+    }
+  }
+}

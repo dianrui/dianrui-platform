@@ -76,7 +76,8 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
     defaultResponseInterceptor({
       codeField: 'code',
       dataField: 'data',
-      successCode: 0,
+      // vben mock 返回 code 0，aofeine 原始后端返回 code 200
+      successCode: (code: number) => code === 0 || code === 200,
     }),
   );
 

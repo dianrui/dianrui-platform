@@ -1,0 +1,90 @@
+{
+  "placeholder": "功能建设中",
+  "PowerStation": {
+    "PowerStation": "电站管理",
+    "PowerStationPowerStation": "电站列表",
+    "PowerStationList": "电站列表",
+    "PowerStationDevice": "设备列表",
+    "PowerStationHuaweiPowerstation": "获取电站",
+    "PowerStationHuaweiDevice": "获取设备",
+    "PowerStationPowerStationEdit": "电站信息",
+    "PowerStationDeviceEdit": "设备信息",
+    "PowerStationString": "组串信息",
+    "RealTimeMonitoring": "实时监测",
+    "deviceMonitor": "设备监测"
+  },
+  "Analysis": {
+    "Analysis": "诊断分析",
+    "AnalysisArea": "区域分析",
+    "PowerPlantCleaningAnalysis": "电站清洗分析",
+    "AnalysisPowerStation": "电站分析",
+    "AnalysisInverter": "逆变器分析",
+    "AnalysisString": "异常组串分析",
+    "StringInverterAnalysis": "电站组串分析",
+    "StringHealth": "异常组串派单"
+  },
+  "Statistical": {
+    "Statistical": "统计报表",
+    "StatisticalPowerGeneration": "发电量统计",
+    "StatisticalAlarm": "告警统计",
+    "StatisticalWorkOrder": "工单统计",
+    "StatisticalEarning": "收益统计",
+    "StatisticalEmissionReduction": "减排统计",
+    "StatisticalCurve": "发电曲线"
+  },
+  "Charge": {
+    "Charge": "电费管理",
+    "ChargeEnergy": "用电量确认单",
+    "ChargeBilling": "电费账单",
+    "ChargeBillingGenerate": "生成电费账单",
+    "ChargeAging": "账龄统计",
+    "ChargeLiquidated": "违约金管理",
+    "ChargeSetting": "计费管理",
+    "StatisticalOngrid": "上网电量结算统计",
+    "ChargeEnergyLook": "用电量确认单详情",
+    "ChargeBillingLook": "节能电费账单详情",
+    "ChargeSettingEdit": "设置计费"
+  },
+  "DevOps": {
+    "DevOps": "运维管理",
+    "DevOpsWorkOrderAlarm": "告警消缺工单",
+    "DevOpsWorkOrdeInspection": "巡检工单",
+    "DevOpsWorkOrderString": "组串维护工单",
+    "DevOpsWorkOrder": "工单管理",
+    "DevOpsMaintenance": "巡检记录",
+    "DevOpsWorkOrderEdit": "编辑工单",
+    "DevOpsWorkOrderLook": "查看工单",
+    "DevOpsWorkOrderStringEdit": "编辑工单",
+    "DevOpsWorkOrderStringDetail": "查看工单",
+    "DevOpsWorkOrderStringAudit": "审核工单",
+    "DevOpsWorkOrderInspectionEdit": "编辑工单",
+    "DevOpsWorkOrderInspectionDetail": "查看工单",
+    "DevOpsWorkOrderAlarmEdit": "编辑工单",
+    "DevOpsWorkOrderAlarmDetail": "查看工单",
+    "DevOpsAddInspection": "新建巡检单"
+  },
+  "SysConfig": {
+    "SysConfig": "系统配置",
+    "SysConfigElectricityPrice": "电价配置",
+    "SysConfigOnlinePrice": "上网电价",
+    "SysConfigGridConnection": "购电方信息",
+    "SysConfigElectricityPriceEdit": "编辑电价"
+  },
+  "AlarmManagement": {
+    "AlarmManagement": "告警管理",
+    "AlarmClassification": "告警分类",
+    "AlarmClassificationMapping": "告警分类映射"
+  },
+  "System": {
+    "System": "系统管理",
+    "SysConfigSettlementOrgan": "结算组织",
+    "SystemAccount": "账号管理",
+    "SystemRole": "角色管理",
+    "SystemLogAction": "操作日志",
+    "SystemLogLogin": "登陆日志",
+    "SystemRoleEdit": "编辑角色",
+    "SystemAccountEdit": "编辑账号",
+    "DataDictionary": "字典管理",
+    "DataDictionaryValue": "字典数据"
+  }
+}

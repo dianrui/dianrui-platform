@@ -44,6 +44,10 @@ interface RouteMeta {
     | 'warning'
     | string;
   /**
+   * 所属平台，用于同一项目内隔离多套业务平台（如 charging / oam）
+   */
+  platform?: string;
+  /**
    * 路由对应dom是否缓存起来
    */
   domCached?: boolean;

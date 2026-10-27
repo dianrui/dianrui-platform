@@ -4,6 +4,7 @@ dist.zip
 .tmp/
 .opcteam/
 .nitro/
+.output/
 coverage/
 .turbo/
 .cache/

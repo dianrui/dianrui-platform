@@ -1,0 +1,31 @@
+{
+  "classification": {
+    "title": "Alarm Classification",
+    "name": "Name",
+    "alarmLevel": "Alarm Level",
+    "category": "Fault Category",
+    "inventoryObject": "Monitored Object",
+    "measurementType": "Primary Indicator",
+    "measurementSeries": "Secondary Indicator",
+    "parameterMeasurementType": "Parameter Primary Indicator",
+    "operation": "Operation"
+  },
+  "mapping": {
+    "title": "Alarm Classification Mapping",
+    "alarmId": "Original Alarm ID",
+    "deviceModel": "Device Model",
+    "name": "Original Alarm Name",
+    "alarmFaultClassificationId": "Alarm Classification",
+    "inventoryObject": "Monitored Object",
+    "category": "Fault Category",
+    "alarmLevelDesc": "Alarm Level",
+    "operation": "Operation"
+  },
+  "enum": {
+    "level": {
+      "severe": "Critical",
+      "important": "Major",
+      "general": "Minor"
+    }
+  }
+}

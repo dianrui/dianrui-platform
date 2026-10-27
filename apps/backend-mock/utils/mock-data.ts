@@ -2,6 +2,7 @@ export interface UserInfo {
   id: number;
   password: string;
   realName: string;
+  platform: 'charging' | 'oam';
   roles: string[];
   username: string;
   homePath?: string;
@@ -17,24 +18,28 @@ export const MOCK_USERS: UserInfo[] = [
     id: 0,
     password: '123456',
     realName: 'Vben',
-    roles: ['super'],
+    homePath: '/PowerStation/powerStation',
+    platform: 'oam',
+    roles: ['oam', 'super'],
     username: 'vben',
   },
   {
     id: 1,
     password: '123456',
     realName: 'Admin',
-    roles: ['admin'],
+    platform: 'charging',
+    roles: ['charging', 'admin'],
     username: 'admin',
-    homePath: '/workspace',
+    homePath: '/PowerStation/powerStationList',
   },
   {
     id: 2,
     password: '123456',
     realName: 'Jack',
-    roles: ['user'],
+    platform: 'charging',
+    roles: ['charging', 'user'],
     username: 'jack',
-    homePath: '/analytics',
+    homePath: '/PowerStation/powerStationList',
   },
 ];
 
