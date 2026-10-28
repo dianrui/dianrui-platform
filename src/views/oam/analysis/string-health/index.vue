@@ -3,8 +3,8 @@ import type { AnalysisApi } from '#/api/oam/analysis';
 
 import type { TableColumnsType } from 'ant-design-vue';
 
-import { computed, onMounted, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
 import {
@@ -27,6 +27,7 @@ import {
   FormItem,
   Input,
   message,
+  Modal,
   Select,
   Table,
   Tag,
@@ -50,7 +51,6 @@ interface StationTreeNode {
 }
 
 const route = useRoute();
-const router = useRouter();
 
 const stationName = ref<string>();
 const stationKeyword = ref('');
@@ -96,6 +96,14 @@ const CITY_BY_STATION: Record<string, string> = {
 const STATION_ALIASES: Record<string, string> = {
   乌兰察布不冻河净水厂光伏: '不冻河净水厂光伏',
 };
+
+const dispatchOpen = ref(false);
+const dispatchTargets = ref<AnalysisApi.StringHealthRow[]>([]);
+const dispatchForm = reactive({
+  owner: '',
+  remark: '',
+  title: '异常组串处理工单',
+});
 
 const levels: HealthLevel[] = ['优', '良', '中', '可', '差'];
 const statusOptions = levels.map((level) => ({ label: level, value: level }));
@@ -350,16 +358,25 @@ function handleReset() {
   currentPage.value = 1;
 }
 
-function dispatchSelected() {
-  const keys = new Set(selectedRowKeys.value);
-  const selected = filteredRows.value.filter((row) => keys.has(rowKey(row)));
-  const targets = selected.length > 0 ? selected : filteredRows.value;
+function openDispatch(targets: AnalysisApi.StringHealthRow[]) {
   if (targets.length === 0) {
     message.warning('暂无可派单的异常组串');
     return;
   }
-  sessionStorage.setItem('oam-string-dispatch', JSON.stringify(targets));
-  router.push('/Analysis/StringDispatch');
+  dispatchTargets.value = targets;
+  dispatchOpen.value = true;
+}
+
+function dispatchSelected() {
+  const keys = new Set(selectedRowKeys.value);
+  const selected = filteredRows.value.filter((row) => keys.has(rowKey(row)));
+  openDispatch(selected.length > 0 ? selected : filteredRows.value);
+}
+
+function submitDispatch() {
+  message.success(`已提交派单：${dispatchTargets.value.length} 个异常组串`);
+  dispatchOpen.value = false;
+  selectedRowKeys.value = [];
 }
 
 async function loadRows() {
@@ -636,6 +653,29 @@ onMounted(async () => {
         </Card>
       </div>
     </div>
+
+    <Modal v-model:open="dispatchOpen" title="一键派单" @ok="submitDispatch">
+      <Form layout="vertical">
+        <FormItem label="工单名称">
+          <Input v-model:value="dispatchForm.title" />
+        </FormItem>
+        <FormItem label="工作负责人">
+          <Input v-model:value="dispatchForm.owner" placeholder="请输入工作负责人" />
+        </FormItem>
+        <FormItem label="派单组串">
+          <div class="text-muted-foreground text-sm">
+            {{ dispatchTargets.length }} 个异常组串
+          </div>
+        </FormItem>
+        <FormItem label="备注">
+          <Input.TextArea
+            v-model:value="dispatchForm.remark"
+            :rows="3"
+            placeholder="请输入备注"
+          />
+        </FormItem>
+      </Form>
+    </Modal>
   </Page>
 </template>
 

@@ -70,15 +70,6 @@ const routes: RouteRecordRaw[] = [
         },
       },
       {
-        name: 'StringDispatch',
-        path: '/Analysis/StringDispatch',
-        component: () => import('#/views/oam/analysis/string-dispatch/index.vue'),
-        meta: {
-          hideInMenu: true,
-          title: '组串派单',
-        },
-      },
-      {
         name: 'AnalysisString',
         path: '/Analysis/string',
         component: () => import('#/views/oam/analysis/unusual-string/index.vue'),
