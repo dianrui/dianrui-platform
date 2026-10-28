@@ -33,6 +33,16 @@ export default eventHandler(async (event) => {
       tenantName: body.tenantName ?? row.tenantName,
       username: body.username ?? row.username,
       validityPeriod: body.validityPeriod ?? row.validityPeriod,
+      areaPermissions: body.areaPermissions ?? row.areaPermissions,
+      blockedStations: body.blockedStations ?? row.blockedStations,
+      description: body.description ?? row.description,
+      gender: body.gender ?? row.gender,
+      jobNumber: body.jobNumber ?? row.jobNumber,
+      outsideStations: body.outsideStations ?? row.outsideStations,
+      password: body.password ?? row.password,
+      position: body.position ?? row.position,
+      serviceExpireDate: body.serviceExpireDate ?? row.serviceExpireDate,
+      serviceExpireType: body.serviceExpireType ?? row.serviceExpireType,
     });
     return aofeiSuccess(row);
   }
@@ -48,6 +58,16 @@ export default eventHandler(async (event) => {
     tenantName: body.tenantName ?? '',
     username: body.username ?? `user${pad(seq, 2)}`,
     validityPeriod: body.validityPeriod ?? '长期有效',
+    areaPermissions: body.areaPermissions ?? [],
+    blockedStations: body.blockedStations ?? [],
+    description: body.description ?? '',
+    gender: body.gender ?? 'male',
+    jobNumber: body.jobNumber ?? '',
+    outsideStations: body.outsideStations ?? [],
+    password: body.password ?? '',
+    position: body.position ?? '',
+    serviceExpireDate: body.serviceExpireDate,
+    serviceExpireType: body.serviceExpireType ?? 'temporary',
   };
   aofeiAccountRows.unshift(row);
   return aofeiSuccess(row);

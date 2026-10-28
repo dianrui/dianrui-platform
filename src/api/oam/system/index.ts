@@ -83,10 +83,20 @@ export namespace SystemApi {
 
   /** 账号管理保存入参 */
   export interface AccountPayload {
+    areaPermissions?: string[];
+    blockedStations?: string[];
+    description?: string;
     fullName?: string;
+    gender?: string;
     id?: string;
+    jobNumber?: string;
+    outsideStations?: string[];
+    password?: string;
     phone?: string;
+    position?: string;
     roleName?: string;
+    serviceExpireDate?: string;
+    serviceExpireType?: string;
     siteUuid?: string;
     state?: string;
     tenantName?: string;

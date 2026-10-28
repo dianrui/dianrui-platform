@@ -2,6 +2,7 @@
 import type { SystemApi } from '#/api/oam/system';
 
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
   Button,
@@ -19,10 +20,7 @@ import {
 import { getPowerstationList } from '#/api/oam/powerstation/device';
 import {
   deleteAccount,
-  getAccountDetail,
   getAccountPage,
-  getRolePage,
-  getSettlementOrganPage,
   resetAccountPassword,
   saveAccount,
 } from '#/api/oam/system';
@@ -30,6 +28,8 @@ import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
 defineOptions({ name: 'SystemAccount' });
+
+const router = useRouter();
 
 const loading = ref(false);
 const rows = ref<SystemApi.AccountRow[]>([]);
@@ -192,62 +192,13 @@ function handleReset() {
   fetchRows();
 }
 
-async function loadEditOptions() {
-  const [organs, roles] = await Promise.allSettled([
-    getSettlementOrganPage({ current: 1, pageSize: 100 }),
-    getRolePage({ current: 1, pageSize: 100 }),
-  ]);
-  if (organs.status === 'fulfilled') {
-    companyOptions.value = (organs.value?.data ?? []).map((item) => ({
-      label: item.name,
-      value: item.name,
-    }));
-  }
-  if (roles.status === 'fulfilled') {
-    roleOptions.value = (roles.value?.data ?? []).map((item) => ({
-      label: item.name,
-      value: item.name,
-    }));
-  }
+function handleCreate() {
+  router.push('/System/account/edit/0');
 }
 
-async function handleCreate() {
-  editingId.value = '';
-  Object.assign(accountForm, {
-    fullName: '',
-    phone: '',
-    roleName: undefined,
-    siteUuid: undefined,
-    state: '0',
-    tenantName: undefined,
-    username: '',
-    validityPeriod: '长期有效',
-  });
-  await loadEditOptions();
-  editOpen.value = true;
+function handleEdit(row: any) {
+  router.push(`/System/account/edit/${row.id}`);
 }
-
-async function handleEdit(row: any) {
-  editingId.value = row.id;
-  try {
-    await loadEditOptions();
-    const detail = await getAccountDetail(row.id);
-    Object.assign(accountForm, {
-      fullName: detail?.fullName ?? row.fullName,
-      phone: detail?.phone ?? row.phone,
-      roleName: detail?.roleName ?? row.roleName,
-      siteUuid: detail?.siteUuid ?? row.siteUuid,
-      state: detail?.state ?? row.state ?? '0',
-      tenantName: detail?.tenantName ?? row.tenantName,
-      username: detail?.username ?? row.username,
-      validityPeriod: detail?.validityPeriod || '长期有效',
-    });
-    editOpen.value = true;
-  } catch {
-    message.error('账号数据加载失败');
-  }
-}
-
 async function handleSaveAccount() {
   try {
     await accountFormRef.value?.validate();
