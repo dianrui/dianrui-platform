@@ -1,4 +1,4 @@
-import { BarChart, LineChart, PieChart, RadarChart } from 'echarts/charts';
+import { BarChart, FunnelChart, LineChart, PieChart, RadarChart } from 'echarts/charts';
 import {
   DataZoomComponent,
   DatasetComponent,
@@ -27,6 +27,7 @@ echarts.use([
   DataZoomComponent,
   TransformComponent,
   BarChart,
+  FunnelChart,
   LineChart,
   LabelLayout,
   LegacyGridContainLabel,

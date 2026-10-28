@@ -1,6 +1,8 @@
 import type { RouteRecordRaw } from 'vue-router';
 
 const list = () => import('#/views/power-station/list/index.vue');
+const platformHomepage = () =>
+  import('#/views/power-station/pages/platform-homepage/index.vue');
 const tablePage = () => import('#/views/power-station/table-page.vue');
 const statPage = () => import('#/views/power-station/stat-page.vue');
 const powerGeneration = () => import('#/views/power-station/stat/power-generation.vue');
@@ -39,6 +41,16 @@ const routes: RouteRecordRaw[] = [
     name: 'PowerStation',
     path: '/PowerStation',
     children: [
+      {
+        name: 'PlatformHomepage',
+        path: '/PowerStation/platformHomepage',
+        component: platformHomepage,
+        meta: {
+          icon: 'ant-design:home-outlined',
+          order: 0,
+          title: '国内首页',
+        },
+      },
       {
         name: 'PowerStationList',
         path: '/PowerStation/powerStationList',
