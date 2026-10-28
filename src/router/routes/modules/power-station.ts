@@ -169,6 +169,12 @@ const routes: RouteRecordRaw[] = [
         meta: { order: 1, title: '用电量确认单' },
       },
       {
+        name: 'ChargeEnergyDetail',
+        path: '/Charge/energy/detail/:id',
+        component: () => import('#/views/power-station/charge/energy-detail.vue'),
+        meta: { hideInMenu: true, title: '用电量确认单详情' },
+      },
+      {
         name: 'ChargeBilling',
         path: '/Charge/billing',
         component: chargeBilling,

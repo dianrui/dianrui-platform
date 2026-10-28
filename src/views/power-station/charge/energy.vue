@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { Dayjs } from 'dayjs';
 
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
 import { Bell, Download, Eye, RefreshCw, Trash2 } from '@vben/icons';
@@ -24,12 +24,20 @@ import {
   Textarea,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
+import { useRouter } from 'vue-router';
 
 import {
   organizationOptions,
   stationNames,
   stationOptions,
 } from '../mock/common';
+import EnergyDocument from './energy-document.vue';
+import {
+  downloadElementAsPdf,
+  downloadPdfBlobsAsZip,
+  elementToPdfBlob,
+  safeFilename,
+} from './energy-pdf';
 
 defineOptions({ name: 'ChargeEnergy' });
 
@@ -68,6 +76,8 @@ interface RemarkRow {
   time: string;
   user: string;
 }
+
+const router = useRouter();
 
 const CURRENT_ORG = '山西广粤新能源有限公司';
 const ORGANIZATION_OPTIONS = [
@@ -248,6 +258,12 @@ const viewRecord = ref<EnergyRecord | null>(null);
 
 const editOpen = ref(false);
 const editRecord = ref<EnergyRecord | null>(null);
+const isEditLocked = computed(
+  () => editRecord.value?.status === '核对无误',
+);
+const pdfRecord = ref<EnergyRecord | null>(null);
+const pdfDocRef = ref<HTMLElement>();
+const pdfGenerating = ref(false);
 const editForm = reactive<{ inverter: any; remark: string }>({
   inverter: null,
   remark: '',
@@ -438,19 +454,86 @@ function handleRefresh() {
   }, 600);
 }
 
-function handleDownloadAll() {
-  if (downloadAllLoading.value) {
+async function handleDownloadAll() {
+  if (downloadAllLoading.value || filteredRecords.value.length === 0) {
     return;
   }
   downloadAllLoading.value = true;
-  window.setTimeout(() => {
+  pdfGenerating.value = true;
+  const total = filteredRecords.value.length;
+  const items: Array<{ blob: Blob; filename: string }> = [];
+  try {
+    message.loading({
+      content: `正在生成 0/${total} 份确认单...`,
+      duration: 0,
+      key: 'energy-zip',
+    });
+    for (let index = 0; index < total; index += 1) {
+      const item = filteredRecords.value[index];
+      if (!item) {
+        continue;
+      }
+      pdfRecord.value = item;
+      await nextTick();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const element = pdfDocRef.value;
+      if (element) {
+        const blob = await elementToPdfBlob(element);
+        items.push({
+          blob,
+          filename: safeFilename(
+            `${item.station}-${item.monthValue}-用电量确认单-${index + 1}.pdf`,
+          ),
+        });
+      }
+      if (index % 5 === 0 || index === total - 1) {
+        message.loading({
+          content: `正在生成 ${index + 1}/${total} 份确认单...`,
+          duration: 0,
+          key: 'energy-zip',
+        });
+      }
+    }
+    await downloadPdfBlobsAsZip(
+      items,
+      `用电量确认单-${dayjs().format('YYYYMMDDHHmm')}.zip`,
+    );
+    message.success({
+      content: `已下载 ${items.length} 份用电量确认单`,
+      key: 'energy-zip',
+    });
+  } catch {
+    message.error({ content: '一键下载失败', key: 'energy-zip' });
+  } finally {
+    pdfRecord.value = null;
+    pdfGenerating.value = false;
     downloadAllLoading.value = false;
-    message.success(`已开始下载 ${filteredRecords.value.length} 份用电量确认单`);
-  }, 1200);
+  }
 }
 
-function handleDownload(item: EnergyRecord) {
-  message.success(`已开始下载 ${item.station}${item.monthValue}用电量确认单.pdf`);
+async function handleDownload(item: EnergyRecord) {
+  if (pdfGenerating.value) {
+    return;
+  }
+  pdfGenerating.value = true;
+  pdfRecord.value = item;
+  try {
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    if (!pdfDocRef.value) {
+      throw new Error('document not ready');
+    }
+    await downloadElementAsPdf(
+      pdfDocRef.value,
+      safeFilename(`${item.station}-${item.monthValue}-用电量确认单.pdf`),
+    );
+    message.success('PDF 已开始下载');
+  } catch {
+    message.error('PDF 下载失败');
+  } finally {
+    pdfRecord.value = null;
+    pdfGenerating.value = false;
+  }
 }
 
 function handleRemind(item: EnergyRecord) {
@@ -488,8 +571,11 @@ function handleVerify(item: EnergyRecord) {
 }
 
 function openDetail(item: EnergyRecord) {
-  viewRecord.value = item;
-  detailOpen.value = true;
+  sessionStorage.setItem('energy-detail-record', JSON.stringify(item));
+  router.push({
+    name: 'ChargeEnergyDetail',
+    params: { id: item.id },
+  });
 }
 
 function openBill() {
@@ -943,6 +1029,7 @@ const remarkColumns: any[] = [
           <template v-if="column.key === 'prev' || column.key === 'curr'">
             <Input
               v-model:value="record[column.key as string]"
+              :disabled="isEditLocked"
               placeholder="请输入"
               size="small"
             />
@@ -956,6 +1043,7 @@ const remarkColumns: any[] = [
           <span class="text-muted-foreground w-[104px] shrink-0 whitespace-nowrap text-sm">逆变器发电量：</span>
           <InputNumber
             v-model:value="editForm.inverter"
+            :disabled="isEditLocked"
             addon-after="kWh"
             class="min-w-0 flex-1"
             :min="0"
@@ -967,6 +1055,7 @@ const remarkColumns: any[] = [
           <span class="text-muted-foreground w-[84px] shrink-0 pt-1 text-sm">修改备注：</span>
           <Textarea
             v-model:value="editForm.remark"
+            :disabled="isEditLocked"
             class="min-w-0 flex-1"
             placeholder="请输入"
             :rows="2"
@@ -990,7 +1079,9 @@ const remarkColumns: any[] = [
       <template #footer>
         <div class="flex justify-end gap-2">
           <Button @click="editOpen = false">取消</Button>
-          <Button type="primary" @click="submitEdit">确定</Button>
+          <Button :disabled="isEditLocked" type="primary" @click="submitEdit">
+            确定
+          </Button>
         </div>
       </template>
     </Modal>
@@ -1099,6 +1190,10 @@ const remarkColumns: any[] = [
         </div>
       </template>
     </Drawer>
+
+    <div ref="pdfDocRef" class="energy-pdf-host">
+      <EnergyDocument v-if="pdfRecord" :record="pdfRecord" />
+    </div>
   </Page>
 </template>
 
@@ -1257,7 +1352,16 @@ const remarkColumns: any[] = [
     margin-inline-start: 8px;
   }
 }
-</style>
+
+.energy-pdf-host {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  z-index: -1;
+  width: 794px;
+  pointer-events: none;
+  background: #fff;
+}</style>
 
 
 
