@@ -20,17 +20,19 @@ const { renderEcharts } = useEcharts(chartRef);
 function render() {
   const data = (props.items ?? []).map((item) => ({
     ...item,
+    actualValue: item.value,
     itemStyle: { color: item.color },
+    value: 500,
   }));
   renderEcharts({
     series: [
       {
         data,
-        gap: 1,
+        gap: 0,
         height: '100%',
         itemStyle: {
-          borderColor: '#fff',
-          borderWidth: 1,
+          borderColor: 'transparent',
+          borderWidth: 0,
           shadowBlur: 8,
           shadowColor: 'rgba(15, 23, 42, 0.12)',
           shadowOffsetX: 1,
@@ -46,7 +48,7 @@ function render() {
         labelLine: { show: false },
         left: '0%',
         maxSize: '100%',
-        minSize: '18%',
+        minSize: '25%',
         sort: 'none',
         top: 0,
         type: 'funnel',
