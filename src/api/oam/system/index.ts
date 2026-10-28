@@ -390,6 +390,17 @@ export async function getAccountDetail(id: string) {
 }
 
 /** 新增/更新账号 */
+export async function getAccountStationOptions() {
+  return requestClient.get<
+    Array<{
+      city: string;
+      district: string;
+      name: string;
+      province: string;
+      uuid: string;
+    }>
+  >('/aofei-system/accountManager/stationOptions');
+}
 export async function saveAccount(data: SystemApi.AccountPayload) {
   return requestClient.post<SystemApi.AccountRow>(
     '/aofei-system/accountManager/save',

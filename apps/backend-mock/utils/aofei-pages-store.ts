@@ -86,6 +86,7 @@ export interface AofeiAreaSiteNode {
 export function buildAreaSiteTree(): AofeiAreaSiteNode[] {
   const provinces = new Map<string, AofeiAreaSiteNode>();
   const cities = new Map<string, AofeiAreaSiteNode>();
+  const districts = new Map<string, AofeiAreaSiteNode>();
 
   aofeiStations.forEach((station, i) => {
     const p = pick(PROVINCES, i);
@@ -120,18 +121,35 @@ export function buildAreaSiteTree(): AofeiAreaSiteNode[] {
       province.children!.push(city);
     }
 
-    city.children!.push({
+    let district = districts.get(`${p.province}-${p.city}-${p.district}`);
+    if (!district) {
+      district = {
+        children: [],
+        count: 0,
+        id: `district-${p.province}-${p.city}-${p.district}`,
+        parentuuid: city.uuid,
+        path: `${city.path}/${p.district}`,
+        pathDesc: `${city.pathDesc}-${p.district}`,
+        regionname: p.district,
+        uuid: `district-${p.province}-${p.city}-${p.district}`,
+      };
+      districts.set(`${p.province}-${p.city}-${p.district}`, district);
+      city.children!.push(district);
+    }
+
+    district.children!.push({
       children: null,
       count: 0,
       id: station.uuid,
-      parentuuid: city.uuid,
-      path: `${city.path}/${station.uuid}`,
-      pathDesc: `${city.pathDesc}-${station.name}`,
+      parentuuid: district.uuid,
+      path: `${district.path}/${station.uuid}`,
+      pathDesc: `${district.pathDesc}-${station.name}`,
       regionname: station.name,
       uuid: station.uuid,
     });
     province.count += 1;
     city.count += 1;
+    district.count += 1;
   });
 
   return [...provinces.values()];

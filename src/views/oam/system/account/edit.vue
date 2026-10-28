@@ -24,6 +24,7 @@ import {
 
 import {
   getAccountDetail,
+  getAccountStationOptions,
   getRolePage,
   saveAccount,
 } from '#/api/oam/system';
@@ -110,6 +111,9 @@ const saving = ref(false);
 const formRef = ref();
 const roleOptions = ref<Array<{ label: string; value: string }>>([]);
 const stationList = ref<Array<{ name: string; province: string }>>([]);
+const accountStations = ref<
+  Array<{ city: string; district: string; name: string; province: string; uuid: string }>
+>([]);
 const areaKeyword = ref('');
 const areaExpandedKeys = ref<string[]>([]);
 const areaTreeData = ref<Array<{ children?: any[]; key: string; title: string }>>([]);
@@ -155,9 +159,12 @@ function fallbackAreaTree() {
   }));
 }
 
-function mapAreaNodes(nodes: any[]): any[] {
+function mapAreaNodes(nodes: any[], depth = 0): any[] {
   return (nodes ?? []).map((node) => ({
-    children: node.children?.length ? mapAreaNodes(node.children) : undefined,
+    children:
+      depth < 2 && node.children?.length
+        ? mapAreaNodes(node.children, depth + 1)
+        : undefined,
     key: String(node.uuid ?? node.id ?? node.regionname),
     title: String(node.regionname ?? node.title ?? ''),
   }));
@@ -178,13 +185,14 @@ const filteredAreaTree = computed(() => {
   return keyword ? filterAreaNodes(areaTreeData.value, keyword) : areaTreeData.value;
 });
 
-const transferStations = computed(() =>
-  stationList.value.map((station) => ({
+const transferStations = computed(() => {
+  const source = accountStations.value.length ? accountStations.value : stationList.value;
+  return source.map((station) => ({
     description: station.province,
     key: station.name,
     title: station.name,
-  })),
-);
+  }));
+});
 
 watch(areaKeyword, (value) => {
   if (value.trim()) {
@@ -205,15 +213,19 @@ watch(areaKeyword, (value) => {
 const pageTitle = '编辑账号';
 
 async function loadOptions() {
-  const [roles, stations] = await Promise.allSettled([
+  const [roles, stations, accountStationResult] = await Promise.allSettled([
     getRolePage({ current: 1, pageSize: 100 }),
     getPowerstationList(),
+    getAccountStationOptions(),
   ]);
   if (roles.status === 'fulfilled') {
     roleOptions.value = (roles.value?.data ?? []).map((item) => ({
       label: item.name,
       value: item.name,
     }));
+  }
+  if (accountStationResult.status === 'fulfilled') {
+    accountStations.value = accountStationResult.value ?? [];
   }
   if (stations.status === 'fulfilled') {
     const list = stations.value ?? [];
@@ -232,6 +244,12 @@ async function loadOptions() {
           children: capital
             ? [
                 {
+                  children: [
+                    {
+                      key: `district:${province}:${capital}:市辖区`,
+                      title: '市辖区',
+                    },
+                  ],
                   key: `city:${province}:${capital}`,
                   title: capital,
                 },
