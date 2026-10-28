@@ -95,6 +95,7 @@ export namespace SystemApi {
     phone?: string;
     position?: string;
     roleName?: string;
+    roleNames?: string[];
     serviceExpireDate?: string;
     serviceExpireType?: string;
     siteUuid?: string;

@@ -1,10 +1,11 @@
 <script lang="ts" setup>
 import type { SystemApi } from '#/api/oam/system';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
+import { ChevronRight } from '@vben/icons';
 
 import {
   Button,
@@ -19,6 +20,7 @@ import {
   Radio,
   RadioGroup,
   Select,
+  Tree,
 } from 'ant-design-vue';
 
 import {
@@ -26,6 +28,7 @@ import {
   getRolePage,
   saveAccount,
 } from '#/api/oam/system';
+import { getAreaSiteTree } from '#/api/oam/analysis';
 import { getPowerstationList } from '#/api/oam/powerstation/device';
 
 defineOptions({ name: 'SystemAccountEdit' });
@@ -74,8 +77,14 @@ const loading = ref(false);
 const saving = ref(false);
 const formRef = ref();
 const roleOptions = ref<Array<{ label: string; value: string }>>([]);
-const stationOptions = ref<Array<{ label: string; value: string }>>([]);
+const stationList = ref<Array<{ name: string; province: string }>>([]);
 const areaKeyword = ref('');
+const areaExpandedKeys = ref<string[]>([]);
+const areaTreeData = ref<Array<{ children?: any[]; key: string; title: string }>>([]);
+const outsideOpen = ref(false);
+const blockedOpen = ref(false);
+const outsideKeyword = ref('');
+const blockedKeyword = ref('');
 
 const form = reactive<SystemApi.AccountPayload>({
   areaPermissions: [],
@@ -89,6 +98,7 @@ const form = reactive<SystemApi.AccountPayload>({
   phone: '',
   position: '',
   roleName: undefined,
+  roleNames: [],
   serviceExpireDate: undefined,
   serviceExpireType: 'temporary',
   state: '0',
@@ -105,14 +115,89 @@ const rules: Record<string, any> = {
       trigger: 'blur',
     },
   ],
-  roleName: [{ message: '请选择角色', required: true, trigger: 'change' }],
+  roleNames: [{ message: '请选择角色', required: true, trigger: 'change' }],
 };
 
-const filteredProvinces = computed(() => {
+function fallbackAreaTree() {
+  return PROVINCES.map((province) => ({
+    key: `province:${province}`,
+    title: province,
+  }));
+}
+
+function mapAreaNodes(nodes: any[]): any[] {
+  return (nodes ?? []).map((node) => ({
+    children: node.children?.length ? mapAreaNodes(node.children) : undefined,
+    key: String(node.uuid ?? node.id ?? node.regionname),
+    title: String(node.regionname ?? node.title ?? ''),
+  }));
+}
+
+function filterAreaNodes(nodes: any[], keyword: string): any[] {
+  return nodes.flatMap((node) => {
+    const children = filterAreaNodes(node.children ?? [], keyword);
+    if (String(node.title).includes(keyword)) {
+      return [node];
+    }
+    return children.length ? [{ ...node, children }] : [];
+  });
+}
+
+const filteredAreaTree = computed(() => {
   const keyword = areaKeyword.value.trim();
-  return keyword
-    ? PROVINCES.filter((province) => province.includes(keyword))
-    : PROVINCES;
+  return keyword ? filterAreaNodes(areaTreeData.value, keyword) : areaTreeData.value;
+});
+
+const areaTitleByKey = computed(() => {
+  const map = new Map<string, string>();
+  const walk = (nodes: any[]) => {
+    for (const node of nodes) {
+      map.set(node.key, node.title);
+      walk(node.children ?? []);
+    }
+  };
+  walk(areaTreeData.value);
+  return map;
+});
+
+const selectedAreaTitles = computed(() =>
+  (form.areaPermissions ?? [])
+    .map((key) => areaTitleByKey.value.get(key))
+    .filter(Boolean) as string[],
+);
+
+const outsideStationRows = computed(() => {
+  const keyword = outsideKeyword.value.trim();
+  const selected = selectedAreaTitles.value;
+  return stationList.value.filter((station) => {
+    const outside = selected.length === 0 || !selected.includes(station.province);
+    return outside && (!keyword || station.name.includes(keyword));
+  });
+});
+
+const blockedStationRows = computed(() => {
+  const keyword = blockedKeyword.value.trim();
+  const selected = selectedAreaTitles.value;
+  return stationList.value.filter((station) => {
+    const inside = selected.includes(station.province);
+    return inside && (!keyword || station.name.includes(keyword));
+  });
+});
+
+watch(areaKeyword, (value) => {
+  if (value.trim()) {
+    const keys: string[] = [];
+    const walk = (nodes: any[]) => {
+      for (const node of nodes) {
+        if (node.children?.length) {
+          keys.push(node.key);
+          walk(node.children);
+        }
+      }
+    };
+    walk(filteredAreaTree.value);
+    areaExpandedKeys.value = keys;
+  }
 });
 
 const pageTitle = '编辑账号';
@@ -129,10 +214,26 @@ async function loadOptions() {
     }));
   }
   if (stations.status === 'fulfilled') {
-    stationOptions.value = (stations.value ?? []).map((item) => ({
-      label: item.name,
-      value: item.name,
+    const list = stations.value ?? [];
+    stationList.value = list.map((item) => ({
+      name: item.name,
+      province: item.province ?? '其他',
     }));
+  }
+  try {
+    const nodes = mapAreaNodes((await getAreaSiteTree()) ?? []);
+    const existing = new Set(nodes.map((node) => node.title));
+    for (const province of PROVINCES) {
+      if (!existing.has(province)) {
+        nodes.push({ key: `province:${province}`, title: province });
+      }
+    }
+    const order = new Map(PROVINCES.map((name, index) => [name, index]));
+    areaTreeData.value = nodes.sort(
+      (a, b) => (order.get(a.title) ?? 99) - (order.get(b.title) ?? 99),
+    );
+  } catch {
+    areaTreeData.value = fallbackAreaTree();
   }
 }
 
@@ -153,6 +254,11 @@ async function loadDetail() {
     phone: detail?.phone ?? '',
     position: detail?.position ?? '',
     roleName: detail?.roleName,
+    roleNames: detail?.roleNames?.length
+      ? detail.roleNames
+      : detail?.roleName
+        ? [detail.roleName]
+        : [],
     serviceExpireDate: detail?.serviceExpireDate,
     serviceExpireType: detail?.serviceExpireType ?? 'temporary',
     state: detail?.state ?? '0',
@@ -176,6 +282,7 @@ async function handleReset() {
       phone: '',
       position: '',
       roleName: undefined,
+      roleNames: [],
       serviceExpireDate: undefined,
       serviceExpireType: 'temporary',
       state: '0',
@@ -196,6 +303,7 @@ async function handleSave() {
     const payload = {
       ...form,
       id: isEdit ? routeId : undefined,
+      roleName: form.roleNames?.join(','),
       username: form.phone,
       validityPeriod:
         form.serviceExpireType === 'temporary'
@@ -239,9 +347,11 @@ onMounted(async () => {
             <FormItem label="姓名" name="fullName">
               <Input v-model:value="form.fullName" placeholder="请输入" />
             </FormItem>
-            <FormItem label="角色" name="roleName">
+            <FormItem label="角色" name="roleNames">
               <Select
-                v-model:value="form.roleName"
+                v-model:value="form.roleNames"
+                :max-tag-count="2"
+                mode="multiple"
                 :options="roleOptions"
                 placeholder="请选择"
               />
@@ -317,43 +427,96 @@ onMounted(async () => {
             placeholder="请输入查询"
           />
           <div class="account-area-list">
-            <CheckboxGroup v-model:value="form.areaPermissions">
-              <div class="account-area-items">
-                <Checkbox
-                  v-for="province in filteredProvinces"
-                  :key="province"
-                  :value="province"
-                >
-                  {{ province }}
-                </Checkbox>
-              </div>
-            </CheckboxGroup>
+            <Tree
+              v-model:checked-keys="form.areaPermissions"
+              v-model:expanded-keys="areaExpandedKeys"
+              :tree-data="filteredAreaTree"
+              block-node
+              checkable
+              show-line
+            >
+              <template #title="node">
+                <span class="text-sm">{{ node.title }}</span>
+              </template>
+            </Tree>
           </div>
         </Card>
       </div>
 
       <div class="account-edit-bottom">
         <Card :bordered="false" class="account-edit-card">
-          <div class="account-card-title">区域权限外授权单个电站</div>
-          <Select
-            v-model:value="form.outsideStations"
-            allow-clear
-            mode="multiple"
-            :options="stationOptions"
-            placeholder="请选择电站"
-            show-search
-          />
+          <div
+            class="account-collapse-head"
+            @click="outsideOpen = !outsideOpen"
+          >
+            <span class="account-card-title">区域权限外授权单个电站</span>
+            <ChevronRight
+              class="account-collapse-arrow"
+              :class="{ 'account-collapse-arrow--open': outsideOpen }"
+            />
+          </div>
+          <div v-if="outsideOpen" class="account-collapse-body">
+            <Input
+              v-model:value="outsideKeyword"
+              allow-clear
+              class="account-station-search"
+              placeholder="请输入查询"
+            />
+            <CheckboxGroup v-model:value="form.outsideStations">
+              <div class="account-station-list">
+                <Checkbox
+                  v-for="station in outsideStationRows"
+                  :key="station.name"
+                  :value="station.name"
+                >
+                  {{ station.name }}
+                </Checkbox>
+                <span
+                  v-if="outsideStationRows.length === 0"
+                  class="account-empty"
+                >
+                  暂无可授权电站
+                </span>
+              </div>
+            </CheckboxGroup>
+          </div>
         </Card>
         <Card :bordered="false" class="account-edit-card">
-          <div class="account-card-title">区域权限内屏蔽单个电站</div>
-          <Select
-            v-model:value="form.blockedStations"
-            allow-clear
-            mode="multiple"
-            :options="stationOptions"
-            placeholder="请选择电站"
-            show-search
-          />
+          <div
+            class="account-collapse-head"
+            @click="blockedOpen = !blockedOpen"
+          >
+            <span class="account-card-title">区域权限内屏蔽单个电站</span>
+            <ChevronRight
+              class="account-collapse-arrow"
+              :class="{ 'account-collapse-arrow--open': blockedOpen }"
+            />
+          </div>
+          <div v-if="blockedOpen" class="account-collapse-body">
+            <Input
+              v-model:value="blockedKeyword"
+              allow-clear
+              class="account-station-search"
+              placeholder="请输入查询"
+            />
+            <CheckboxGroup v-model:value="form.blockedStations">
+              <div class="account-station-list">
+                <Checkbox
+                  v-for="station in blockedStationRows"
+                  :key="station.name"
+                  :value="station.name"
+                >
+                  {{ station.name }}
+                </Checkbox>
+                <span
+                  v-if="blockedStationRows.length === 0"
+                  class="account-empty"
+                >
+                  请先选择区域
+                </span>
+              </div>
+            </CheckboxGroup>
+          </div>
         </Card>
       </div>
 
@@ -495,4 +658,54 @@ onMounted(async () => {
     height: 320px;
   }
 }
-</style>
+
+.account-collapse-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.account-collapse-head .account-card-title {
+  margin-bottom: 0;
+}
+
+.account-collapse-arrow {
+  width: 16px;
+  height: 16px;
+  color: #8c8c8c;
+  transition: transform 0.2s ease;
+}
+
+.account-collapse-arrow--open {
+  transform: rotate(90deg);
+}
+
+.account-collapse-body {
+  padding-top: 14px;
+}
+
+.account-station-search {
+  margin-bottom: 12px;
+}
+
+.account-station-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.account-station-list :deep(.ant-checkbox-wrapper) {
+  margin-inline-start: 0;
+}
+
+.account-empty {
+  font-size: 13px;
+  color: #8c8c8c;
+}
+
+.account-area-list :deep(.ant-tree) {
+  background: transparent;
+}</style>
