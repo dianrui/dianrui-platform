@@ -526,26 +526,13 @@ function openStringConfig(group: InverterGroup) {
                   <Settings class="size-4" />
                 </Button>
               </template>
-              <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div class="grid grid-cols-3 gap-1.5 2xl:grid-cols-4">
                 <div
                   v-for="item in group.pvs"
                   :key="item.name"
-                  class="string-pv-tile rounded-md border p-2 text-center"
-                  :class="
-                    item.level === 0
-                      ? 'border-red-300 bg-red-50'
-                      : 'border-border bg-white'
-                  "
+                  class="rounded-md border p-1.5 text-center"
+                  :class="'pv-level--' + levelOf(item.level)"
                 >
-                  <Button
-                    class="string-pv-gear"
-                    size="small"
-                    title="组串配置"
-                    type="text"
-                    @click.stop="openStringConfig(group)"
-                  >
-                    <Settings class="size-3.5" />
-                  </Button>
                   <div class="text-muted-foreground text-xs">
                     {{ item.name }}
                   </div>
@@ -578,23 +565,27 @@ function openStringConfig(group: InverterGroup) {
   margin-bottom: 12px;
 }
 
-.string-pv-tile {
-  position: relative;
+.pv-level--优 {
+  background: #f6ffed;
+  border-color: #b7eb8f;
 }
 
-.string-pv-gear {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  color: #8c8c8c;
-  opacity: 0.55;
-  transition: opacity 0.2s ease;
+.pv-level--良 {
+  background: #e6f4ff;
+  border-color: #91caff;
 }
 
-.string-pv-tile:hover .string-pv-gear {
-  color: #1677ff;
-  opacity: 1;
+.pv-level--中 {
+  background: #fffbe6;
+  border-color: #ffe58f;
+}
+
+.pv-level--可 {
+  background: #fff7e6;
+  border-color: #ffd591;
+}
+
+.pv-level--差 {
+  background: #fff1f0;
+  border-color: #ffa39e;
 }</style>
