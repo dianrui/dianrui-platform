@@ -8,20 +8,18 @@ import { useRoute } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
 import {
-  ArrowDown,
   CircleAlert,
   CircleCheckBig,
   CircleHelp,
   CircleX,
-  Grip,
   IconifyIcon,
   LayoutGrid,
   RotateCw,
-  Settings,
 } from '@vben/icons';
 
 import {
   Button,
+  Card,
   DatePicker,
   Form,
   FormItem,
@@ -34,6 +32,8 @@ import {
   Tree,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
+
+import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 
 import { getStringHealthPage } from '#/api/oam/analysis';
 import { getPowerstationList } from '#/api/oam/powerstation/device';
@@ -99,11 +99,24 @@ const STATION_ALIASES: Record<string, string> = {
 
 const dispatchOpen = ref(false);
 const dispatchTargets = ref<AnalysisApi.StringHealthRow[]>([]);
+const dispatchFormRef = ref();
 const dispatchForm = reactive({
   owner: '',
+  receiver: '',
   remark: '',
   title: '异常组串处理工单',
 });
+
+const personOptions = ['张伟', '王芳', '李强', '刘洋'].map((name) => ({
+  label: name,
+  value: name,
+}));
+
+const dispatchRules: Record<string, any> = {
+  owner: [{ message: '请选择工作负责人', required: true, trigger: 'change' }],
+};
+
+const tableSize = ref<'middle' | 'small'>('middle');
 
 const levels: HealthLevel[] = ['优', '良', '中', '可', '差'];
 const statusOptions = levels.map((level) => ({ label: level, value: level }));
@@ -373,10 +386,19 @@ function dispatchSelected() {
   openDispatch(selected.length > 0 ? selected : filteredRows.value);
 }
 
-function submitDispatch() {
+async function submitDispatch() {
+  try {
+    await dispatchFormRef.value?.validate();
+  } catch {
+    return;
+  }
   message.success(`已提交派单：${dispatchTargets.value.length} 个异常组串`);
   dispatchOpen.value = false;
   selectedRowKeys.value = [];
+}
+
+function toggleDensity() {
+  tableSize.value = tableSize.value === 'small' ? 'middle' : 'small';
 }
 
 async function loadRows() {
@@ -488,60 +510,45 @@ onMounted(async () => {
       </section>
 
       <div class="flex min-w-0 flex-1 flex-col gap-4">
-        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           <div class="health-card health-card--total">
-            <div class="health-card__icon"><LayoutGrid class="size-7" /></div>
-            <div class="min-w-0">
-              <div class="health-card__title">组串总览</div>
-              <div class="health-card__value">
-                <strong>{{ totalOverview.count }}</strong> 个
-                <span class="mx-1 text-muted-foreground">|</span>
-                {{ totalOverview.capacity }} kWp
-              </div>
+            <div class="health-card__head">
+              <span class="health-card__title">组串总览</span>
+              <LayoutGrid class="health-card__icon" />
+            </div>
+            <div class="health-card__value">
+              <strong>{{ totalOverview.count }}</strong>
+              <span class="health-card__unit">个</span>
+            </div>
+            <div class="health-card__capacity">
+              {{ totalOverview.capacity }} kWp
             </div>
           </div>
           <div
-            v-for="item in overview.slice(0, 3)"
+            v-for="item in overview"
             :key="item.label"
             class="health-card"
             :class="`health-card--${item.label}`"
           >
-            <div class="health-card__icon">
-              <component :is="levelIcons[item.label as HealthLevel]" class="size-7" />
+            <div class="health-card__head">
+              <span class="health-card__title">{{ item.label }}</span>
+              <component
+                :is="levelIcons[item.label as HealthLevel]"
+                class="health-card__icon"
+              />
             </div>
-            <div class="min-w-0">
-              <div class="health-card__title">{{ item.label }}</div>
-              <div class="health-card__value">
-                <strong>{{ item.count }}</strong> 个
-                <span class="mx-1 text-muted-foreground">|</span>
-                {{ item.capacity }} kWp
-              </div>
+            <div class="health-card__value">
+              <strong>{{ item.count }}</strong>
+              <span class="health-card__unit">个</span>
             </div>
-          </div>
-          <div
-            v-for="item in overview.slice(3)"
-            :key="item.label"
-            class="health-card health-card--wide"
-            :class="`health-card--${item.label}`"
-          >
-            <div class="health-card__icon">
-              <component :is="levelIcons[item.label as HealthLevel]" class="size-7" />
-            </div>
-            <div class="min-w-0">
-              <div class="health-card__title">{{ item.label }}</div>
-              <div class="health-card__value">
-                <strong>{{ item.count }}</strong> 个
-                <span class="mx-1 text-muted-foreground">|</span>
-                {{ item.capacity }} kWp
-              </div>
-            </div>
+            <div class="health-card__capacity">{{ item.capacity }} kWp</div>
           </div>
         </div>
 
         <Card
           :bordered="false"
           class="rounded-xl shadow-sm"
-          :body-style="{ padding: '18px 24px' }"
+          :body-style="{ padding: '24px' }"
         >
           <Form class="health-filter" layout="inline">
             <FormItem label="批次">
@@ -573,94 +580,111 @@ onMounted(async () => {
 
         <Card
           :bordered="false"
-          class="rounded-xl shadow-sm"
-          :body-style="{ padding: '16px' }"
+          class="table-card rounded-xl shadow-sm"
+          :body-style="{ padding: '0' }"
         >
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <Button type="primary" @click="dispatchSelected">一键派单</Button>
-            <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span>统计时间：{{ batchLabel }}</span>
-              <Button size="small" title="排序" type="text">
-                <ArrowDown class="size-4" />
-              </Button>
-              <Button size="small" title="刷新" type="text" @click="loadRows">
-                <RotateCw class="size-4" />
-              </Button>
-              <Button size="small" title="切换密度" type="text">
-                <Grip class="size-4" />
-              </Button>
-              <Button size="small" title="列设置" type="text">
-                <Settings class="size-4" />
-              </Button>
-            </div>
+          <div class="table-card__toolbar">
+            <TableToolbar
+              :column-setting="false"
+              :exportable="false"
+              :size="tableSize"
+              @refresh="loadRows"
+              @toggle-density="toggleDensity"
+            >
+              <Button type="primary" @click="dispatchSelected">一键派单</Button>
+              <span class="text-muted-foreground text-sm">
+                统计时间：{{ batchLabel }}
+              </span>
+            </TableToolbar>
           </div>
 
-          <Table
-            :columns="columns"
-            :data-source="pagedRows"
-            :loading="loading"
-            :pagination="pagination"
-            :row-key="rowKey"
-            :row-selection="rowSelection"
-            :scroll="{ x: 900 }"
-            :row-class-name="
-              (record) =>
-                selectedRowKeys.includes(rowKey(record))
-                  ? 'health-row--selected'
-                  : ''
-            "
-            size="middle"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'status'">
-                <Tag :color="statusColor[levelOf(record)]">
-                  {{ levelOf(record) }}
-                </Tag>
-              </template>
-              <template v-else-if="column.key === 'healthScore'">
-                <div class="health-score">
-                  <div
-                    class="health-score__track"
-                    :class="{
-                      'health-score__track--bad': levelOf(record) === '差',
-                    }"
-                  >
+          <div class="table-card__body">
+            <Table
+              :columns="columns"
+              :data-source="pagedRows"
+              :loading="loading"
+              :pagination="pagination"
+              :row-key="rowKey"
+              :row-selection="rowSelection"
+              :scroll="{ x: 900 }"
+              :size="tableSize"
+              :row-class-name="
+                (record) =>
+                  selectedRowKeys.includes(rowKey(record))
+                    ? 'health-row--selected'
+                    : ''
+              "
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'status'">
+                  <Tag :color="statusColor[levelOf(record)]">
+                    {{ levelOf(record) }}
+                  </Tag>
+                </template>
+                <template v-else-if="column.key === 'healthScore'">
+                  <div class="health-score">
                     <div
-                      class="health-score__fill"
+                      class="health-score__track"
                       :class="{
-                        'health-score__fill--bad': levelOf(record) === '差',
+                        'health-score__track--bad': levelOf(record) === '差',
                       }"
-                      :style="{ width: `${Number(record.stringHealthScore ?? 0)}%` }"
-                    ></div>
+                    >
+                      <div
+                        class="health-score__fill"
+                        :class="{
+                          'health-score__fill--bad': levelOf(record) === '差',
+                        }"
+                        :style="{ width: `${Number(record.stringHealthScore ?? 0)}%` }"
+                      ></div>
+                    </div>
+                    <span>{{ Number(record.stringHealthScore ?? 0) }} 分</span>
                   </div>
-                  <span>{{ Number(record.stringHealthScore ?? 0) }} 分</span>
-                </div>
+                </template>
+                <template v-else-if="column.key === 'serviceHours'">
+                  {{ record.serviceHours ?? '-' }}
+                </template>
+                <template v-else-if="column.key === 'stringCapacity'">
+                  {{ record.stringCapacity ?? '-' }}
+                </template>
+                <template v-else-if="column.key === 'moduleQuantity'">
+                  {{ record.moduleQuantity ?? '-' }}
+                </template>
+                <template v-else-if="column.key === 'maxModulePower'">
+                  {{ record.maxModulePower ?? '-' }}
+                </template>
               </template>
-              <template v-else-if="column.key === 'serviceHours'">
-                {{ record.serviceHours ?? '-' }}
-              </template>
-              <template v-else-if="column.key === 'stringCapacity'">
-                {{ record.stringCapacity ?? '-' }}
-              </template>
-              <template v-else-if="column.key === 'moduleQuantity'">
-                {{ record.moduleQuantity ?? '-' }}
-              </template>
-              <template v-else-if="column.key === 'maxModulePower'">
-                {{ record.maxModulePower ?? '-' }}
-              </template>
-            </template>
-          </Table>
+            </Table>
+          </div>
         </Card>
       </div>
     </div>
 
     <Modal v-model:open="dispatchOpen" title="一键派单" @ok="submitDispatch">
-      <Form layout="vertical">
+      <Form
+        ref="dispatchFormRef"
+        :model="dispatchForm"
+        :rules="dispatchRules"
+        layout="vertical"
+      >
         <FormItem label="工单名称">
           <Input v-model:value="dispatchForm.title" />
         </FormItem>
-        <FormItem label="工作负责人">
-          <Input v-model:value="dispatchForm.owner" placeholder="请输入工作负责人" />
+        <FormItem label="工作负责人" name="owner">
+          <Select
+            v-model:value="dispatchForm.owner"
+            :options="personOptions"
+            placeholder="请选择工作负责人"
+            show-search
+          />
+        </FormItem>
+        <FormItem label="接单人" name="receiver">
+          <Select
+            v-model:value="dispatchForm.receiver"
+            allow-clear
+            :options="personOptions"
+            placeholder="请选择接单人"
+            show-search
+          />
         </FormItem>
         <FormItem label="派单组串">
           <div class="text-muted-foreground text-sm">
@@ -682,10 +706,11 @@ onMounted(async () => {
 <style scoped>
 .health-card {
   display: flex;
-  gap: 14px;
-  align-items: center;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
   min-height: 92px;
-  padding: 16px 20px;
+  padding: 12px 14px;
   background: #f5f9ff;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -721,20 +746,18 @@ onMounted(async () => {
   border-color: #ffccc7;
 }
 
-.health-card--wide {
-  grid-column: span 2;
+.health-card__head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .health-card__icon {
-  display: flex;
   flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 18px;
+  height: 18px;
   color: #1677ff;
-  background: rgb(255 255 255 / 72%);
-  border-radius: 8px;
 }
 
 .health-card--优 .health-card__icon {
@@ -758,24 +781,49 @@ onMounted(async () => {
 }
 
 .health-card__title {
-  margin-bottom: 5px;
-  font-size: 13px;
+  overflow: hidden;
+  font-size: 12px;
   color: rgb(0 0 0 / 65%);
-}
-
-.health-card__value {
-  font-size: 16px;
-  color: rgb(0 0 0 / 65%);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.health-card__value {
+  display: flex;
+  gap: 2px;
+  align-items: baseline;
+  font-size: 12px;
+  color: rgb(0 0 0 / 65%);
+}
+
 .health-card__value strong {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1;
   color: rgb(0 0 0 / 88%);
 }
 
-:deep(.ant-table-thead > tr > th) {
+.health-card__capacity {
+  overflow: hidden;
+  font-size: 12px;
+  color: rgb(0 0 0 / 45%);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-card__toolbar {
+  padding: 12px 16px 4px;
+}
+
+.table-card__body {
+  padding: 8px 16px 16px;
+}
+
+.table-card :deep(.ant-table) {
+  font-size: 14px;
+}
+
+.table-card :deep(.ant-table-thead > tr > th) {
   padding: 12px 8px;
   color: rgb(0 0 0 / 88%);
   font-weight: 600;
@@ -784,13 +832,21 @@ onMounted(async () => {
   border-bottom: 1px solid #f0f0f0;
 }
 
-:deep(.ant-table-thead > tr > th::before) {
+.table-card :deep(.ant-table-thead > tr > th::before) {
   display: none;
 }
 
-:deep(.ant-table-tbody > tr > td) {
+.table-card :deep(.ant-table-tbody > tr > td) {
   padding: 12px 8px;
   color: rgb(0 0 0 / 88%);
+}
+
+.table-card :deep(.ant-table-tbody > tr > td:last-child) {
+  border-right: 0;
+}
+
+.table-card :deep(.ant-pagination) {
+  margin-bottom: 0;
 }
 
 .health-filter {
@@ -844,7 +900,7 @@ onMounted(async () => {
   border: 1px solid #ffccc7;
 }
 
-:deep(.health-row--selected > td) {
+.table-card :deep(.health-row--selected > td) {
   background: #e6f4ff !important;
 }
 
@@ -852,10 +908,6 @@ onMounted(async () => {
   .health-card {
     min-height: 80px;
     padding: 14px;
-  }
-
-  .health-card--wide {
-    grid-column: span 1;
   }
 
   .health-filter {
