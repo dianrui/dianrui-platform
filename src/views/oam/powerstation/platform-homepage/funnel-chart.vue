@@ -1,9 +1,5 @@
 <script lang="ts" setup>
-import type { EchartsUIType } from '@vben/plugins/echarts';
-
-import { onMounted, ref, watch } from 'vue';
-
-import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
+import { computed } from 'vue';
 
 const props = defineProps<{
   items: Array<{
@@ -14,66 +10,123 @@ const props = defineProps<{
   }>;
 }>();
 
-const chartRef = ref<EchartsUIType>();
-const { renderEcharts } = useEcharts(chartRef);
+const CENTER_X = 62;
+const TOP_Y = 14;
+const ROW_HEIGHT = 22;
+const TOP_HALF_WIDTH = 50;
+const BOTTOM_HALF_WIDTH = 18;
 
-function render() {
-  const data = (props.items ?? []).map((item) => ({
-    ...item,
-    actualValue: item.value,
-    itemStyle: { color: item.color },
-    value: 500,
-  }));
-  renderEcharts({
-    series: [
-      {
-        data,
-        gap: 0,
-        height: '100%',
-        itemStyle: {
-          borderColor: 'transparent',
-          borderWidth: 0,
-          shadowBlur: 8,
-          shadowColor: 'rgba(15, 23, 42, 0.12)',
-          shadowOffsetX: 1,
-          shadowOffsetY: 2,
-        },
-        label: {
-          color: '#fff',
-          fontSize: 10,
-          formatter: (params: any) =>
-            `${params.name} ${params.data.proportion}%`,
-          position: 'inside',
-        },
-        labelLine: { show: false },
-        left: '0%',
-        maxSize: '100%',
-        minSize: '25%',
-        sort: 'none',
-        top: 0,
-        type: 'funnel',
-        width: '100%',
-      },
-    ],
-    tooltip: {
-      backgroundColor: 'rgba(255, 255, 255, 0.96)',
-      borderColor: '#e5e7eb',
-      formatter: (params: any) =>
-        `${params.name}<br/>组串数量：${params.data.value} 串<br/>比例：${params.data.proportion}%`,
-      trigger: 'item',
-    },
+const segments = computed(() => {
+  const items = props.items ?? [];
+  return items.map((item, index) => {
+    const y0 = TOP_Y + index * ROW_HEIGHT;
+    const y1 = y0 + ROW_HEIGHT;
+    const w0 =
+      TOP_HALF_WIDTH -
+      ((TOP_HALF_WIDTH - BOTTOM_HALF_WIDTH) * index) / items.length;
+    const w1 =
+      TOP_HALF_WIDTH -
+      ((TOP_HALF_WIDTH - BOTTOM_HALF_WIDTH) * (index + 1)) / items.length;
+    return {
+      ...item,
+      centerY: y0 + ROW_HEIGHT / 2,
+      label: `${'-'.repeat(index + 1)}${item.name} ${item.value}串`,
+      path: `M ${CENTER_X - w0} ${y0} L ${CENTER_X + w0} ${y0} L ${CENTER_X + w1} ${y1} L ${CENTER_X - w1} ${y1} Z`,
+      percent: `${Math.round(item.proportion * 10) / 10}%`,
+      y0,
+    };
   });
+});
+
+function shade(color: string, amount: number) {
+  const value = color.replace('#', '');
+  const red = Math.max(0, Number.parseInt(value.slice(0, 2), 16) - amount);
+  const green = Math.max(0, Number.parseInt(value.slice(2, 4), 16) - amount);
+  const blue = Math.max(0, Number.parseInt(value.slice(4, 6), 16) - amount);
+  return `rgb(${red}, ${green}, ${blue})`;
 }
-
-onMounted(render);
-
-watch(
-  () => props.items,
-  () => render(),
-  { deep: true },
-);
 </script>
 
 <template>
-  <EchartsUI ref="chartRef" height="138px" width="260px" />
+  <svg
+    class="funnel-cone"
+    viewBox="0 0 230 160"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <defs>
+      <linearGradient
+        v-for="(segment, index) in segments"
+        :id="`funnel-gradient-${index}`"
+        :key="`gradient-${index}`"
+        x1="0"
+        x2="1"
+        y1="0"
+        y2="0"
+      >
+        <stop offset="0%" :stop-color="shade(segment.color, 18)" />
+        <stop offset="55%" :stop-color="segment.color" />
+        <stop offset="100%" :stop-color="shade(segment.color, 28)" />
+      </linearGradient>
+      <linearGradient id="funnel-top" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0%" stop-color="#7ce0c0" />
+        <stop offset="55%" stop-color="#60D8AA" />
+        <stop offset="100%" stop-color="#43c69a" />
+      </linearGradient>
+    </defs>
+
+    <ellipse
+      :cx="CENTER_X"
+      :cy="TOP_Y"
+      :rx="TOP_HALF_WIDTH"
+      :ry="8"
+      fill="url(#funnel-top)"
+    />
+
+    <g v-for="(segment, index) in segments" :key="segment.name">
+      <path
+        :d="segment.path"
+        :fill="`url(#funnel-gradient-${index})`"
+      />
+      <path
+        :d="`M ${CENTER_X + TOP_HALF_WIDTH - 8} ${segment.y0} L ${CENTER_X + TOP_HALF_WIDTH} ${segment.y0} L ${CENTER_X + TOP_HALF_WIDTH - 29} ${segment.y0 + ROW_HEIGHT} L ${CENTER_X + TOP_HALF_WIDTH - 37} ${segment.y0 + ROW_HEIGHT} Z`"
+        fill="#ffffff"
+        opacity="0.13"
+      />
+      <text
+        :x="CENTER_X"
+        :y="segment.centerY + 3"
+        class="segment-percent"
+        text-anchor="middle"
+      >
+        {{ segment.percent }}
+      </text>
+      <text
+        :x="CENTER_X + TOP_HALF_WIDTH + 14"
+        :y="segment.centerY + 3"
+        class="segment-label"
+      >
+        {{ segment.label }}
+      </text>
+    </g>
+  </svg>
 </template>
+
+<style scoped>
+.funnel-cone {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.segment-percent {
+  font-size: 11px;
+  font-weight: 600;
+  fill: #ffffff;
+}
+
+.segment-label {
+  font-size: 10px;
+  fill: #424242;
+}
+</style>

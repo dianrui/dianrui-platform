@@ -1056,7 +1056,7 @@ function initials(name: string) {
 .manager-left {
   flex: 1;
   min-width: 0;
-  max-width: calc(100% - 210px);
+  max-width: calc(100% - 230px);
 }
 
 .manager-header {
@@ -1143,10 +1143,8 @@ function initials(name: string) {
 
 .manager-funnel {
   flex-shrink: 0;
-  width: 200px;
-  height: 138px;
-  transform: scale(0.82);
-  transform-origin: right center;
+  width: 220px;
+  height: 160px;
 }
 
 @media (max-width: 1440px) {
