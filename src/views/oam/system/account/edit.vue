@@ -10,8 +10,6 @@ import { ChevronRight } from '@vben/icons';
 import {
   Button,
   Card,
-  Checkbox,
-  CheckboxGroup,
   DatePicker,
   Form,
   FormItem,
@@ -20,6 +18,7 @@ import {
   Radio,
   RadioGroup,
   Select,
+  Transfer,
   Tree,
 } from 'ant-design-vue';
 
@@ -73,6 +72,39 @@ const PROVINCES = [
   '其他',
 ];
 
+const PROVINCE_CAPITALS: Record<string, string> = {
+  北京市: '北京市',
+  天津市: '天津市',
+  河北省: '石家庄市',
+  山西省: '太原市',
+  内蒙古自治区: '呼和浩特市',
+  辽宁省: '沈阳市',
+  吉林省: '长春市',
+  黑龙江省: '哈尔滨市',
+  上海市: '上海市',
+  江苏省: '南京市',
+  浙江省: '杭州市',
+  安徽省: '合肥市',
+  福建省: '福州市',
+  江西省: '南昌市',
+  山东省: '济南市',
+  河南省: '郑州市',
+  湖北省: '武汉市',
+  湖南省: '长沙市',
+  广东省: '广州市',
+  广西壮族自治区: '南宁市',
+  海南省: '海口市',
+  重庆市: '重庆市',
+  四川省: '成都市',
+  贵州省: '贵阳市',
+  云南省: '昆明市',
+  西藏自治区: '拉萨市',
+  陕西省: '西安市',
+  甘肃省: '兰州市',
+  青海省: '西宁市',
+  宁夏回族自治区: '银川市',
+  新疆维吾尔自治区: '乌鲁木齐市',
+};
 const loading = ref(false);
 const saving = ref(false);
 const formRef = ref();
@@ -83,8 +115,6 @@ const areaExpandedKeys = ref<string[]>([]);
 const areaTreeData = ref<Array<{ children?: any[]; key: string; title: string }>>([]);
 const outsideOpen = ref(false);
 const blockedOpen = ref(false);
-const outsideKeyword = ref('');
-const blockedKeyword = ref('');
 
 const form = reactive<SystemApi.AccountPayload>({
   areaPermissions: [],
@@ -148,41 +178,13 @@ const filteredAreaTree = computed(() => {
   return keyword ? filterAreaNodes(areaTreeData.value, keyword) : areaTreeData.value;
 });
 
-const areaTitleByKey = computed(() => {
-  const map = new Map<string, string>();
-  const walk = (nodes: any[]) => {
-    for (const node of nodes) {
-      map.set(node.key, node.title);
-      walk(node.children ?? []);
-    }
-  };
-  walk(areaTreeData.value);
-  return map;
-});
-
-const selectedAreaTitles = computed(() =>
-  (form.areaPermissions ?? [])
-    .map((key) => areaTitleByKey.value.get(key))
-    .filter(Boolean) as string[],
+const transferStations = computed(() =>
+  stationList.value.map((station) => ({
+    description: station.province,
+    key: station.name,
+    title: station.name,
+  })),
 );
-
-const outsideStationRows = computed(() => {
-  const keyword = outsideKeyword.value.trim();
-  const selected = selectedAreaTitles.value;
-  return stationList.value.filter((station) => {
-    const outside = selected.length === 0 || !selected.includes(station.province);
-    return outside && (!keyword || station.name.includes(keyword));
-  });
-});
-
-const blockedStationRows = computed(() => {
-  const keyword = blockedKeyword.value.trim();
-  const selected = selectedAreaTitles.value;
-  return stationList.value.filter((station) => {
-    const inside = selected.includes(station.province);
-    return inside && (!keyword || station.name.includes(keyword));
-  });
-});
 
 watch(areaKeyword, (value) => {
   if (value.trim()) {
@@ -225,7 +227,19 @@ async function loadOptions() {
     const existing = new Set(nodes.map((node) => node.title));
     for (const province of PROVINCES) {
       if (!existing.has(province)) {
-        nodes.push({ key: `province:${province}`, title: province });
+        const capital = PROVINCE_CAPITALS[province];
+        nodes.push({
+          children: capital
+            ? [
+                {
+                  key: `city:${province}:${capital}`,
+                  title: capital,
+                },
+              ]
+            : undefined,
+          key: `province:${province}`,
+          title: province,
+        });
       }
     }
     const order = new Map(PROVINCES.map((name, index) => [name, index]));
@@ -456,29 +470,14 @@ onMounted(async () => {
             />
           </div>
           <div v-if="outsideOpen" class="account-collapse-body">
-            <Input
-              v-model:value="outsideKeyword"
-              allow-clear
-              class="account-station-search"
-              placeholder="请输入查询"
+            <Transfer
+              v-model:target-keys="form.outsideStations"
+              :data-source="transferStations"
+              :list-style="{ width: 'calc(50% - 18px)', minHeight: '618px' }"
+              :pagination="{ pageSize: 10 }"
+              :titles="['未选择电站', '已选择电站']"
+              show-search
             />
-            <CheckboxGroup v-model:value="form.outsideStations">
-              <div class="account-station-list">
-                <Checkbox
-                  v-for="station in outsideStationRows"
-                  :key="station.name"
-                  :value="station.name"
-                >
-                  {{ station.name }}
-                </Checkbox>
-                <span
-                  v-if="outsideStationRows.length === 0"
-                  class="account-empty"
-                >
-                  暂无可授权电站
-                </span>
-              </div>
-            </CheckboxGroup>
           </div>
         </Card>
         <Card :bordered="false" class="account-edit-card">
@@ -493,33 +492,17 @@ onMounted(async () => {
             />
           </div>
           <div v-if="blockedOpen" class="account-collapse-body">
-            <Input
-              v-model:value="blockedKeyword"
-              allow-clear
-              class="account-station-search"
-              placeholder="请输入查询"
+            <Transfer
+              v-model:target-keys="form.blockedStations"
+              :data-source="transferStations"
+              :list-style="{ width: 'calc(50% - 18px)', minHeight: '618px' }"
+              :pagination="{ pageSize: 10 }"
+              :titles="['未选择电站', '已选择电站']"
+              show-search
             />
-            <CheckboxGroup v-model:value="form.blockedStations">
-              <div class="account-station-list">
-                <Checkbox
-                  v-for="station in blockedStationRows"
-                  :key="station.name"
-                  :value="station.name"
-                >
-                  {{ station.name }}
-                </Checkbox>
-                <span
-                  v-if="blockedStationRows.length === 0"
-                  class="account-empty"
-                >
-                  请先选择区域
-                </span>
-              </div>
-            </CheckboxGroup>
           </div>
         </Card>
       </div>
-
       <div class="account-edit-footer">
         <Button @click="handleReset">重 置</Button>
         <Button :loading="saving" type="primary" @click="handleSave">
@@ -535,16 +518,18 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  padding-bottom: 56px;
 }
 
 .account-edit-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .account-edit-card {
+  height: 100%;
   border-radius: 8px;
   box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
 }
@@ -574,11 +559,11 @@ onMounted(async () => {
 }
 
 .account-info-form :deep(.ant-form-item) {
-  margin-bottom: 18px;
+  margin-bottom: 24px;
 }
 
 .account-info-form :deep(.ant-form-item-label) {
-  flex: 0 0 92px;
+  flex: 0 0 120px;
   text-align: right;
 }
 
@@ -606,19 +591,24 @@ onMounted(async () => {
 }
 
 .account-edit-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  padding: 12px 0;
-  background: #f5f7fa;
+  position: fixed;
+  right: 56px;
+  bottom: 6px;
+  z-index: 10;
+  display: flex;
+  gap: 10px;
+  padding: 0;
+  background: rgb(245 247 250 / 92%);
+  border-radius: 6px;
 }
 
 .account-area-search {
+  max-width: 508px;
   margin: 12px 0 14px;
 }
 
 .account-area-list {
-  height: 500px;
+  height: 585px;
   overflow: auto;
 }
 
@@ -640,6 +630,10 @@ onMounted(async () => {
 
 .account-edit-bottom .account-card-title {
   margin-bottom: 14px;
+}
+
+.account-edit-bottom .account-edit-card :deep(.ant-card-body) {
+  padding: 16px 24px;
 }
 
 .account-edit-footer {
