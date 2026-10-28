@@ -390,10 +390,8 @@ function handleReset() {
 </script>
 
 <template>
-  <Page content-class="!p-0">
+  <Page title="发电量统计" content-class="!p-4">
     <div class="power-generation-page">
-      <h2 class="page-title">发电量统计</h2>
-
       <Card :bordered="false" class="filter-card">
         <div class="filter-row">
           <div class="filter-item filter-item--station">
@@ -519,16 +517,6 @@ function handleReset() {
   gap: 16px;
   min-width: 0;
   min-height: 100%;
-  padding: 24px;
-  background: #f0f2f5;
-}
-
-.page-title {
-  margin: 0 0 8px;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 24px;
-  color: #1d1d1e;
 }
 
 .filter-card,
