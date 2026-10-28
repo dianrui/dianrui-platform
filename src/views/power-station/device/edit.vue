@@ -49,7 +49,8 @@ const form = reactive({
   sn: savedDevice.sn ?? '',
   model: savedDevice.model ?? '',
   area: savedDevice.area ?? '',
-  meterType: '三相四线',
+  meterType: savedDevice.meterType ?? '发电电表',
+  ratio: savedDevice.ratio ?? '',
   frequency: '按天采集',
   communicate: '否',
   usageStatus: savedDevice.usageStatus ?? '使用中',
@@ -161,8 +162,8 @@ function handleBack() {
               <Select
                 v-model:value="form.meterType"
                 :options="[
-                  { label: '三相四线', value: '三相四线' },
-                  { label: '单相', value: '单相' },
+                  { label: '发电电表', value: '发电电表' },
+                  { label: '上网电表', value: '上网电表' },
                 ]"
                 placeholder="请选择"
               />
@@ -207,6 +208,15 @@ function handleBack() {
                 ]"
                 placeholder="请选择"
               />
+            </Form.Item>
+          </Col>
+          <Col :md="12" :span="24" :xl="6">
+            <Form.Item
+              label="变比"
+              name="ratio"
+              :rules="[{ message: '请输入变比', required: true }]"
+            >
+              <Input v-model:value="form.ratio" allow-clear placeholder="请输入" />
             </Form.Item>
           </Col>
         </Row>
