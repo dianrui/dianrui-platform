@@ -50,7 +50,7 @@ function shade(color: string, amount: number) {
 <template>
   <svg
     class="funnel-cone"
-    viewBox="0 0 230 160"
+    viewBox="0 0 230 140"
     xmlns="http://www.w3.org/2000/svg"
   >
     <defs>
@@ -74,6 +74,7 @@ function shade(color: string, amount: number) {
       </linearGradient>
     </defs>
 
+    <g transform="translate(0, 8)">
     <ellipse
       :cx="CENTER_X"
       :cy="TOP_Y"
@@ -108,6 +109,7 @@ function shade(color: string, amount: number) {
         {{ segment.label }}
       </text>
     </g>
+    </g>
   </svg>
 </template>
 
@@ -126,7 +128,7 @@ function shade(color: string, amount: number) {
 }
 
 .segment-label {
-  font-size: 10px;
+  font-size: 11px;
   fill: #424242;
 }
 </style>
