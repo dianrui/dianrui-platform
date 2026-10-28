@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue';
+import dayjs from 'dayjs';
 import { useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
@@ -24,6 +25,57 @@ onMounted(() => {
     bill.value = null;
   }
 });
+
+function formatPeriod(value: string) {
+  const start = dayjs(`${value}-01`);
+  return `${start.format('YYYY-MM-DD')} 至 ${start.endOf('month').format('YYYY-MM-DD')}`;
+}
+
+function generatedAtText() {
+  if (bill.value?.generatedAt) {
+    return bill.value.generatedAt;
+  }
+  return bill.value?.month
+    ? dayjs(`${bill.value.month}-01`).add(1, 'month').format('YYYY-MM-DD 10:00')
+    : '-';
+}
+
+function openEnergy() {
+  const current = bill.value;
+  if (!current) {
+    return;
+  }
+  let energy: any;
+  try {
+    const stored = JSON.parse(
+      sessionStorage.getItem('charge-energy-records') || '[]',
+    );
+    energy = stored.find(
+      (item: any) =>
+        item.station === current.station && item.monthValue === current.month,
+    );
+  } catch {
+    energy = undefined;
+  }
+  if (!energy) {
+    energy = {
+      alarm: '正常',
+      checkedAt: current.confirmTime || '',
+      checker: current.confirmer || '',
+      generatedAt: current.generatedAt || current.confirmTime || '',
+      id: `energy-${current.month}-${current.station}`,
+      inverterGeneration: Number(current.total || 0),
+      monthValue: current.month,
+      onGrid: Number(current.flat || 0),
+      organization: current.organization,
+      selfUse: Number(current.peak || 0),
+      station: current.station,
+      status: current.status === '已确认' ? '核对无误' : '等待核对',
+    };
+  }
+  sessionStorage.setItem('energy-detail-record', JSON.stringify(energy));
+  router.push({ name: 'ChargeEnergyDetail', params: { id: energy.id } });
+}
 
 async function downloadPdf() {
   if (!bill.value || !documentRef.value || downloading.value) {
@@ -61,6 +113,16 @@ async function downloadPdf() {
         </Button>
       </div>
 
+      <div v-if="bill" class="bill-detail-meta">
+        <div><span>生成时间：</span>{{ generatedAtText() }}</div>
+        <div><span>统计时段：</span>{{ formatPeriod(bill.month) }}</div>
+        <div><span>核对人：</span>{{ bill.confirmer || '-' }}</div>
+        <div><span>核对时间：</span>{{ bill.confirmTime || '-' }}</div>
+        <div class="bill-energy-link">
+          <span>用电量确认单：</span>
+          <a @click="openEnergy">{{ bill.station }}用电量确认单</a>
+        </div>
+      </div>
       <div v-if="bill" ref="documentRef" class="bill-detail-document">
         <BillDocument :bill="bill" />
       </div>
@@ -93,4 +155,31 @@ async function downloadPdf() {
   border-radius: 8px;
   box-shadow: 0 4px 16px rgb(15 23 42 / 8%);
 }
-</style>
+
+.bill-detail-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 32px;
+  box-sizing: border-box;
+  width: 794px;
+  max-width: 100%;
+  padding: 16px 22px;
+  font-size: 13px;
+  color: #374151;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 6%);
+}
+
+.bill-detail-meta span {
+  color: #8c8c8c;
+}
+
+.bill-energy-link {
+  grid-column: span 2;
+}
+
+.bill-energy-link a {
+  color: #1677ff;
+  cursor: pointer;
+}</style>

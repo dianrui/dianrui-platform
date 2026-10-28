@@ -9,6 +9,7 @@ import { Button, Empty, message } from 'ant-design-vue';
 
 import { downloadElementAsPdf, safeFilename } from './energy-pdf';
 import EnergyDocument from './energy-document.vue';
+import { findBillingLookup } from './billing-lookup';
 
 defineOptions({ name: 'ChargeEnergyDetail' });
 
@@ -49,20 +50,26 @@ function openBill() {
     bill = undefined;
   }
   if (!bill) {
+    const lookup = findBillingLookup(current.station, current.monthValue);
     bill = {
-      confirmTime: current.checkedAt,
-      confirmer: current.checker,
-      flat: Number(current.onGrid || 0),
+      confirmTime:
+        lookup?.status === '已确认' ? current.checkedAt : '',
+      confirmer: lookup?.status === '已确认' ? current.checker : '',
+      flat: lookup?.flat ?? Number(current.onGrid || 0),
       id: `bill-${current.monthValue}-${current.station}`,
       month: current.monthValue,
       organization: current.organization,
-      peak: Number(current.selfUse || 0),
+      peak: lookup?.peak ?? Number(current.selfUse || 0),
       station: current.station,
-      status: current.status === '核对无误' ? '已确认' : '待确认',
-      timeout: '否',
-      tip: 0,
-      total: Number(current.selfUse || 0) + Number(current.onGrid || 0),
-      valley: 0,
+      status:
+        lookup?.status ??
+        (current.status === '核对无误' ? '已确认' : '待确认'),
+      timeout: lookup?.timeout ?? '否',
+      tip: lookup?.tip ?? 0,
+      total:
+        lookup?.total ??
+        Number(current.selfUse || 0) + Number(current.onGrid || 0),
+      valley: lookup?.valley ?? 0,
     };
   }
   sessionStorage.setItem('bill-detail-record', JSON.stringify(bill));

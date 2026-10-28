@@ -242,6 +242,14 @@ function buildRecords(): EnergyRecord[] {
 }
 
 const records = ref<EnergyRecord[]>(buildRecords());
+
+watch(
+  records,
+  (value) => {
+    sessionStorage.setItem('charge-energy-records', JSON.stringify(value));
+  },
+  { deep: true, immediate: true },
+);
 const filterModel = reactive<Record<string, any>>({});
 const activeStatus = ref<string>('全部');
 const currentPage = ref(1);
