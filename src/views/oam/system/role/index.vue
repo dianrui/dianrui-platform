@@ -12,7 +12,10 @@ import {
   Input,
   message,
   Modal,
+  Radio,
+  RadioGroup,
   Table,
+  Tree,
 } from 'ant-design-vue';
 
 import { deleteRole, getRoleDetail, getRolePage, saveRole } from '#/api/oam/system';
@@ -28,7 +31,85 @@ const editOpen = ref(false);
 const editSaving = ref(false);
 const editingId = ref('');
 const roleFormRef = ref();
+const MENU_PERMISSION_TREE = [
+  {
+    children: [
+      { key: 'monitor-station', title: '电站监测' },
+      { key: 'monitor-device', title: '设备监测' },
+    ],
+    key: 'monitor',
+    title: '在线监测',
+  },
+  {
+    children: [
+      { key: 'analysis-station', title: '电站分析' },
+      { key: 'analysis-dispatch', title: '异常组串派单' },
+      { key: 'analysis-string', title: '电站组串分析' },
+      { key: 'analysis-pollution', title: '电站污染分析' },
+    ],
+    key: 'analysis',
+    title: '诊断分析',
+  },
+  {
+    children: [{ key: 'report-generation', title: '发电量统计' }],
+    key: 'report',
+    title: '统计报表',
+  },
+  {
+    children: [
+      { key: 'ops-edit-order', title: '编辑工单' },
+      { key: 'ops-view-order', title: '查看工单' },
+      { key: 'ops-alarm', title: '告警处理' },
+      { key: 'ops-alarm-order', title: '告警工单' },
+      { key: 'ops-inspection', title: '巡检单' },
+      { key: 'ops-string', title: '组串维护单' },
+      { key: 'ops-billing', title: '计费管理' },
+      {
+        children: [
+          { key: 'ops-tenant-list', title: '租户列表' },
+          { key: 'ops-tenant-edit', title: '编辑租户' },
+        ],
+        key: 'ops-tenant',
+        title: '租户管理',
+      },
+    ],
+    key: 'ops',
+    title: '运维管理',
+  },
+  { key: 'big-screen', title: '光伏大屏' },
+  {
+    children: [
+      { key: 'station-list', title: '电站列表' },
+      { key: 'station-device-list', title: '设备列表' },
+      { key: 'station-fetch', title: '获取电站' },
+      { key: 'station-device-fetch', title: '获取设备' },
+      { key: 'station-info', title: '电站信息' },
+      { key: 'station-device-info', title: '设备信息' },
+      { key: 'station-string', title: '组串信息' },
+      { key: 'station-realtime', title: '实时监测' },
+    ],
+    key: 'station',
+    title: '电站管理',
+  },
+  {
+    children: [
+      { key: 'system-settlement', title: '结算组织' },
+      { key: 'system-account', title: '账号管理' },
+      { key: 'system-role', title: '角色管理' },
+      { key: 'system-role-edit', title: '编辑角色' },
+      { key: 'system-account-edit', title: '编辑账号' },
+      { key: 'system-ops-query', title: '运维查询权限' },
+      { key: 'system-ops-edit', title: '运维编辑权限' },
+      { key: 'system-full-hours', title: '满发小时分析' },
+    ],
+    key: 'system',
+    title: '系统管理',
+  },
+];
+
 const roleForm = reactive<SystemApi.RolePayload>({
+  handleWorkOrder: true,
+  menuPermissions: [],
   name: '',
   remark: '',
 });
@@ -114,7 +195,12 @@ function handleReset() {
 
 function handleCreate() {
   editingId.value = '';
-  Object.assign(roleForm, { name: '', remark: '' });
+  Object.assign(roleForm, {
+    handleWorkOrder: true,
+    menuPermissions: [],
+    name: '',
+    remark: '',
+  });
   editOpen.value = true;
 }
 
@@ -123,6 +209,8 @@ async function handleEdit(row: any) {
   try {
     const detail = await getRoleDetail(row.id);
     Object.assign(roleForm, {
+      handleWorkOrder: detail?.handleWorkOrder ?? true,
+      menuPermissions: detail?.menuPermissions ?? [],
       name: detail?.name ?? row.name,
       remark: detail?.remark ?? row.remark ?? '',
     });
@@ -292,28 +380,59 @@ onMounted(fetchRows);
       <Modal
         v-model:open="editOpen"
         :confirm-loading="editSaving"
+        :ok-text="'提 交'"
         :title="editingId ? '编辑角色' : '新建角色'"
-        width="560px"
+        :width="'min(1040px, 94vw)'"
         @ok="handleSaveRole"
       >
-        <Form ref="roleFormRef" :model="roleForm" :rules="roleRules" layout="vertical">
-          <FormItem label="名称" name="name">
-            <Input
-              v-model:value="roleForm.name"
-              :maxlength="50"
-              placeholder="请输入角色名称"
-            />
-          </FormItem>
-          <FormItem label="描述" name="remark">
-            <Input.TextArea
-              v-model:value="roleForm.remark"
-              :maxlength="200"
-              :rows="4"
-              placeholder="请输入角色描述"
-              show-count
-            />
-          </FormItem>
-        </Form>
+        <div class="role-edit-layout">
+          <div class="role-edit-panel">
+            <div class="role-edit-title">基本信息</div>
+            <Form
+              ref="roleFormRef"
+              :label-col="{ style: { width: '100px' } }"
+              :model="roleForm"
+              :rules="roleRules"
+              layout="horizontal"
+            >
+              <FormItem label="名称" name="name">
+                <Input
+                  v-model:value="roleForm.name"
+                  :maxlength="50"
+                  placeholder="请输入角色名称"
+                />
+              </FormItem>
+              <FormItem label="是否处理工单">
+                <RadioGroup v-model:value="roleForm.handleWorkOrder">
+                  <Radio :value="true">是</Radio>
+                  <Radio :value="false">否</Radio>
+                </RadioGroup>
+              </FormItem>
+              <FormItem label="描述" name="remark">
+                <Input.TextArea
+                  v-model:value="roleForm.remark"
+                  :maxlength="200"
+                  :rows="5"
+                  placeholder="请输入角色描述"
+                  show-count
+                />
+              </FormItem>
+            </Form>
+          </div>
+
+          <div class="role-edit-panel">
+            <div class="role-edit-title">菜单权限分配</div>
+            <div class="role-menu-tree">
+              <Tree
+                v-model:checked-keys="roleForm.menuPermissions"
+                :tree-data="MENU_PERMISSION_TREE"
+                block-node
+                checkable
+                show-line
+              />
+            </div>
+          </div>
+        </div>
       </Modal>
 
       <Modal
@@ -459,4 +578,51 @@ onMounted(fetchRows);
     flex: 1;
   }
 }
-</style>
+
+.role-edit-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.role-edit-panel {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+}
+
+.role-edit-title {
+  margin-bottom: 18px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f1f1f;
+}
+
+.role-edit-panel :deep(.ant-form-item) {
+  margin-bottom: 20px;
+}
+
+.role-edit-panel :deep(.ant-form-item-label > label) {
+  color: #595959;
+}
+
+.role-menu-tree {
+  height: 430px;
+  overflow: auto;
+  padding-left: 4px;
+}
+
+.role-menu-tree :deep(.ant-tree) {
+  background: transparent;
+}
+
+@media (max-width: 800px) {
+  .role-edit-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .role-menu-tree {
+    height: 280px;
+  }
+}</style>

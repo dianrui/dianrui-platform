@@ -137,7 +137,9 @@ export namespace SystemApi {
 
   /** 角色管理保存入参 */
   export interface RolePayload {
+    handleWorkOrder?: boolean;
     id?: string;
+    menuPermissions?: string[];
     name: string;
     remark?: string;
   }

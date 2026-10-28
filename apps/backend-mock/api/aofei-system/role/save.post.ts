@@ -26,6 +26,8 @@ export default eventHandler(async (event) => {
     }
     row.name = body.name ?? row.name;
     row.remark = body.remark ?? row.remark;
+    row.handleWorkOrder = body.handleWorkOrder ?? row.handleWorkOrder;
+    row.menuPermissions = body.menuPermissions ?? row.menuPermissions;
     return aofeiSuccess(row);
   }
 
