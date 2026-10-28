@@ -185,6 +185,10 @@ const filteredAreaTree = computed(() => {
   return keyword ? filterAreaNodes(areaTreeData.value, keyword) : areaTreeData.value;
 });
 
+function renderTransferItem(item: any) {
+  return item.title;
+}
+
 const transferStations = computed(() => {
   const source = accountStations.value.length ? accountStations.value : stationList.value;
   return source.map((station) => ({
@@ -493,6 +497,7 @@ onMounted(async () => {
               :data-source="transferStations"
               :list-style="{ width: 'calc(50% - 18px)', minHeight: '618px' }"
               :pagination="{ pageSize: 10 }"
+              :render="renderTransferItem"
               :titles="['未选择电站', '已选择电站']"
               show-search
             />
@@ -515,6 +520,7 @@ onMounted(async () => {
               :data-source="transferStations"
               :list-style="{ width: 'calc(50% - 18px)', minHeight: '618px' }"
               :pagination="{ pageSize: 10 }"
+              :render="renderTransferItem"
               :titles="['未选择电站', '已选择电站']"
               show-search
             />
