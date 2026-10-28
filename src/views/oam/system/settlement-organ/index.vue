@@ -3,6 +3,8 @@ import type { SystemApi } from '#/api/oam/system';
 
 import { computed, onMounted, reactive, ref } from 'vue';
 
+import { Plus } from '@vben/icons';
+
 import {
   Button,
   Checkbox,
@@ -10,8 +12,10 @@ import {
   Form,
   FormItem,
   Input,
+  InputNumber,
   message,
   Modal,
+  Select,
   Table,
 } from 'ant-design-vue';
 
@@ -40,14 +44,32 @@ const pagination = reactive({
   total: 0,
 });
 
+const BANK_NAMES = [
+  '兴业银行',
+  '建设银行',
+  '交通银行',
+  '平安银行',
+  '浦发银行',
+  '招商银行',
+  '广东农村信用社',
+];
+
+const bankOptions = BANK_NAMES.map((value) => ({ label: value, value }));
+
+const bankColumns = [
+  { key: 'bankType', title: '银行名称', width: '42%' },
+  { key: 'bankAccount', title: '银行账户' },
+  { key: 'operation', title: '操作', width: 64 },
+];
+
 const modalOpen = ref(false);
 const editingCode = ref('');
 const formRef = ref();
-const form = reactive<SystemApi.SettlementOrganPayload>({
+const form = reactive({
+  banks: [] as SystemApi.SettlementOrganBank[],
   code: '',
-  createrName: '',
-  energyCompanyName: '',
   name: '',
+  number: undefined as number | undefined,
   submitter: '',
   taxpayerNum: '',
 });
@@ -55,7 +77,43 @@ const form = reactive<SystemApi.SettlementOrganPayload>({
 const formRules: Record<string, any> = {
   code: [{ message: '请输入组织编码', required: true, trigger: 'blur' }],
   name: [{ message: '请输入组织名称', required: true, trigger: 'blur' }],
+  number: [{ message: '请输入编号', required: true, trigger: 'change' }],
 };
+
+let bankSeed = 0;
+
+function nextBankId() {
+  bankSeed += 1;
+  return Date.now() + bankSeed;
+}
+
+function addBank() {
+  form.banks.push({ bankAccount: '', bankType: '', id: nextBankId() });
+}
+
+function removeBank(id: number) {
+  form.banks = form.banks.filter((item) => item.id !== id);
+}
+
+function rowBanks(row: any): SystemApi.SettlementOrganBank[] {
+  if (Array.isArray(row.banks) && row.banks.length > 0) {
+    return row.banks.map((bank: any, index: number) => ({
+      bankAccount: String(bank.bankAccount ?? ''),
+      bankType: String(bank.bankType ?? ''),
+      id: Number(bank.id) || index + 1,
+    }));
+  }
+  if (row.bankType || row.account) {
+    return [
+      {
+        bankAccount: String(row.account ?? ''),
+        bankType: String(row.bankType ?? ''),
+        id: nextBankId(),
+      },
+    ];
+  }
+  return [];
+}
 
 const BASE_COLUMNS = [
   { align: 'left' as const, dataIndex: 'number', key: 'number', title: '编号', width: 80 },
@@ -160,31 +218,39 @@ function handleReset() {
 
 function resetForm() {
   Object.assign(form, {
+    banks: [],
     code: '',
-    createrName: '',
-    energyCompanyName: '',
     name: '',
+    number: undefined,
     submitter: '',
     taxpayerNum: '',
   });
   formRef.value?.clearValidate?.();
 }
 
-function handleCreate() {
+async function handleCreate() {
   editingCode.value = '';
   resetForm();
+  let nextNumber = pagination.total + 1;
+  try {
+    const body = await getSettlementOrganPage({ current: 1, pageSize: 1 });
+    nextNumber = (body?.total ?? 0) + 1;
+  } catch {
+    nextNumber = pagination.total + 1;
+  }
+  form.number = nextNumber;
   modalOpen.value = true;
 }
 
 function handleEdit(row: any) {
   editingCode.value = row.code;
   Object.assign(form, {
+    banks: rowBanks(row),
     code: row.code,
-    createrName: row.createrName,
-    energyCompanyName: energyCompany(row),
     name: row.name,
-    submitter: row.submitter,
-    taxpayerNum: row.taxpayerNum,
+    number: row.number,
+    submitter: row.submitter === '-' ? '' : row.submitter,
+    taxpayerNum: row.taxpayerNum === '-' ? '' : row.taxpayerNum,
   });
   modalOpen.value = true;
 }
@@ -361,33 +427,67 @@ onMounted(fetchRows);
       :title="editingCode ? '编辑结算组织' : '新建结算组织'"
       cancel-text="取消"
       ok-text="确定"
-      :width="680"
+      :width="720"
       @ok="handleModalOk"
     >
       <Form ref="formRef" :model="form" :rules="formRules" layout="vertical">
-        <div class="modal-grid">
+        <FormItem label="编号" name="number">
+          <InputNumber
+            v-model:value="form.number"
+            class="w-full"
+            :min="1"
+            :precision="0"
+            placeholder="请输入编号"
+          />
+        </FormItem>
+        <div class="form-grid">
           <FormItem label="组织编码" name="code">
             <Input v-model:value="form.code" placeholder="请输入组织编码" />
           </FormItem>
           <FormItem label="组织名称" name="name">
             <Input v-model:value="form.name" placeholder="请输入组织名称" />
           </FormItem>
-          <FormItem label="提交人" name="submitter">
-            <Input v-model:value="form.submitter" placeholder="请输入提交人" />
-          </FormItem>
           <FormItem label="纳税人识别号" name="taxpayerNum">
             <Input v-model:value="form.taxpayerNum" placeholder="请输入纳税人识别号" />
           </FormItem>
-          <FormItem label="能源公司名称" name="energyCompanyName">
-            <Input
-              v-model:value="form.energyCompanyName"
-              placeholder="请输入能源公司名称"
-            />
-          </FormItem>
-          <FormItem label="创建人" name="createrName">
-            <Input v-model:value="form.createrName" placeholder="请输入创建人" />
+          <FormItem label="提交人" name="submitter">
+            <Input v-model:value="form.submitter" placeholder="请输入提交人" />
           </FormItem>
         </div>
+
+        <div class="text-sm font-medium">银行信息</div>
+        <Table
+          :columns="bankColumns"
+          :data-source="form.banks"
+          :locale="{ emptyText: '暂无数据' }"
+          :pagination="false"
+          class="mt-2"
+          row-key="id"
+          size="small"
+        >
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'bankType'">
+              <Select
+                v-model:value="record.bankType"
+                class="w-full"
+                :options="bankOptions"
+                placeholder="请选择"
+              />
+            </template>
+            <template v-else-if="column.key === 'bankAccount'">
+              <Input v-model:value="record.bankAccount" placeholder="请输入" />
+            </template>
+            <template v-else-if="column.key === 'operation'">
+              <a class="bank-remove" @click="removeBank(record.id)">删除</a>
+            </template>
+          </template>
+        </Table>
+        <Button block class="mt-3" type="dashed" @click="addBank">
+          <template #icon>
+            <Plus class="size-4" />
+          </template>
+          添加一行数据
+        </Button>
       </Form>
     </Modal>
 
@@ -499,7 +599,11 @@ onMounted(fetchRows);
   color: #f5222d;
 }
 
-.modal-grid {
+.bank-remove {
+  color: #f5222d;
+}
+
+.form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 20px;
@@ -542,7 +646,7 @@ onMounted(fetchRows);
     flex: 1;
   }
 
-  .modal-grid {
+  .form-grid {
     grid-template-columns: 1fr;
   }
 }

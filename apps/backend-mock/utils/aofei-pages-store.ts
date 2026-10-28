@@ -1000,9 +1000,16 @@ export const aofeiGridConnectionRows: AofeiGridConnectionRow[] = POWERSTATIONS.m
 
 // ---------------------------------------------------------------- 结算组织
 
+export interface AofeiSettlementOrganBank {
+  bankAccount: string;
+  bankType: string;
+  id: number;
+}
+
 export interface AofeiSettlementOrganRow {
   account: string;
   bankType: string;
+  banks: AofeiSettlementOrganBank[];
   code: string;
   createrName: string;
   createdDate: string;
@@ -1015,20 +1022,25 @@ export interface AofeiSettlementOrganRow {
 }
 
 export const aofeiSettlementOrganRows: AofeiSettlementOrganRow[] = (() => {
-  const banks = ['兴业银行', '建设银行', '交通银行', '平安银行', '浦发银行', '招商银行', '广东农村信用社'];
-  return ORGANS.map((organ, i) => ({
-    account: `6222${pad(200001 + i * 3517, 12)}`,
-    bankType: pick(banks, i),
-    code: `ORG-${pad(i + 1, 3)}`,
-    createrName: pick(PERSONS, i),
-    createdDate: `2023-0${i + 1}-01 00:00:00`,
-    name: organ,
-    number: i + 1,
-    organParentName: '奥伏能源集团',
-    status: '正常',
-    submitter: pick(PERSONS, i + 1),
-    taxpayerNum: `91330100MA2${pad(i, 2)}XL`,
-  }));
+  const bankNames = ['兴业银行', '建设银行', '交通银行', '平安银行', '浦发银行', '招商银行', '广东农村信用社'];
+  return ORGANS.map((organ, i) => {
+    const account = `6222${pad(200001 + i * 3517, 12)}`;
+    const bankType = pick(bankNames, i);
+    return {
+      account,
+      bankType,
+      banks: [{ bankAccount: account, bankType, id: i + 1 }],
+      code: `ORG-${pad(i + 1, 3)}`,
+      createrName: pick(PERSONS, i),
+      createdDate: `2023-0${i + 1}-01 00:00:00`,
+      name: organ,
+      number: i + 1,
+      organParentName: '奥伏能源集团',
+      status: '正常',
+      submitter: pick(PERSONS, i + 1),
+      taxpayerNum: `91330100MA2${pad(i, 2)}XL`,
+    };
+  });
 })();
 
 // ---------------------------------------------------------------- 账号管理

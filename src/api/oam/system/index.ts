@@ -17,6 +17,7 @@ export namespace SystemApi {
   export interface SettlementOrganRow {
     account: string;
     bankType: string;
+    banks?: SettlementOrganBank[];
     code: string;
     createrName: string;
     createdDate: string;
@@ -29,12 +30,21 @@ export namespace SystemApi {
     [key: string]: any;
   }
 
+  /** 结算组织银行账户 */
+  export interface SettlementOrganBank {
+    bankAccount: string;
+    bankType: string;
+    id: number;
+  }
+
   /** 结算组织保存入参 */
   export interface SettlementOrganPayload {
+    banks?: SettlementOrganBank[];
     code: string;
     createrName?: string;
     energyCompanyName?: string;
     name: string;
+    number?: number;
     originalCode?: string;
     submitter?: string;
     taxpayerNum?: string;
