@@ -7,9 +7,19 @@ import type {
   RowAction,
 } from '../../components/types';
 
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
-import { Button, Checkbox, message, Modal } from 'ant-design-vue';
+import {
+  Button,
+  Checkbox,
+  DatePicker,
+  Form,
+  FormItem,
+  Input,
+  message,
+  Modal,
+  Radio,
+} from 'ant-design-vue';
 import dayjs from 'dayjs';
 
 import ListPageView from '../../components/list-page-view.vue';
@@ -542,8 +552,35 @@ const config = computed<ListPageConfig>(() => ({
   toolbarActions: [{ key: 'batch-update', label: '批量更新' }],
 }));
 
-const batchOpen = ref(false);
-const batchRows = ref<AgingRow[]>([]);
+const updateOpen = ref(false);
+const updateRows = ref<AgingRow[]>([]);
+const updateFormRef = ref();
+const updateForm = reactive({
+  invoiceStatus: '未开票' as InvoiceStatus,
+  invoiceTime: undefined as string | undefined,
+  paid: '0',
+  receivable: '-',
+  station: '',
+});
+
+const updateRules: Record<string, any> = {
+  paid: [{ message: '请输入已缴账款', required: true, trigger: 'blur' }],
+};
+
+function openUpdateModal(targetRows: AgingRow[], batch: boolean) {
+  updateRows.value = targetRows;
+  Object.assign(updateForm, {
+    invoiceStatus: batch ? '已开票' : targetRows[0]?.invoiceStatus ?? '未开票',
+    invoiceTime: batch ? undefined : targetRows[0]?.invoiceTime && targetRows[0].invoiceTime !== '-' ? targetRows[0].invoiceTime : undefined,
+    paid: batch ? '0' : targetRows[0]?.paid ?? '0',
+    receivable: batch ? '-' : targetRows[0]?.receivable ?? '-',
+    station: batch
+      ? targetRows.map((row) => row.station).join(',')
+      : targetRows[0]?.station ?? '',
+  });
+  updateOpen.value = true;
+  updateFormRef.value?.clearValidate?.();
+}
 
 function handleToolbarAction(key: string, selectedRows: AgingRow[]) {
   if (key !== 'batch-update') return;
@@ -553,41 +590,54 @@ function handleToolbarAction(key: string, selectedRows: AgingRow[]) {
     return;
   }
 
-  batchRows.value = selectedRows;
-  batchOpen.value = true;
+  openUpdateModal(selectedRows, true);
 }
 
-function applyAging(targetRows: AgingRow[]) {
-  const ids = new Set(targetRows.map((row) => row.id));
-  const now = dayjs().format('YYYY-MM-DD HH:mm:ss');
-  rows.value = rows.value.map((row) =>
-    ids.has(row.id)
-      ? { ...row, agingDays: agingDaysFor(row), lastUpdate: now }
-      : row,
-  );
-}
-
-function confirmBatch() {
-  const total = batchRows.value.length;
-  applyAging(batchRows.value);
-  batchOpen.value = false;
-  message.success(`已更新 ${total} 条账龄记录`);
+function submitUpdate() {
+  updateFormRef.value
+    ?.validate()
+    .then(() => {
+      const paid = Number(updateForm.paid || 0);
+      const ids = new Set(updateRows.value.map((row) => row.id));
+      const now = dayjs().format('YYYY-MM-DD HH:mm:ss');
+      rows.value = rows.value.map((row) => {
+        if (!ids.has(row.id)) {
+          return row;
+        }
+        const receivable = Number(row.receivable || 0);
+        const pending = Math.max(receivable - paid, 0);
+        const next: AgingRow = {
+          ...row,
+          agingDays: pending <= 0 ? 0 : row.agingDays,
+          invoiceStatus: updateForm.invoiceStatus,
+          invoiceTime: updateForm.invoiceTime ?? '',
+          lastUpdate: now,
+          paid: paid.toFixed(2),
+          paymentStatus:
+            pending <= 0
+              ? '已缴清'
+              : paid > 0
+                ? '未缴清'
+                : '未缴费',
+          pending: pending.toFixed(2),
+          receivable: row.receivable,
+        };
+        next.agingDays = agingDaysFor(next);
+        return next;
+      });
+      updateOpen.value = false;
+      message.success(
+        updateRows.value.length > 1
+          ? `已更新 ${updateRows.value.length} 条账龄记录`
+          : '账龄记录更新成功',
+      );
+    })
+    .catch(() => {});
 }
 
 function handleRowAction(key: string, row: AgingRow) {
   if (key !== 'update') return;
-
-  const nextAging = agingDaysFor(row);
-  Modal.confirm({
-    cancelText: '取消',
-    content: `「${row.station}」${row.month} 待缴金额 ${row.pending} 元，更新后账龄为 ${nextAging} 天。`,
-    okText: '确认更新',
-    onOk: () => {
-      applyAging([row]);
-      message.success(`「${row.station}」${row.month} 账龄已更新为 ${nextAging} 天`);
-    },
-    title: '更新账龄',
-  });
+  openUpdateModal([row], false);
 }
 
 function handleRefresh() {
@@ -683,33 +733,45 @@ function resetColumns() {
     />
 
     <Modal
-      v-model:open="batchOpen"
+      v-model:open="updateOpen"
       cancel-text="取消"
       ok-text="确认更新"
-      :width="520"
-      title="批量更新"
-      @ok="confirmBatch"
+      :width="560"
+      title="更新账龄"
+      @ok="submitUpdate"
     >
-      <p class="text-muted-foreground mb-3 text-sm">
-        已选择
-        <span class="text-foreground font-semibold">{{ batchRows.length }}</span>
-        条账龄记录，更新后将重新计算账龄，并刷新最后一次更新时间。
-      </p>
-      <div class="batch-list bg-muted/60">
-        <div
-          v-for="row in batchRows.slice(0, 5)"
-          :key="row.id"
-          class="batch-item"
-        >
-          <span class="truncate">{{ row.station }}</span>
-          <span class="text-muted-foreground shrink-0">
-            {{ row.month }} · 待缴 {{ row.pending }} 元
-          </span>
-        </div>
-        <div v-if="batchRows.length > 5" class="text-muted-foreground text-xs">
-          等共 {{ batchRows.length }} 条记录
-        </div>
-      </div>
+      <Form
+        ref="updateFormRef"
+        :label-col="{ style: { width: '130px' } }"
+        :model="updateForm"
+        :rules="updateRules"
+        layout="horizontal"
+      >
+        <FormItem label="电站">
+          <Input :value="updateForm.station" disabled />
+        </FormItem>
+        <FormItem label="应收账款（元）">
+          <Input :value="updateForm.receivable" disabled />
+        </FormItem>
+        <FormItem label="已缴账款（元）" name="paid">
+          <Input v-model:value="updateForm.paid" placeholder="请输入">
+            <template #suffix>元</template>
+          </Input>
+        </FormItem>
+        <FormItem label="开票状态">
+          <Radio.Group v-model:value="updateForm.invoiceStatus">
+            <Radio value="未开票">未开票</Radio>
+            <Radio value="已开票">已开票</Radio>
+          </Radio.Group>
+        </FormItem>
+        <FormItem label="开票时间">
+          <DatePicker
+            v-model:value="updateForm.invoiceTime"
+            class="w-full"
+            value-format="YYYY-MM-DD"
+          />
+        </FormItem>
+      </Form>
     </Modal>
 
     <Modal
