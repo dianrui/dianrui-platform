@@ -1,7 +1,9 @@
 <script lang="ts" setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 
-import { Page } from '@vben/common-ui';
+import { Page, useVbenModal } from '@vben/common-ui';
+import { Settings } from '@vben/icons';
 
 import {
   Button,
@@ -11,15 +13,35 @@ import {
   Form,
   FormItem,
   Input,
-  message,
-  Modal,
   Select,
   TabPane,
   Tabs,
   Tree,
 } from 'ant-design-vue';
 
+import { getDevicePage } from '#/api/oam/powerstation/device';
+import StringConfigModalComponent from '#/views/oam/powerstation/device/modules/string-config-modal.vue';
+
 defineOptions({ name: 'StringInverterAnalysis' });
+
+const router = useRouter();
+
+const [StringConfigModal, stringConfigModalApi] = useVbenModal({
+  connectedComponent: StringConfigModalComponent,
+});
+
+const snByGroupName = ref<Record<string, string>>({});
+
+onMounted(async () => {
+  try {
+    const body = await getDevicePage({ current: 1, pageSize: 1000 });
+    snByGroupName.value = Object.fromEntries(
+      (body?.data ?? []).map((device) => [device.name, device.sn]),
+    );
+  } catch {
+    snByGroupName.value = {};
+  }
+});
 
 interface InverterGroup {
   name: string;
@@ -309,12 +331,6 @@ const filteredGroups = computed<InverterGroup[]>(() => {
     .filter((group) => group.pvs.length > 0);
 });
 
-const dispatchOpen = ref(false);
-const dispatchForm = reactive({
-  owner: '',
-  remark: '',
-});
-
 function handleTypeChange(key: number | string) {
   const value = String(key);
   if (
@@ -327,17 +343,23 @@ function handleTypeChange(key: number | string) {
 }
 
 function openDispatch() {
-  dispatchOpen.value = true;
+  const key = String(selectedKeys.value[0] ?? '');
+  const siteName = key.startsWith('site-') ? selectedSiteName.value : undefined;
+  router.push({
+    name: 'StringHealth',
+    params: siteName ? { defaultSiteId: siteName } : {},
+  });
 }
 
-function submitDispatch() {
-  message.success(`已为 ${selectedSiteName.value} 提交派单`);
-  dispatchOpen.value = false;
+function openStringConfig(group: InverterGroup) {
+  const sn = snByGroupName.value[group.name] ?? group.name;
+  stringConfigModalApi.setData({ sns: [sn] }).open();
 }
 </script>
 
 <template>
   <Page auto-content-height>
+    <StringConfigModal />
     <div class="flex h-full flex-col gap-3 overflow-auto pb-2">
       <h1 class="px-1 text-xl font-semibold">电站组串分析</h1>
 
@@ -494,17 +516,36 @@ function submitDispatch() {
               <template #title>
                 <span class="text-sm font-medium">{{ group.name }}</span>
               </template>
+              <template #extra>
+                <Button
+                  size="small"
+                  title="组串配置"
+                  type="text"
+                  @click="openStringConfig(group)"
+                >
+                  <Settings class="size-4" />
+                </Button>
+              </template>
               <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <div
                   v-for="item in group.pvs"
                   :key="item.name"
-                  class="rounded-md border p-2 text-center"
+                  class="string-pv-tile rounded-md border p-2 text-center"
                   :class="
                     item.level === 0
                       ? 'border-red-300 bg-red-50'
                       : 'border-border bg-white'
                   "
                 >
+                  <Button
+                    class="string-pv-gear"
+                    size="small"
+                    title="组串配置"
+                    type="text"
+                    @click.stop="openStringConfig(group)"
+                  >
+                    <Settings class="size-3.5" />
+                  </Button>
                   <div class="text-muted-foreground text-xs">
                     {{ item.name }}
                   </div>
@@ -524,28 +565,6 @@ function submitDispatch() {
           <Empty v-else class="mt-10" description="暂无组串数据" />
         </div>
       </div>
-
-      <Modal
-        v-model:open="dispatchOpen"
-        title="我要派单"
-        @ok="submitDispatch"
-      >
-        <Form layout="vertical">
-          <FormItem label="电站">
-            <Input :value="selectedSiteName" disabled />
-          </FormItem>
-          <FormItem label="工作负责人">
-            <Input v-model:value="dispatchForm.owner" placeholder="请输入工作负责人" />
-          </FormItem>
-          <FormItem label="备注">
-            <Input.TextArea
-              v-model:value="dispatchForm.remark"
-              :rows="3"
-              placeholder="请输入备注"
-            />
-          </FormItem>
-        </Form>
-      </Modal>
     </div>
   </Page>
 </template>
@@ -558,4 +577,24 @@ function submitDispatch() {
 .string-filter :deep(.ant-form-item:last-child) {
   margin-bottom: 12px;
 }
-</style>
+
+.string-pv-tile {
+  position: relative;
+}
+
+.string-pv-gear {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: #8c8c8c;
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+.string-pv-tile:hover .string-pv-gear {
+  color: #1677ff;
+  opacity: 1;
+}</style>
