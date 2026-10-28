@@ -37,7 +37,23 @@ const current = ref(1);
 const pageSize = ref(props.config.pageSize ?? 10);
 const selectedRowKeys = ref<Array<number | string>>([]);
 const tableSize = ref<'middle' | 'small'>('small');
-const activeTab = ref<string>(props.config.tabs?.[0]?.value ?? '');
+/** 页签受控，便于页面在新建/编辑后自动切到对应页签 */
+const activeTab = defineModel<string>('activeTab', { default: '' });
+
+watch(
+  () => props.config.tabs?.map((tab) => tab.value).join('|') ?? '',
+  () => {
+    const tabs = props.config.tabs ?? [];
+    if (tabs.length === 0) {
+      activeTab.value = '';
+      return;
+    }
+    if (!tabs.some((tab) => tab.value === activeTab.value)) {
+      activeTab.value = tabs[0]!.value;
+    }
+  },
+  { immediate: true },
+);
 
 watch(
   () => props.config.title,
@@ -220,6 +236,10 @@ function toggleDensity() {
         class="list-card-head"
         :class="{ 'list-card-head--tabs': config.tabs?.length }"
       >
+        <div v-if="$slots['tab-extra']" class="list-tab-extra">
+          <slot name="tab-extra"></slot>
+        </div>
+
         <Tabs
           v-if="config.tabs?.length"
           v-model:active-key="activeTab"
@@ -360,6 +380,12 @@ function toggleDensity() {
 .list-card-head--tabs {
   min-height: 56px;
   padding-left: 16px;
+}
+
+.list-tab-extra {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
 }
 
 .list-tabs :deep(.ant-tabs-nav) {

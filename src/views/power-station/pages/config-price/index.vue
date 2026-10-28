@@ -22,8 +22,9 @@ import {
   Modal,
   Radio,
   Select,
-  Switch,
-  Tag,
+  Table,
+  Tabs,
+  Tree,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
@@ -31,57 +32,202 @@ import ListPageView from '../../components/list-page-view.vue';
 
 defineOptions({ name: 'PowerStationConfigPrice' });
 
-type PriceType = '两部制' | '单一制';
-type Voltage = '1-10千伏' | '110千伏' | '35千伏' | '220千伏';
+/** 源站表头的两级分类：两部制 / 单一制 */
+type Category = 'BINARY_SYSTEM_KILO_VOLT' | 'UNITARY_SYSTEM_KILO_VOLT';
+
+/** 源站「电价类型管理」维护的电压等级页签 */
+interface PriceTypeConfig {
+  category: Category;
+  name: string;
+  sort: number;
+  uuid: string;
+}
 
 interface PriceRow {
-  /** 应用区域，形如 山西省太原市 */
+  /** 政府性基金及附加费用（元/kWh） */
+  additionalFees: number;
+  /** 应用区域展示文案，多个区域用顿号分隔 */
   area: string;
-  /** 基本电价（元/kVA·月），单一制为空 */
-  basicPrice: any;
-  /** 电度电价（元/kWh） */
-  energyPrice: number;
+  category: Category;
+  /** 电价类型 uuid */
+  electricityType: string;
   id: number;
   /** 执行月份 YYYY-MM */
   month: string;
-  /** 月份中间日，仅用于共享筛选栏的月份范围比较 */
+  /** 月份中间日，仅用于共享筛选栏的日期比较 */
   monthDate: string;
   name: string;
-  priceType: PriceType;
-  remark: string;
+  /** 平值电价（元/kWh） */
+  flatConfig: number | null;
+  /** 峰值电价（元/kWh） */
+  peakConfig: number | null;
+  /** 已选区域 key，形如 山西省太原市 */
+  regionUuids: string[];
+  /** 尖值电价（元/kWh） */
+  tipConfig: number | null;
   updateTime: string;
-  voltage: Voltage;
+  /** 谷值电价（元/kWh） */
+  valleyConfig: number | null;
+  /** 是否执行尖峰电价 */
+  whetherToExecute: '否' | '是';
 }
 
-interface PriceTypeConfig {
-  enabled: boolean;
-  name: PriceType;
-  remark: string;
-  voltages: Voltage[];
-}
+const BINARY: Category = 'BINARY_SYSTEM_KILO_VOLT';
+const UNITARY: Category = 'UNITARY_SYSTEM_KILO_VOLT';
 
-const VOLTAGE_TABS: Array<{
-  field: string;
-  label: string;
-  value: Voltage;
-}> = [
-  { field: 'voltage', label: '1-10千伏', value: '1-10千伏' },
-  { field: 'voltage', label: '110千伏', value: '110千伏' },
-  { field: 'voltage', label: '35千伏', value: '35千伏' },
-  { field: 'voltage', label: '220千伏', value: '220千伏' },
+const CATEGORY_OPTIONS: Array<{ label: string; value: Category }> = [
+  { label: '两部制', value: BINARY },
+  { label: '单一制', value: UNITARY },
 ];
 
-/** 与平台电站所在区域保持一致（山西 + 江苏） */
-const AREA_SEEDS = [
-  { city: '太原市', value: '山西省太原市' },
-  { city: '晋中市', value: '山西省晋中市' },
-  { city: '南通市', value: '江苏省南通市' },
-  { city: '苏州市', value: '江苏省苏州市' },
-  { city: '常州市', value: '江苏省常州市' },
-  { city: '盐城市', value: '江苏省盐城市' },
-  { city: '无锡市', value: '江苏省无锡市' },
-  { city: '徐州市', value: '江苏省徐州市' },
+/** 与源站「电价类型管理」中的电压页签保持一致（默认两部制 4 个页签） */
+const INITIAL_TYPES: PriceTypeConfig[] = [
+  { category: BINARY, name: '1-10千伏', sort: 1, uuid: 'bt-1-10' },
+  { category: BINARY, name: '110千伏', sort: 2, uuid: 'bt-110' },
+  { category: BINARY, name: '35千伏', sort: 3, uuid: 'bt-35' },
+  { category: BINARY, name: '220千伏', sort: 4, uuid: 'bt-220' },
+  { category: UNITARY, name: '不到1千伏', sort: 1, uuid: 'st-lt-1' },
+  { category: UNITARY, name: '1-10（20千伏）', sort: 2, uuid: 'st-1-10' },
+  { category: UNITARY, name: '35千伏', sort: 3, uuid: 'st-35' },
+];
+
+/** 每个电压页签下的演示电价条数：合计 38 条，两部制 30 条、单一制 8 条 */
+const TYPE_COUNTS: Record<string, number> = {
+  'bt-1-10': 14,
+  'bt-110': 5,
+  'bt-220': 4,
+  'bt-35': 7,
+  'st-1-10': 2,
+  'st-35': 2,
+  'st-lt-1': 4,
+};
+
+const BASE_PRICE_BY_NAME: Record<string, number> = {
+  '1-10千伏': 0.6412,
+  '110千伏': 0.6128,
+  '220千伏': 0.5963,
+  '35千伏': 0.6295,
+  '1-10（20千伏）': 0.6412,
+  '不到1千伏': 0.658,
+};
+
+/** 与平台电站所在区域保持一致（山西 + 江苏），区域树细化到区/县 */
+const REGION_SEEDS = [
+  {
+    cities: [
+      {
+        districts: [
+          '小店区',
+          '迎泽区',
+          '杏花岭区',
+          '尖草坪区',
+          '万柏林区',
+          '晋源区',
+          '清徐县',
+          '阳曲县',
+          '娄烦县',
+          '古交市',
+        ],
+        name: '太原市',
+      },
+      {
+        districts: [
+          '榆次区',
+          '太谷区',
+          '榆社县',
+          '左权县',
+          '和顺县',
+          '昔阳县',
+          '寿阳县',
+          '祁县',
+          '平遥县',
+          '灵石县',
+          '介休市',
+        ],
+        name: '晋中市',
+      },
+    ],
+    province: '山西省',
+  },
+  {
+    cities: [
+      {
+        districts: [
+          '崇川区',
+          '通州区',
+          '海门区',
+          '如东县',
+          '启东市',
+          '如皋市',
+          '海安市',
+        ],
+        name: '南通市',
+      },
+      {
+        districts: [
+          '姑苏区',
+          '虎丘区',
+          '吴中区',
+          '相城区',
+          '吴江区',
+          '常熟市',
+          '张家港市',
+          '昆山市',
+          '太仓市',
+        ],
+        name: '苏州市',
+      },
+      {
+        districts: ['天宁区', '钟楼区', '新北区', '武进区', '金坛区', '溧阳市'],
+        name: '常州市',
+      },
+      {
+        districts: [
+          '亭湖区',
+          '盐都区',
+          '大丰区',
+          '响水县',
+          '滨海县',
+          '阜宁县',
+          '射阳县',
+          '建湖县',
+          '东台市',
+        ],
+        name: '盐城市',
+      },
+      {
+        districts: ['锡山区', '惠山区', '滨湖区', '梁溪区', '新吴区', '江阴市', '宜兴市'],
+        name: '无锡市',
+      },
+      {
+        districts: [
+          '鼓楼区',
+          '云龙区',
+          '贾汪区',
+          '泉山区',
+          '铜山区',
+          '丰县',
+          '沛县',
+          '睢宁县',
+          '新沂市',
+          '邳州市',
+        ],
+        name: '徐州市',
+      },
+    ],
+    province: '江苏省',
+  },
 ] as const;
+
+/** 演示数据按「先轮换城市、再轮换区县」落到区/县：山西省太原市迎泽区、江苏省苏州市昆山市 … */
+const CITY_SEEDS = REGION_SEEDS.flatMap((province) =>
+  province.cities.map((city) => ({
+    city: city.name,
+    districts: city.districts.map(
+      (district) => `${province.province}${city.name}${district}`,
+    ),
+  })),
+);
 
 const MONTHS = [
   '2026-10',
@@ -96,27 +242,6 @@ const MONTHS = [
   '2026-01',
 ] as const;
 
-const VOLTAGE_PLAN: Array<{ count: number; voltage: Voltage }> = [
-  { count: 18, voltage: '1-10千伏' },
-  { count: 6, voltage: '110千伏' },
-  { count: 9, voltage: '35千伏' },
-  { count: 5, voltage: '220千伏' },
-];
-
-const BASE_ENERGY_PRICE: Record<Voltage, number> = {
-  '1-10千伏': 0.6412,
-  '110千伏': 0.6128,
-  '220千伏': 0.5963,
-  '35千伏': 0.6295,
-};
-
-const BASE_BASIC_PRICE: Record<Voltage, number> = {
-  '1-10千伏': 30.5,
-  '110千伏': 24,
-  '220千伏': 21.5,
-  '35千伏': 28,
-};
-
 const TWO_PART_SUFFIX = [
   '',
   '（代理购电）',
@@ -127,52 +252,59 @@ const TWO_PART_SUFFIX = [
 
 const SINGLE_SUFFIX = ['', '', '（峰谷分时）'] as const;
 
-const REMARKS = [
-  '按省发改委目录电价执行',
-  '含政府性基金及附加',
-  '每月 1 日起执行',
-  '-',
-  '代理购电价格，随电网月度公告调整',
-] as const;
+const priceTypes = ref<PriceTypeConfig[]>(
+  INITIAL_TYPES.map((item) => ({ ...item })),
+);
 
-/** 构造本地演示数据：四个电压等级共 38 条，按月份由近到远排列 */
+function typesOf(category: Category) {
+  return priceTypes.value
+    .filter((item) => item.category === category)
+    .slice()
+    .sort((left, right) => left.sort - right.sort || left.name.localeCompare(right.name));
+}
+
+/** 构造本地演示数据：按电价类型分配电压等级，四个电压页签共 38 条 */
 function createRows(): PriceRow[] {
   const rows: PriceRow[] = [];
   let id = 0;
 
-  for (const plan of VOLTAGE_PLAN) {
-    for (let index = 0; index < plan.count; index += 1) {
-      const area = AREA_SEEDS[index % AREA_SEEDS.length]!;
+  for (const type of priceTypes.value) {
+    const count = TYPE_COUNTS[type.uuid] ?? 0;
+    const twoPart = type.category === BINARY;
+    const suffixList = twoPart ? TWO_PART_SUFFIX : SINGLE_SUFFIX;
+    const base = BASE_PRICE_BY_NAME[type.name] ?? 0.62;
+
+    for (let index = 0; index < count; index += 1) {
+      const city = CITY_SEEDS[index % CITY_SEEDS.length]!;
+      const districtIndex =
+        Math.floor(index / CITY_SEEDS.length) % city.districts.length;
+      const area = city.districts[districtIndex]!;
       const month = MONTHS[Math.floor(index / 2) % MONTHS.length]!;
-      const priceType: PriceType = index % 4 === 3 ? '单一制' : '两部制';
-      const twoPart = priceType === '两部制';
-      const suffix = twoPart
-        ? TWO_PART_SUFFIX[
-            (index + Math.floor(index / 2)) % TWO_PART_SUFFIX.length
-          ]!
-        : SINGLE_SUFFIX[index % SINGLE_SUFFIX.length]!;
+      const suffix = suffixList[(index + Math.floor(index / 2)) % suffixList.length]!;
+      const whetherToExecute: '否' | '是' = index % 2 === 0 ? '是' : '否';
 
       id += 1;
       rows.push({
-        area: area.value,
-        basicPrice: twoPart
-          ? Number(
-              (BASE_BASIC_PRICE[plan.voltage] + (index % 3) * 1.2).toFixed(2),
-            )
-          : null,
-        energyPrice: Number(
-          (BASE_ENERGY_PRICE[plan.voltage] + (index % 5) * 0.0027).toFixed(4),
-        ),
+        additionalFees: Number((0.0234 + (index % 4) * 0.0027).toFixed(4)),
+        area,
+        category: type.category,
+        electricityType: type.uuid,
+        flatConfig: Number((base + (index % 5) * 0.0027).toFixed(4)),
         id,
         month,
         monthDate: `${month}-15`,
-        name: `${area.city}${twoPart ? '两部制大工业电价' : '一般工商业电价'}${suffix}`,
-        priceType,
-        remark: REMARKS[index % REMARKS.length]!,
+        name: `${city.city}${twoPart ? '两部制大工业电价' : '一般工商业电价'}${suffix}`,
+        peakConfig: Number((base + 0.15 + (index % 3) * 0.003).toFixed(4)),
+        regionUuids: [area],
+        tipConfig:
+          whetherToExecute === '是'
+            ? Number((base + 0.22 + (index % 3) * 0.004).toFixed(4))
+            : null,
         updateTime: `${month}-${String((index % 5) + 2).padStart(2, '0')} 09:${String(
           (index * 7) % 60,
         ).padStart(2, '0')}:00`,
-        voltage: plan.voltage,
+        valleyConfig: Number((base - 0.18).toFixed(4)),
+        whetherToExecute,
       });
     }
   }
@@ -182,55 +314,40 @@ function createRows(): PriceRow[] {
 
 const rows = ref<PriceRow[]>(createRows());
 
-/** 当前电价类型（对应源站工具栏「两部制」下拉的选中值） */
-const activeType = ref<PriceType>('两部制');
+/** 当前两级分类（源站页签左侧的下拉） */
+const activeCategory = ref<Category>(BINARY);
+/** 当前电压等级页签（源站页签 key 为电价类型 uuid） */
+const activeTypeId = ref<string>(typesOf(BINARY)[0]?.uuid ?? '');
+
+const categoryTypes = computed(() => typesOf(activeCategory.value));
+
+const typeTabs = computed(() =>
+  categoryTypes.value.map((item) => ({ label: item.name, value: item.uuid })),
+);
+
+const typeRows = computed(() =>
+  rows.value.filter((row) => row.electricityType === activeTypeId.value),
+);
 
 /** 共享列表组件没有清空勾选的 API，批量删除后重挂载以同步选择状态 */
 const viewKey = ref(0);
 
-const priceTypes = ref<PriceTypeConfig[]>([
-  {
-    enabled: true,
-    name: '两部制',
-    remark: '基本电价 + 电度电价',
-    voltages: ['1-10千伏', '110千伏', '35千伏', '220千伏'],
-  },
-  {
-    enabled: true,
-    name: '单一制',
-    remark: '仅按电度电价计费',
-    voltages: ['1-10千伏', '35千伏'],
-  },
-]);
-
-const defaultType = ref<PriceType>('两部制');
-
-const enabledTypeOptions = computed(() =>
-  priceTypes.value
-    .filter((item) => item.enabled)
-    .map((item) => ({ label: item.name, value: item.name })),
-);
-
-const areaOptions = AREA_SEEDS.map((item) => ({
-  label: item.value,
-  value: item.value,
-}));
-
-const voltageOptions = VOLTAGE_TABS.map((item) => ({
-  label: item.label,
-  value: item.value,
-}));
-
-const typeRows = computed(() =>
-  rows.value.filter((row) => row.priceType === activeType.value),
-);
+/** 切换两级分类时同步切换到该分类下的第一个电压页签 */
+function selectCategory(category: Category, typeId?: string) {
+  activeCategory.value = category;
+  const list = typesOf(category);
+  activeTypeId.value =
+    typeId && list.some((item) => item.uuid === typeId)
+      ? typeId
+      : (list[0]?.uuid ?? '');
+}
 
 const filters: FilterField[] = [
   {
-    fieldName: 'monthDate',
+    fieldName: 'month',
     key: 'month',
     label: '执行月份',
-    type: 'monthRange',
+    type: 'month',
   },
   {
     fieldName: 'area',
@@ -310,60 +427,164 @@ const config = computed<ListPageConfig>(() => ({
   rows: typeRows.value,
   scrollX: scrollX.value,
   selectable: true,
-  tabs: VOLTAGE_TABS,
+  tabs: typeTabs.value,
   title: '电价维护',
-  toolbarActions: [
-    { key: 'two-part', label: activeType.value },
-    { key: 'batch-delete', label: '批量删除' },
-  ],
+  toolbarActions: [{ key: 'batch-delete', label: '批量删除' }],
 }));
 
 /* -------------------------------- 新建 / 编辑 -------------------------------- */
+
+interface RegionTreeNode {
+  children?: RegionTreeNode[];
+  key: string;
+  title: string;
+}
+
+interface RegionOption {
+  /** 所属市，用于自动生成电价名称 */
+  cityTitle?: string;
+  /** 区/县名称，选中区县时用于自动生成电价名称 */
+  districtTitle?: string;
+  hasChildren: boolean;
+  /** 节点 key，本身即完整区域名称，如 山西省太原市迎泽区 */
+  key: string;
+  /** 1 省、2 市、3 区/县 */
+  level: number;
+  /** 所有上级节点 key */
+  parentKeys: string[];
+  title: string;
+}
+
+const REGION_TREE: RegionTreeNode[] = REGION_SEEDS.map((province) => {
+  const provinceKey = province.province;
+  return {
+    key: provinceKey,
+    title: provinceKey,
+    children: province.cities.map((city) => {
+      const cityKey = `${provinceKey}${city.name}`;
+      return {
+        key: cityKey,
+        title: city.name,
+        children: city.districts.map((district) => ({
+          key: `${cityKey}${district}`,
+          title: district,
+        })),
+      };
+    }),
+  };
+});
+
+const DEFAULT_EXPANDED_REGIONS = REGION_TREE.map((province) => province.key);
+
+const REGION_OPTIONS: RegionOption[] = [];
+const REGION_OPTION_MAP = new Map<string, RegionOption>();
+
+function collectRegionOptions(
+  nodes: RegionTreeNode[],
+  parentKeys: string[] = [],
+  level = 1,
+  cityTitle?: string,
+) {
+  for (const node of nodes) {
+    const option: RegionOption = {
+      cityTitle,
+      hasChildren: Boolean(node.children?.length),
+      key: node.key,
+      level,
+      parentKeys,
+      title: node.title,
+    };
+    if (level === 2) option.cityTitle = node.title;
+    if (level === 3) option.districtTitle = node.title;
+
+    REGION_OPTIONS.push(option);
+    REGION_OPTION_MAP.set(option.key, option);
+
+    if (node.children?.length) {
+      collectRegionOptions(
+        node.children,
+        [...parentKeys, node.key],
+        level + 1,
+        level === 2 ? node.title : cityTitle,
+      );
+    }
+  }
+}
+
+collectRegionOptions(REGION_TREE);
 
 const formOpen = ref(false);
 const editingId = ref<null | number>(null);
 const formRef = ref<FormInstance>();
 
 const form = reactive({
-  area: undefined as string | undefined,
-  basicPrice: null as any,
-  energyPrice: null as any,
+  additionalFees: undefined as number | undefined,
+  electricityType: '',
+  flatConfig: undefined as number | undefined,
   month: undefined as Dayjs | undefined,
   name: '',
-  priceType: '两部制' as PriceType,
-  remark: '',
-  voltage: '1-10千伏' as Voltage,
+  peakConfig: undefined as number | undefined,
+  tipConfig: undefined as number | undefined,
+  valleyConfig: undefined as number | undefined,
+  whetherToExecute: undefined as '否' | '是' | undefined,
 });
 
+const checkedRegionKeys = ref<string[]>([]);
+const expandedRegionKeys = ref<string[]>([...DEFAULT_EXPANDED_REGIONS]);
+
+/**
+ * 已选区域：只展示勾选层级最高的节点。
+ * 例如整市勾选时展示「山西省太原市」，单独勾选区县时展示「山西省太原市迎泽区」。
+ */
+const selectedRegions = computed(() => {
+  const checked = new Set(checkedRegionKeys.value);
+  return REGION_OPTIONS.filter(
+    (option) =>
+      checked.has(option.key) &&
+      !option.parentKeys.some((key) => checked.has(key)),
+  );
+});
+
+const typeSelectOptions = computed(() =>
+  CATEGORY_OPTIONS.map((category) => ({
+    label: category.label,
+    options: typesOf(category.value).map((item) => ({
+      label: item.name,
+      value: item.uuid,
+    })),
+  })).filter((group) => group.options.length > 0),
+);
+
 const rules = computed<Record<string, Rule[]>>(() => ({
-  area: [{ message: '请选择应用区域', required: true, trigger: 'change' }],
-  basicPrice:
-    form.priceType === '两部制'
-      ? [{ message: '请输入基本电价', required: true, trigger: 'change' }]
-      : [],
-  energyPrice: [
-    { message: '请输入电度电价', required: true, trigger: 'change' },
+  additionalFees: [
+    { message: '请输入政府性基金及附加费用', required: true, trigger: 'change' },
+  ],
+  electricityType: [
+    { message: '请选择电价类型', required: true, trigger: 'change' },
   ],
   month: [{ message: '请选择执行月份', required: true, trigger: 'change' }],
   name: [
-    { message: '请输入电价名称', required: true, trigger: 'blur' },
     { max: 40, message: '最多 40 个字符', trigger: 'blur' },
   ],
-  priceType: [{ message: '请选择电价类型', required: true, trigger: 'change' }],
-  voltage: [{ message: '请选择电压等级', required: true, trigger: 'change' }],
+  whetherToExecute: [
+    { message: '请选择是否执行尖峰电价', required: true, trigger: 'change' },
+  ],
 }));
 
 const dialogTitle = computed(() => (editingId.value ? '编辑电价' : '新建电价'));
 
 function resetForm() {
-  form.name = '';
+  form.additionalFees = undefined;
+  form.electricityType = activeTypeId.value || priceTypes.value[0]?.uuid || '';
+  form.flatConfig = undefined;
   form.month = undefined;
-  form.area = undefined;
-  form.voltage = '1-10千伏';
-  form.priceType = activeType.value;
-  form.energyPrice = null;
-  form.basicPrice = null;
-  form.remark = '';
+  form.name = '';
+  form.peakConfig = undefined;
+  form.tipConfig = undefined;
+  form.valleyConfig = undefined;
+  form.whetherToExecute = undefined;
+  checkedRegionKeys.value = [];
+  expandedRegionKeys.value = [...DEFAULT_EXPANDED_REGIONS];
 }
 
 async function openCreate() {
@@ -376,23 +597,54 @@ async function openCreate() {
 
 async function openEdit(row: PriceRow) {
   editingId.value = row.id;
-  form.name = row.name;
+  form.additionalFees = row.additionalFees ?? undefined;
+  form.electricityType = row.electricityType;
+  form.flatConfig = row.flatConfig ?? undefined;
   form.month = dayjs(`${row.month}-01`);
-  form.area = row.area;
-  form.voltage = row.voltage;
-  form.priceType = row.priceType;
-  form.energyPrice = row.energyPrice;
-  form.basicPrice = row.basicPrice;
-  form.remark = row.remark === '-' ? '' : row.remark;
+  form.name = row.name;
+  form.peakConfig = row.peakConfig ?? undefined;
+  form.tipConfig = row.tipConfig ?? undefined;
+  form.valleyConfig = row.valleyConfig ?? undefined;
+  form.whetherToExecute = row.whetherToExecute;
+  checkedRegionKeys.value =
+    row.regionUuids.length > 0
+      ? [...row.regionUuids]
+      : row.area.split('、').filter(Boolean);
+  expandForRegions(checkedRegionKeys.value);
   formOpen.value = true;
   await nextTick();
   formRef.value?.clearValidate();
 }
 
-function handlePriceTypeChange() {
-  if (form.priceType === '单一制') {
-    form.basicPrice = null;
+function handleCategoryChange(value: unknown) {
+  if (value === BINARY || value === UNITARY) {
+    selectCategory(value as Category);
   }
+}
+
+function expandForRegions(keys: string[]) {
+  const expanded = new Set<string>(DEFAULT_EXPANDED_REGIONS);
+  for (const key of keys) {
+    const option = REGION_OPTION_MAP.get(key);
+    if (!option) continue;
+    option.parentKeys.forEach((parentKey) => expanded.add(parentKey));
+    if (option.hasChildren) expanded.add(key);
+  }
+  expandedRegionKeys.value = [...expanded];
+}
+
+function handleRegionExpand(keys: Array<number | string>) {
+  expandedRegionKeys.value = keys.map((key) => String(key));
+}
+
+function handleRegionCheck(keys: Array<number | string> | { checked: Array<number | string> }) {
+  checkedRegionKeys.value = (
+    Array.isArray(keys) ? keys : (keys.checked ?? [])
+  ).map((key) => String(key));
+}
+
+function typeName(uuid: string) {
+  return priceTypes.value.find((item) => item.uuid === uuid)?.name ?? '';
 }
 
 async function submitForm() {
@@ -402,19 +654,41 @@ async function submitForm() {
     return;
   }
 
+  const regions = selectedRegions.value;
+  if (regions.length === 0) {
+    message.warning('请选择电价区域');
+    return;
+  }
+
+  const type = priceTypes.value.find((item) => item.uuid === form.electricityType);
+  if (!type) {
+    message.warning('请选择电价类型');
+    return;
+  }
+
   const month = dayjs(form.month).format('YYYY-MM');
-  const twoPart = form.priceType === '两部制';
-  const payload = {
-    area: form.area ?? '',
-    basicPrice: twoPart ? (form.basicPrice ?? null) : null,
-    energyPrice: form.energyPrice ?? 0,
+  const area = regions.map((region) => region.key).join('、');
+  const firstRegion = regions[0]!;
+  const location = `${firstRegion.cityTitle ?? firstRegion.title}${firstRegion.districtTitle ?? ''}`;
+  const autoName = `${location}${type.name}电价`;
+
+  const payload: Omit<PriceRow, 'id'> = {
+    additionalFees: Number(form.additionalFees ?? 0),
+    area,
+    category: type.category,
+    electricityType: type.uuid,
+    flatConfig: form.flatConfig ?? null,
     month,
     monthDate: `${month}-15`,
-    name: form.name.trim(),
-    priceType: form.priceType,
-    remark: form.remark.trim() || '-',
+    name: form.name.trim() || autoName,
+    peakConfig: form.peakConfig ?? null,
+    regionUuids: checkedRegionKeys.value.filter((key) =>
+      REGION_OPTION_MAP.has(key),
+    ),
+    tipConfig: form.tipConfig ?? null,
     updateTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
-    voltage: form.voltage,
+    valleyConfig: form.valleyConfig ?? null,
+    whetherToExecute: form.whetherToExecute ?? '否',
   };
 
   const id = editingId.value;
@@ -430,12 +704,8 @@ async function submitForm() {
   }
 
   formOpen.value = false;
-
-  /* 保存的电价类型与当前列表不一致时自动切过去，避免“保存成功却看不到” */
-  if (payload.priceType !== activeType.value) {
-    activeType.value = payload.priceType;
-    viewKey.value += 1;
-  }
+  /* 保存的类型与当前页签不一致时自动切过去，避免“保存成功却看不到” */
+  selectCategory(type.category, type.uuid);
 }
 
 /* ------------------------------ 删除 / 批量删除 ------------------------------ */
@@ -475,65 +745,154 @@ function confirmBatchDelete(selectedRows: PriceRow[]) {
   });
 }
 
-/* ------------------------------- 电价类型切换 -------------------------------- */
-
-const typePickerOpen = ref(false);
-const typeDraft = ref<PriceType>('两部制');
-
-function openTypePicker() {
-  typeDraft.value = activeType.value;
-  typePickerOpen.value = true;
-}
-
-function applyPriceType() {
-  if (typeDraft.value === activeType.value) {
-    typePickerOpen.value = false;
-    return;
-  }
-
-  activeType.value = typeDraft.value;
-  viewKey.value += 1;
-  typePickerOpen.value = false;
-  message.success(`已切换为「${typeDraft.value}」电价`);
-}
-
-function typeRemark(name: PriceType) {
-  return priceTypes.value.find((item) => item.name === name)?.remark ?? '';
-}
-
 /* ------------------------------- 电价类型管理 -------------------------------- */
 
 const typeManageOpen = ref(false);
+const manageCategory = ref<Category>(BINARY);
+const NEW_TYPE_UUID = '__new__';
+const editingUuid = ref('');
+const newDraft = ref(false);
+const draftName = ref('');
+const draftSort = ref(1);
 
-function setDefaultType(name: PriceType) {
-  defaultType.value = name;
-  message.success(`「${name}」已设为默认电价类型`);
+const manageColumns: TableColumnsType = [
+  { dataIndex: 'name', key: 'name', title: '名称' },
+  { dataIndex: 'sort', key: 'sort', title: '排序', width: 80 },
+  { key: 'operation', title: '操作', width: 150 },
+];
+
+function nextSort() {
+  return typesOf(manageCategory.value).reduce(
+    (max, item) => Math.max(max, item.sort),
+    0,
+  ) + 1;
 }
 
-function toggleType(name: PriceType) {
-  const target = priceTypes.value.find((item) => item.name === name);
-  if (!target) return;
+const manageRows = computed(() => {
+  const list: PriceTypeConfig[] = typesOf(manageCategory.value).map((item) => ({
+    ...item,
+  }));
+  if (newDraft.value) {
+    list.push({
+      category: manageCategory.value,
+      name: '',
+      sort: nextSort(),
+      uuid: NEW_TYPE_UUID,
+    });
+  }
+  return list;
+});
 
-  if (target.enabled && priceTypes.value.filter((item) => item.enabled).length === 1) {
-    message.warning('至少保留一种启用的电价类型');
+function openTypeManage() {
+  manageCategory.value = activeCategory.value;
+  cancelEdit();
+  typeManageOpen.value = true;
+}
+
+function handleManageCategoryChange() {
+  cancelEdit();
+}
+
+function startEdit(record: Record<string, any>) {
+  editingUuid.value = String(record.uuid);
+  newDraft.value = false;
+  draftName.value = String(record.name ?? '');
+  draftSort.value = Number(record.sort) || 1;
+}
+
+function startCreate() {
+  if (editingUuid.value) {
+    cancelEdit();
+  }
+  newDraft.value = true;
+  editingUuid.value = NEW_TYPE_UUID;
+  draftName.value = '';
+  draftSort.value = nextSort();
+}
+
+function cancelEdit() {
+  editingUuid.value = '';
+  newDraft.value = false;
+  draftName.value = '';
+  draftSort.value = 1;
+}
+
+function saveEdit() {
+  if (!editingUuid.value) return;
+
+  const name = draftName.value.trim();
+  if (!name) {
+    message.warning('名称不能为空');
     return;
   }
 
-  target.enabled = !target.enabled;
-
-  if (!target.enabled) {
-    if (defaultType.value === name) {
-      const fallback = priceTypes.value.find((item) => item.enabled);
-      if (fallback) defaultType.value = fallback.name;
-    }
-    if (activeType.value === name) {
-      const fallback = priceTypes.value.find((item) => item.enabled);
-      if (fallback) {
-        activeType.value = fallback.name;
-        viewKey.value += 1;
-      }
-    }
+  const duplicate = priceTypes.value.some(
+    (item) =>
+      item.uuid !== editingUuid.value &&
+      item.category === manageCategory.value &&
+      item.name === name,
+  );
+  if (duplicate) {
+    message.warning('该电价类型已存在');
+    return;
   }
+
+  const sort = Math.max(1, Math.round(Number(draftSort.value) || 1));
+  if (editingUuid.value === NEW_TYPE_UUID) {
+    priceTypes.value.push({
+      category: manageCategory.value,
+      name,
+      sort,
+      uuid: `price-type-${Date.now()}`,
+    });
+  } else {
+    const target = priceTypes.value.find(
+      (item) => item.uuid === editingUuid.value,
+    );
+    if (!target) return;
+    target.name = name;
+    target.sort = sort;
+  }
+
+  cancelEdit();
+  message.success('保存成功！');
+}
+
+function deleteType(record: Record<string, any>) {
+  if (record.uuid === NEW_TYPE_UUID) {
+    cancelEdit();
+    return;
+  }
+
+  const used = rows.value.filter(
+    (row) => row.electricityType === record.uuid,
+  ).length;
+  if (used > 0) {
+    message.warning(`该电价类型下存在 ${used} 条电价，请先删除相关电价`);
+    return;
+  }
+
+  if (typesOf(record.category).length <= 1) {
+    message.warning('至少保留一种电价类型');
+    return;
+  }
+
+  Modal.confirm({
+    cancelText: '取消',
+    content: `确定删除电价类型「${record.name}」吗？删除后不可恢复。`,
+    okText: '删除',
+    okType: 'danger',
+    onOk: () => {
+      priceTypes.value = priceTypes.value.filter(
+        (item) => item.uuid !== record.uuid,
+      );
+      if (activeTypeId.value === record.uuid) {
+        selectCategory(activeCategory.value);
+      }
+      message.success('删除成功！');
+    },
+    title: '删除确认',
+  });
 }
 
 /* ------------------------------ 工具栏 / 表头事件 ----------------------------- */
@@ -545,16 +904,11 @@ function handleHeaderAction(key: string) {
   }
 
   if (key === 'type-manage') {
-    typeManageOpen.value = true;
+    openTypeManage();
   }
 }
 
 function handleToolbarAction(key: string, selectedRows: PriceRow[]) {
-  if (key === 'two-part') {
-    openTypePicker();
-    return;
-  }
-
   if (key === 'batch-delete') {
     confirmBatchDelete(selectedRows);
   }
@@ -597,22 +951,26 @@ function exportCsv() {
     '电价名称',
     '执行月份',
     '应用区域',
-    '电压等级',
     '电价类型',
-    '电度电价(元/kWh)',
-    '基本电价(元/kVA·月)',
-    '备注',
+    '政府性基金及附加费用(元/kWh)',
+    '尖峰电价',
+    '尖值电价(元/kWh)',
+    '峰值电价(元/kWh)',
+    '平值电价(元/kWh)',
+    '谷值电价(元/kWh)',
   ];
 
   const body = typeRows.value.map((row) => [
     row.name,
     row.month,
     row.area,
-    row.voltage,
-    row.priceType,
-    row.energyPrice.toFixed(4),
-    row.basicPrice === null ? '-' : row.basicPrice.toFixed(2),
-    row.remark,
+    typeName(row.electricityType),
+    row.additionalFees.toFixed(4),
+    row.whetherToExecute,
+    row.tipConfig === null ? '-' : row.tipConfig.toFixed(4),
+    row.peakConfig === null ? '-' : row.peakConfig.toFixed(4),
+    row.flatConfig === null ? '-' : row.flatConfig.toFixed(4),
+    row.valleyConfig === null ? '-' : row.valleyConfig.toFixed(4),
   ]);
 
   const csv = [header, ...body]
@@ -652,203 +1010,277 @@ function handleIconAction(key: string) {
   <div class="config-price-page">
     <ListPageView
       :key="viewKey"
+      v-model:active-tab="activeTypeId"
       :config="config"
       @action="handleHeaderAction"
       @icon-action="handleIconAction"
       @refresh="handleRefresh"
       @row-action="handleRowAction"
       @toolbar-action="handleToolbarAction"
-    />
+    >
+      <template #tab-extra>
+        <Select
+          :options="CATEGORY_OPTIONS"
+          :value="activeCategory"
+          class="tab-category-select"
+          @change="handleCategoryChange"
+        />
+      </template>
+    </ListPageView>
 
-    <!-- 新建 / 编辑电价 -->
+    <!-- 新建 / 编辑电价：左电价区域 + 右电价信息，字段顺序与源站电价编辑页一致 -->
     <Modal
       v-model:open="formOpen"
+      :body-style="{ maxHeight: '68vh', overflowY: 'auto' }"
       :mask-closable="false"
       :ok-text="'保存'"
       :title="dialogTitle"
-      :width="640"
+      :width="980"
       cancel-text="取消"
       @ok="submitForm"
     >
-      <Form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        class="pt-2"
-        layout="vertical"
-        @submit.prevent
-      >
-        <Form.Item
-          label="电价名称"
-          name="name"
-          :rules="rules.name"
-        >
-          <Input
-            v-model:value="form.name"
-            :maxlength="40"
-            allow-clear
-            placeholder="请输入电价名称"
-          />
-        </Form.Item>
-
-        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <Form.Item label="执行月份" name="month" :rules="rules.month">
-            <DatePicker
-              v-model:value="form.month"
-              class="w-full"
-              picker="month"
-              placeholder="请选择执行月份"
+      <div class="price-form-layout">
+        <div class="price-region-panel">
+          <div class="price-region-title">电价区域</div>
+          <div class="price-region-tree">
+            <Tree
+              :checked-keys="checkedRegionKeys"
+              :expanded-keys="expandedRegionKeys"
+              :selectable="false"
+              :tree-data="REGION_TREE"
+              checkable
+              @check="handleRegionCheck"
+              @expand="handleRegionExpand"
             />
-          </Form.Item>
-          <Form.Item label="应用区域" name="area" :rules="rules.area">
-            <Select
-              v-model:value="form.area"
-              :options="areaOptions"
-              allow-clear
-              placeholder="请选择应用区域"
-              show-search
-            />
-          </Form.Item>
-          <Form.Item label="电压等级" name="voltage" :rules="rules.voltage">
-            <Select
-              v-model:value="form.voltage"
-              :options="voltageOptions"
-              placeholder="请选择电压等级"
-            />
-          </Form.Item>
-          <Form.Item
-            label="电价类型"
-            name="priceType"
-            :rules="rules.priceType"
-          >
-            <Select
-              v-model:value="form.priceType"
-              :options="enabledTypeOptions"
-              placeholder="请选择电价类型"
-              @change="handlePriceTypeChange"
-            />
-          </Form.Item>
-          <Form.Item
-            label="电度电价（元/kWh）"
-            name="energyPrice"
-            :rules="rules.energyPrice"
-          >
-            <InputNumber
-              v-model:value="form.energyPrice"
-              :min="0"
-              :precision="4"
-              :step="0.0001"
-              class="!w-full"
-              placeholder="请输入电度电价"
-            />
-          </Form.Item>
-          <Form.Item
-            v-if="form.priceType === '两部制'"
-            label="基本电价（元/kVA·月）"
-            name="basicPrice"
-            :rules="rules.basicPrice"
-          >
-            <InputNumber
-              v-model:value="form.basicPrice"
-              :min="0"
-              :precision="2"
-              :step="0.5"
-              class="!w-full"
-              placeholder="请输入基本电价"
-            />
-          </Form.Item>
+          </div>
+          <div class="price-region-summary">
+            已选 {{ selectedRegions.length }} 个区域
+          </div>
         </div>
 
-        <Form.Item label="备注" name="remark">
-          <Input.TextArea
-            v-model:value="form.remark"
-            :maxlength="60"
-            :rows="2"
-            placeholder="选填，例如电价执行依据"
-            show-count
-          />
-        </Form.Item>
-      </Form>
-    </Modal>
-
-    <!-- 电价类型（工具栏「两部制」按钮） -->
-    <Modal
-      v-model:open="typePickerOpen"
-      :width="440"
-      cancel-text="取消"
-      ok-text="应用"
-      title="电价类型"
-      @ok="applyPriceType"
-    >
-      <p class="text-muted-foreground mb-3 text-sm">
-        切换后列表仅展示所选电价类型的电价方案，页签电压等级保持不变。
-      </p>
-      <Radio.Group v-model:value="typeDraft" class="!block">
-        <div class="flex flex-col gap-3">
-          <Radio
-            v-for="option in enabledTypeOptions"
-            :key="option.value"
-            :value="option.value"
+        <div class="price-form-main">
+          <div class="price-form-section-title">电价信息</div>
+          <Form
+            ref="formRef"
+            :model="form"
+            :rules="rules"
+            layout="vertical"
+            @submit.prevent
           >
-            <span class="font-medium">{{ option.label }}</span>
-            <span class="text-muted-foreground ml-2 text-xs">
-              {{ typeRemark(option.value) }}
-            </span>
-          </Radio>
+            <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+              <Form.Item
+                label="电价类型"
+                name="electricityType"
+                :rules="rules.electricityType"
+              >
+                <Select
+                  v-model:value="form.electricityType"
+                  :options="typeSelectOptions"
+                  placeholder="请选择电价类型"
+                />
+              </Form.Item>
+
+              <Form.Item label="电价名称" name="name" :rules="rules.name">
+                <Input
+                  v-model:value="form.name"
+                  :maxlength="40"
+                  allow-clear
+                  placeholder="自动生成"
+                />
+              </Form.Item>
+
+              <Form.Item
+                label="政府性基金及附加费用"
+                name="additionalFees"
+                :rules="rules.additionalFees"
+              >
+                <div class="price-money-field">
+                  <InputNumber
+                    v-model:value="form.additionalFees"
+                    :min="0"
+                    :precision="4"
+                    :step="0.0001"
+                    class="!w-full"
+                    placeholder="请输入"
+                  />
+                  <span class="price-money-unit">元/kWh</span>
+                </div>
+              </Form.Item>
+
+              <Form.Item
+                label="执行月份"
+                name="month"
+                :rules="rules.month"
+              >
+                <DatePicker
+                  v-model:value="form.month"
+                  class="w-full"
+                  picker="month"
+                  placeholder="请选择执行月份"
+                />
+              </Form.Item>
+            </div>
+
+            <Form.Item
+              label="尖峰电价"
+              name="whetherToExecute"
+              :rules="rules.whetherToExecute"
+            >
+              <Radio.Group v-model:value="form.whetherToExecute">
+                <Radio value="是">是</Radio>
+                <Radio value="否">否</Radio>
+              </Radio.Group>
+            </Form.Item>
+
+            <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+              <Form.Item label="尖值电价" name="tipConfig">
+                <div class="price-money-field">
+                  <InputNumber
+                    v-model:value="form.tipConfig"
+                    :min="0"
+                    :precision="4"
+                    :step="0.0001"
+                    class="!w-full"
+                    placeholder="请输入"
+                  />
+                  <span class="price-money-unit">元/kWh</span>
+                </div>
+              </Form.Item>
+
+              <Form.Item label="峰值电价" name="peakConfig">
+                <div class="price-money-field">
+                  <InputNumber
+                    v-model:value="form.peakConfig"
+                    :min="0"
+                    :precision="4"
+                    :step="0.0001"
+                    class="!w-full"
+                    placeholder="请输入"
+                  />
+                  <span class="price-money-unit">元/kWh</span>
+                </div>
+              </Form.Item>
+
+              <Form.Item label="平值电价" name="flatConfig">
+                <div class="price-money-field">
+                  <InputNumber
+                    v-model:value="form.flatConfig"
+                    :min="0"
+                    :precision="4"
+                    :step="0.0001"
+                    class="!w-full"
+                    placeholder="请输入"
+                  />
+                  <span class="price-money-unit">元/kWh</span>
+                </div>
+              </Form.Item>
+
+              <Form.Item label="谷值电价" name="valleyConfig">
+                <div class="price-money-field">
+                  <InputNumber
+                    v-model:value="form.valleyConfig"
+                    :min="0"
+                    :precision="4"
+                    :step="0.0001"
+                    class="!w-full"
+                    placeholder="请输入"
+                  />
+                  <span class="price-money-unit">元/kWh</span>
+                </div>
+              </Form.Item>
+            </div>
+          </Form>
         </div>
-      </Radio.Group>
+      </div>
     </Modal>
 
-    <!-- 电价类型管理 -->
+    <!-- 电价类型管理：与源站一致，按两部制/单一制分页签维护名称与排序 -->
     <Modal
       v-model:open="typeManageOpen"
       :footer="null"
-      :width="600"
+      :width="640"
       title="电价类型管理"
     >
-      <p class="text-muted-foreground mb-3 text-sm">
-        维护平台可用的电价类型；「两部制」按基本电价 + 电度电价计费，「单一制」仅按电度电价计费。停用后该类型不再出现在新建电价与切换列表中。
-      </p>
+      <Tabs
+        v-model:active-key="manageCategory"
+        size="small"
+        @change="handleManageCategoryChange"
+      >
+        <Tabs.TabPane key="BINARY_SYSTEM_KILO_VOLT" tab="两部制" />
+        <Tabs.TabPane key="UNITARY_SYSTEM_KILO_VOLT" tab="单一制" />
+      </Tabs>
 
-      <div class="type-list">
-        <div
-          v-for="item in priceTypes"
-          :key="item.name"
-          class="type-row"
-        >
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="font-medium">{{ item.name }}</span>
-              <Tag v-if="defaultType === item.name" color="blue">默认</Tag>
-              <span class="text-muted-foreground text-xs">{{ item.remark }}</span>
-            </div>
-            <div class="text-muted-foreground mt-1 text-xs">
-              适用电压等级：{{ item.voltages.join(' / ') }}
-            </div>
-          </div>
-          <div class="flex shrink-0 items-center gap-3">
-            <Button
-              v-if="defaultType !== item.name"
+      <Table
+        :columns="manageColumns"
+        :data-source="manageRows"
+        :pagination="false"
+        :row-key="'uuid'"
+        size="small"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'name'">
+            <Input
+              v-if="editingUuid === record.uuid"
+              v-model:value="draftName"
+              :maxlength="20"
+              placeholder="请输入名称"
               size="small"
-              type="link"
-              @click="setDefaultType(item.name)"
-            >
-              设为默认
-            </Button>
-            <Switch
-              :checked="item.enabled"
-              checked-children="启用"
-              size="small"
-              un-checked-children="停用"
-              @change="toggleType(item.name)"
             />
-          </div>
-        </div>
-      </div>
+            <span v-else>{{ record.name }}</span>
+          </template>
 
-      <div class="mt-4 flex justify-end">
-        <Button type="primary" @click="typeManageOpen = false">完成</Button>
-      </div>
+          <template v-else-if="column.key === 'sort'">
+            <InputNumber
+              v-if="editingUuid === record.uuid"
+              v-model:value="draftSort"
+              :min="1"
+              :precision="0"
+              class="!w-full"
+              size="small"
+            />
+            <span v-else>{{ record.sort }}</span>
+          </template>
+
+          <template v-else-if="column.key === 'operation'">
+            <div class="flex items-center gap-1">
+              <template v-if="editingUuid === record.uuid">
+                <Button size="small" type="link" @click="saveEdit">保存</Button>
+                <Button size="small" type="link" @click="cancelEdit">取消</Button>
+                <Button
+                  danger
+                  size="small"
+                  type="link"
+                  @click="deleteType(record)"
+                >
+                  删除
+                </Button>
+              </template>
+              <Button
+                v-else
+                size="small"
+                type="link"
+                @click="startEdit(record)"
+              >
+                编辑
+              </Button>
+            </div>
+          </template>
+        </template>
+      </Table>
+
+      <Button
+        :disabled="Boolean(editingUuid) && !newDraft"
+        block
+        class="mt-3"
+        type="dashed"
+        @click="startCreate"
+      >
+        新增电价类型
+      </Button>
+
+      <p class="text-muted-foreground mt-3 text-xs">
+        电价类型即电价维护列表上方的电压等级页签，排序值越小越靠前。
+      </p>
     </Modal>
 
     <!-- 列设置 -->
@@ -890,6 +1322,11 @@ function handleIconAction(key: string) {
 <style scoped>
 .config-price-page {
   min-width: 0;
+}
+
+/* 源站表头左侧的「两部制 / 单一制」下拉 */
+.tab-category-select {
+  width: 120px;
 }
 
 /* 表头浅蓝渐变、单元格 1px 浅灰分隔线，贴近源站 */
@@ -938,25 +1375,94 @@ function handleIconAction(key: string) {
   max-width: 100%;
 }
 
-/* 电价类型管理弹窗中的类型行 */
-.type-list {
+/* 新建 / 编辑电价：左侧电价区域树 + 右侧电价信息表单 */
+.price-form-layout {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  gap: 20px;
+  align-items: stretch;
 }
 
-.type-row {
+.price-region-panel {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
+  flex: 0 0 260px;
+  flex-direction: column;
+  width: 260px;
   padding: 12px;
-  background: hsl(var(--muted) / 60%);
+  border: 1px solid hsl(var(--border));
   border-radius: 8px;
 }
 
+.price-region-title,
+.price-form-section-title {
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.price-region-tree {
+  flex: 1;
+  height: 360px;
+  overflow: auto;
+}
+
+.price-region-summary {
+  padding-top: 8px;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.price-form-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.price-money-field {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.price-money-unit {
+  flex: 0 0 auto;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+}
+
+@media (max-width: 768px) {
+  .price-form-layout {
+    flex-direction: column;
+  }
+
+  .price-region-panel {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .price-region-tree {
+    height: 180px;
+  }
+}
+
 @media (max-width: 640px) {
+  /* 移动端把「两部制 / 单一制」与图标放一行，页签独占下一行，避免页签被折叠 */
+  .config-price-page :deep(.list-card-head) {
+    flex-wrap: wrap;
+  }
+
+  .config-price-page :deep(.list-tab-extra) {
+    order: 1;
+  }
+
+  .config-price-page :deep(.list-toolbar-icons) {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .config-price-page :deep(.list-tabs) {
+    order: 3;
+    flex: 0 0 100%;
+  }
+
   /* 源站移动端保留每页条数选择，覆盖 Ant Design 的窄屏隐藏规则 */
   .config-price-page :deep(.ant-pagination .ant-pagination-options) {
     display: inline-block;
@@ -970,6 +1476,10 @@ function handleIconAction(key: string) {
 
   .config-price-page :deep(.ant-table .ant-table-container) {
     overflow-x: auto;
+  }
+
+  .tab-category-select {
+    width: 96px;
   }
 }
 </style>

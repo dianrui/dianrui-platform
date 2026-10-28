@@ -5,7 +5,7 @@ import type { ECOption, EchartsUIType } from '@vben/plugins/echarts';
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
-import { ChevronDown, Maximize2 } from '@vben/icons';
+import { Maximize2 } from '@vben/icons';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
@@ -78,7 +78,6 @@ const appliedStation = ref<string | undefined>(DEFAULT_STATION);
 const appliedUnit = ref<Unit>('day');
 const appliedRange = ref<any>();
 
-const collapsed = ref(false);
 const loading = ref(false);
 const expanded = ref(false);
 
@@ -396,8 +395,8 @@ function handleReset() {
       <h2 class="page-title">发电量统计</h2>
 
       <Card :bordered="false" class="filter-card">
-        <div v-show="!collapsed" class="filter-row">
-          <div class="filter-item">
+        <div class="filter-row">
+          <div class="filter-item filter-item--station">
             <span class="filter-label">
               电站<span class="colon">：</span>
             </span>
@@ -411,7 +410,7 @@ function handleReset() {
             />
           </div>
 
-          <div class="filter-item">
+          <div class="filter-item filter-item--unit">
             <span class="filter-label">
               单位<span class="colon">：</span>
             </span>
@@ -422,7 +421,7 @@ function handleReset() {
             />
           </div>
 
-          <div class="filter-item date-item">
+          <div class="filter-item filter-item--date">
             <span class="filter-label">
               日期<span class="colon">：</span>
             </span>
@@ -450,24 +449,13 @@ function handleReset() {
               :placeholder="['请选择', '请选择']"
             />
           </div>
-        </div>
 
-        <div class="filter-actions" :class="{ 'is-collapsed': collapsed }">
-          <Button @click="handleReset">重 置</Button>
-          <Button :loading="loading" type="primary" @click="handleQuery">
-            查 询
-          </Button>
-          <Button
-            class="collapse-button"
-            type="link"
-            @click="collapsed = !collapsed"
-          >
-            {{ collapsed ? '展开' : '收起' }}
-            <ChevronDown
-              class="size-3.5 transition-transform"
-              :class="{ 'rotate-180': !collapsed }"
-            />
-          </Button>
+          <div class="filter-actions">
+            <Button @click="handleReset">重 置</Button>
+            <Button :loading="loading" type="primary" @click="handleQuery">
+              查 询
+            </Button>
+          </div>
         </div>
       </Card>
 
@@ -550,11 +538,15 @@ function handleReset() {
   box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
 }
 
+.filter-card :deep(.ant-card-body) {
+  padding: 16px 24px;
+}
+
 .filter-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 60px;
+  gap: 12px;
 }
 
 .filter-item {
@@ -565,13 +557,29 @@ function handleReset() {
 }
 
 .filter-label {
+  flex: none;
   color: #333;
   font-size: 14px;
   white-space: nowrap;
 }
 
+.filter-item--station {
+  flex: 1 1 260px;
+  max-width: 380px;
+}
+
+.filter-item--unit {
+  flex: none;
+}
+
+.filter-item--date {
+  flex: 0 1 280px;
+  min-width: 240px;
+}
+
 .station-select {
-  width: 336px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* 源站电站选择器把选中值渲染成灰底浅字，看起来像提示值 */
@@ -593,27 +601,17 @@ function handleReset() {
 }
 
 .date-range {
-  width: 334px;
-}
-
-.date-item {
-  margin-left: auto;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .filter-actions {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
-  margin-top: 12px;
-}
-
-.filter-actions.is-collapsed {
-  margin-top: 0;
-}
-
-.collapse-button {
-  padding-right: 0;
+  gap: 12px;
+  margin-left: auto;
 }
 
 .table-card-body {
@@ -676,11 +674,15 @@ function handleReset() {
     gap: 20px;
   }
 
-  .filter-item {
+  .filter-item,
+  .filter-item--station,
+  .filter-item--date {
+    flex: none;
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
     width: 100%;
+    max-width: none;
   }
 
   .filter-item .colon {
@@ -692,13 +694,9 @@ function handleReset() {
     width: 100%;
   }
 
-  .date-item {
-    margin-left: 0;
-  }
-
   .filter-actions {
+    justify-content: flex-end;
     gap: 12px;
-    margin-top: 20px;
   }
 
   .table-card-body {

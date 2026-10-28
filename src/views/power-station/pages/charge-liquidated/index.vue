@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import type { TableColumnsType } from 'ant-design-vue';
+import type { FormInstance, TableColumnsType } from 'ant-design-vue';
+import type { Rule } from 'ant-design-vue/es/form';
 
 import type {
   FilterField,
@@ -9,22 +10,29 @@ import type {
 
 import { computed, h, reactive, ref } from 'vue';
 
+import { Grip, RotateCw, Settings } from '@vben/icons';
+
 import {
   Button,
   Checkbox,
   DatePicker,
   Descriptions,
+  Drawer,
   Form,
   InputNumber,
   Modal,
+  Pagination,
+  Popover,
   Select,
-  Switch,
+  Table,
   Tag,
+  Tooltip,
   message,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
 import ListPageView from '../../components/list-page-view.vue';
+import { BILLS_BY_STATION, STATION_NAMES } from './stations';
 
 defineOptions({ name: 'ChargeLiquidated' });
 
@@ -59,44 +67,44 @@ interface SeedRow {
   station: string;
 }
 
-interface LiquidatedSettings {
-  dailyRate: number;
-  enabled: boolean;
-  graceDays: number;
-  mode: '按日单利' | '按日复利';
+/** 违约金设置：按电站维护缴费期限与违约日利率 */
+interface StationRule {
+  dayRate: number;
+  id: string;
+  /** 缴费期限（天） */
+  paymentPeriod: number;
+  station: string;
 }
 
 const ORGANIZATION_MAIN = '山西广粤新能源有限公司';
 const ORGANIZATION_TAIYUAN = '山西广粤新能源有限公司太原分公司';
 
-const organizationOptions = [
-  { label: ORGANIZATION_MAIN, value: ORGANIZATION_MAIN },
-  { label: ORGANIZATION_TAIYUAN, value: ORGANIZATION_TAIYUAN },
-];
+const ORGANIZATIONS = [ORGANIZATION_MAIN, ORGANIZATION_TAIYUAN];
 
-/** 电站与结算组织的归属关系，同时用于生成违约金时按组织筛选电站 */
-const stationsByOrg: Record<string, string[]> = {
-  [ORGANIZATION_MAIN]: ['山西和利科技印务有限责任公司', '清众数谷'],
-  [ORGANIZATION_TAIYUAN]: ['太原智造产业园', '晋源物流园'],
-};
+const organizationOptions = ORGANIZATIONS.map((value) => ({
+  label: value,
+  value,
+}));
 
-/** 源站电费账单页出现过的电站待缴金额，用于生成违约金时给出合理的演示金额 */
-const PENDING_PRESET: Record<string, number> = {
-  山西和利科技印务有限责任公司: 20814.82,
-  清众数谷: 5917.64,
-  太原智造产业园: 12086.3,
-  晋源物流园: 4860.65,
-};
+const STATION_HELI = '山西和利科技印务有限责任公司';
+const STATION_QINGZHONG = '清众数谷';
+const STATION_TAIYUAN = '太原智造产业园';
+const STATION_JINYUAN = '晋源物流园';
+
+const DEFAULT_PAYMENT_PERIOD = 100;
+const DEFAULT_DAY_RATE = 0.05;
 
 const AS_OF = dayjs();
 
-function daysBetween(startDate: string) {
+function daysBetween(startDate: string, endDate = AS_OF) {
   if (!startDate) return 0;
-  const diff = AS_OF.startOf('day').diff(dayjs(startDate).startOf('day'), 'day');
+  const diff = endDate
+    .startOf('day')
+    .diff(dayjs(startDate).startOf('day'), 'day');
   return diff > 0 ? diff : 0;
 }
 
-/** 违约金 = 待缴金额 × 违约日利率 × 违约天数 */
+/** 违约金 = 待缴金额 × 违约日利率 ÷ 100 × 违约天数 */
 function penalty(pending: number, dailyRate: number, days: number) {
   return Number(((pending * dailyRate * days) / 100).toFixed(2));
 }
@@ -127,8 +135,8 @@ const PAYMENT_COLOR: Record<PaymentStatus, string> = {
 };
 
 /**
- * 线上首屏为空表（暂无数据）。这里保留少量与源站字段一致的演示数据，
- * 便于验证筛选、查看/编辑、生成违约金等交互；清空筛选或数据后仍显示真实的“暂无数据”。
+ * 线上首屏为空表（暂无数据）。这里保留与源站字段一致的演示数据，
+ * 便于验证筛选、查看/编辑、违约金设置与生成违约金等交互。
  */
 const SEED_ROWS: SeedRow[] = [
   {
@@ -137,9 +145,29 @@ const SEED_ROWS: SeedRow[] = [
     isLiquidated: '是',
     organization: ORGANIZATION_MAIN,
     paymentStatus: '未缴费',
+    pending: 9411.57,
+    startDate: '2026-10-16',
+    station: STATION_HELI,
+  },
+  {
+    billName: '2026年09月电费账单',
+    dailyRate: 0.05,
+    isLiquidated: '是',
+    organization: ORGANIZATION_MAIN,
+    paymentStatus: '未缴费',
+    pending: 4860.65,
+    startDate: '2026-10-16',
+    station: STATION_QINGZHONG,
+  },
+  {
+    billName: '2026年08月电费账单',
+    dailyRate: 0.05,
+    isLiquidated: '是',
+    organization: ORGANIZATION_MAIN,
+    paymentStatus: '未缴费',
     pending: 20814.82,
-    startDate: '2026-07-16',
-    station: '山西和利科技印务有限责任公司',
+    startDate: '2026-09-16',
+    station: STATION_HELI,
   },
   {
     billName: '2026年08月电费账单',
@@ -148,18 +176,8 @@ const SEED_ROWS: SeedRow[] = [
     organization: ORGANIZATION_MAIN,
     paymentStatus: '未缴费',
     pending: 5917.64,
-    startDate: '2026-08-16',
-    station: '清众数谷',
-  },
-  {
-    billName: '2026年08月电费账单',
-    dailyRate: 0.05,
-    isLiquidated: '是',
-    organization: ORGANIZATION_MAIN,
-    paymentStatus: '未缴清',
-    pending: 9411.57,
-    startDate: '2026-08-16',
-    station: '山西和利科技印务有限责任公司',
+    startDate: '2026-09-16',
+    station: STATION_QINGZHONG,
   },
   {
     billName: '2026年08月电费账单',
@@ -168,8 +186,8 @@ const SEED_ROWS: SeedRow[] = [
     organization: ORGANIZATION_TAIYUAN,
     paymentStatus: '未缴清',
     pending: 12086.3,
-    startDate: '2026-08-20',
-    station: '太原智造产业园',
+    startDate: '2026-09-16',
+    station: STATION_TAIYUAN,
   },
   {
     billName: '2026年06月电费账单',
@@ -178,38 +196,38 @@ const SEED_ROWS: SeedRow[] = [
     organization: ORGANIZATION_TAIYUAN,
     paymentStatus: '已缴清',
     pending: 4860.65,
-    startDate: '2026-06-16',
-    station: '晋源物流园',
+    startDate: '2026-07-16',
+    station: STATION_JINYUAN,
   },
   {
     billName: '2026年05月电费账单',
     dailyRate: 0.05,
     isLiquidated: '是',
     organization: ORGANIZATION_MAIN,
-    paymentStatus: '已缴清',
+    paymentStatus: '未缴费',
     pending: 6974.63,
-    startDate: '2026-05-16',
-    station: '清众数谷',
+    startDate: '2026-06-16',
+    station: STATION_QINGZHONG,
   },
   {
-    billName: '2026年09月电费账单',
+    billName: '2026年10月电费账单',
     dailyRate: 0.05,
     isLiquidated: '否',
     organization: ORGANIZATION_MAIN,
     paymentStatus: '未缴费',
-    pending: 4860.65,
+    pending: 5102.88,
     startDate: '',
-    station: '清众数谷',
+    station: STATION_QINGZHONG,
   },
   {
-    billName: '2026年09月电费账单',
+    billName: '2026年10月电费账单',
     dailyRate: 0.05,
     isLiquidated: '否',
     organization: ORGANIZATION_TAIYUAN,
     paymentStatus: '未缴费',
-    pending: 8842.1,
+    pending: 7930.15,
     startDate: '',
-    station: '晋源物流园',
+    station: STATION_JINYUAN,
   },
 ];
 
@@ -218,7 +236,10 @@ function createRows(): LiquidatedRow[] {
     const days = item.isLiquidated === '是' ? daysBetween(item.startDate) : 0;
     return {
       ...item,
-      amount: penalty(item.pending, item.dailyRate, days),
+      amount:
+        item.isLiquidated === '是'
+          ? penalty(item.pending, item.dailyRate, days)
+          : 0,
       days,
       id: index + 1,
     };
@@ -372,127 +393,249 @@ const config = computed<ListPageConfig>(() => ({
   ],
 }));
 
-/** 违约金设置 */
-const settings = reactive<LiquidatedSettings>({
-  dailyRate: 0.05,
-  enabled: true,
-  graceDays: 15,
-  mode: '按日单利',
-});
+/** 违约金设置：按电站维护缴费期限与违约日利率 */
 const settingsOpen = ref(false);
-/** 弹窗草稿：InputNumber 清空时为 null，保存时再收敛为数值 */
-const settingsForm = reactive<{
-  dailyRate: any;
-  enabled: boolean;
-  graceDays: any;
-  mode: '按日单利' | '按日复利';
-}>({ ...settings });
+const settingCurrent = ref(1);
+const settingPageSize = ref(10);
+const settingTableSize = ref<'middle' | 'small'>('small');
+const editingId = ref<null | string>(null);
+const editDraft = reactive<{ dayRate: any; paymentPeriod: any }>({
+  dayRate: DEFAULT_DAY_RATE,
+  paymentPeriod: DEFAULT_PAYMENT_PERIOD,
+});
 
-function openSettings() {
-  Object.assign(settingsForm, settings);
-  settingsOpen.value = true;
+function createStationRules(): StationRule[] {
+  return STATION_NAMES.map((station, index) => ({
+    dayRate: DEFAULT_DAY_RATE,
+    id: `rule-${index + 1}`,
+    paymentPeriod: DEFAULT_PAYMENT_PERIOD,
+    station,
+  }));
 }
 
-function submitSettings() {
-  if (!(Number(settingsForm.dailyRate) > 0)) {
-    message.warning('违约日利率必须大于 0');
+const stationRules = ref<StationRule[]>(createStationRules());
+
+const pagedRules = computed(() => {
+  const start = (settingCurrent.value - 1) * settingPageSize.value;
+  return stationRules.value.slice(start, start + settingPageSize.value);
+});
+
+const SETTING_COLUMNS: TableColumnsType = [
+  { dataIndex: 'station', ellipsis: true, key: 'station', title: '电站' },
+  {
+    dataIndex: 'paymentPeriod',
+    key: 'paymentPeriod',
+    title: '缴费期限（天）',
+    width: 130,
+  },
+  {
+    dataIndex: 'dayRate',
+    key: 'dayRate',
+    title: '违约日利率（%）',
+    width: 130,
+  },
+  { key: 'operation', title: '操作', width: 100 },
+];
+
+const visibleSettingKeys = ref<string[]>([
+  'station',
+  'paymentPeriod',
+  'dayRate',
+  'operation',
+]);
+
+const settingColumns = computed(() =>
+  SETTING_COLUMNS.filter((column) =>
+    visibleSettingKeys.value.includes(String(column.key)),
+  ),
+);
+
+function openSettings() {
+  settingsOpen.value = true;
+  settingCurrent.value = 1;
+  editingId.value = null;
+}
+
+function startEdit(rule: any) {
+  editingId.value = rule.id;
+  editDraft.paymentPeriod = rule.paymentPeriod;
+  editDraft.dayRate = rule.dayRate;
+}
+
+function cancelEdit() {
+  editingId.value = null;
+}
+
+function saveRule(rule: any) {
+  const paymentPeriod = Number(editDraft.paymentPeriod);
+  const dayRate = Number(editDraft.dayRate);
+  if (!Number.isInteger(paymentPeriod) || paymentPeriod < 0) {
+    message.warning('缴费期限需为不小于 0 的整数');
     return;
   }
-  if (Number(settingsForm.graceDays) < 0) {
-    message.warning('宽限期不能小于 0 天');
+  if (!(dayRate >= 0)) {
+    message.warning('违约日利率不能小于 0');
     return;
   }
-  settings.dailyRate = Number(settingsForm.dailyRate);
-  settings.graceDays = Number(settingsForm.graceDays);
-  settings.enabled = settingsForm.enabled;
-  settings.mode = settingsForm.mode;
-  settingsOpen.value = false;
-  message.success('违约金设置已保存');
+  stationRules.value = stationRules.value.map((item) =>
+    item.id === rule.id ? { ...item, dayRate, paymentPeriod } : item,
+  );
+  editingId.value = null;
+  message.success('保存成功！');
+}
+
+function refreshSettings() {
+  stationRules.value = createStationRules();
+  editingId.value = null;
+}
+
+function toggleSettingDensity() {
+  settingTableSize.value =
+    settingTableSize.value === 'small' ? 'middle' : 'small';
+}
+
+function resetSettingColumns() {
+  visibleSettingKeys.value = [
+    'station',
+    'paymentPeriod',
+    'dayRate',
+    'operation',
+  ];
+}
+
+function handleSettingPageChange(page: number) {
+  settingCurrent.value = page;
+  editingId.value = null;
+}
+
+function handleSettingSizeChange(_page: number, size: number) {
+  settingPageSize.value = size;
+  settingCurrent.value = 1;
+  editingId.value = null;
+}
+
+function ruleForStation(station?: string) {
+  return stationRules.value.find((rule) => rule.station === station);
 }
 
 /** 生成违约金 */
 const generateOpen = ref(false);
+const generateFormRef = ref<FormInstance>();
 const generateForm = reactive<{
-  dailyRate: any;
-  month: any;
-  organization: string | undefined;
+  billName: string | undefined;
+  dayRate: any;
+  startDate: any;
+  station: string | undefined;
 }>({
-  dailyRate: settings.dailyRate,
-  month: dayjs().subtract(1, 'month'),
-  organization: undefined,
+  billName: undefined,
+  dayRate: DEFAULT_DAY_RATE,
+  startDate: null,
+  station: undefined,
 });
 
-function openGenerate() {
-  generateForm.organization = undefined;
-  generateForm.month = dayjs().subtract(1, 'month');
-  generateForm.dailyRate = settings.dailyRate;
-  generateOpen.value = true;
+const stationOptions = STATION_NAMES.map((name) => ({
+  label: name,
+  value: name,
+}));
+
+const stationBills = computed(() =>
+  generateForm.station ? BILLS_BY_STATION[generateForm.station] ?? [] : [],
+);
+
+const billOptions = computed(() =>
+  stationBills.value.map((bill) => ({
+    label: bill.billName,
+    value: bill.billName,
+  })),
+);
+
+const selectedBill = computed(() =>
+  stationBills.value.find((bill) => bill.billName === generateForm.billName),
+);
+
+const pendingText = computed(() =>
+  selectedBill.value
+    ? `${Number(selectedBill.value.pending).toFixed(2)}元`
+    : '-',
+);
+
+const generateRules: Record<string, Rule[]> = {
+  billName: [{ message: '请选择账单名称', required: true, trigger: 'change' }],
+  dayRate: [{ message: '请输入违约日利率', required: true, trigger: 'blur' }],
+  startDate: [{ message: '请选择违约开始日期', required: true, trigger: 'change' }],
+};
+
+function filterStation(input: string, option: any) {
+  return String(option?.label ?? '').includes(input);
 }
 
-function handleGenerate() {
-  const organization = generateForm.organization;
-  const month = generateForm.month;
-  if (!organization) {
-    message.warning('请选择结算组织');
-    return;
-  }
-  if (!month) {
-    message.warning('请选择账单期间');
-    return;
-  }
-  if (!(Number(generateForm.dailyRate) > 0)) {
-    message.warning('违约日利率必须大于 0');
-    return;
-  }
-  const rate = Number(generateForm.dailyRate);
+function openGenerate() {
+  generateForm.station = undefined;
+  generateForm.billName = undefined;
+  generateForm.startDate = null;
+  generateForm.dayRate = DEFAULT_DAY_RATE;
+  generateOpen.value = true;
+  generateFormRef.value?.clearValidate();
+}
 
-  if (!settings.enabled) {
-    message.warning('违约金计算已关闭，请先在违约金设置中启用');
+function handleStationChange(value: any) {
+  const station = typeof value === 'string' ? value : undefined;
+  generateForm.billName = undefined;
+  generateForm.dayRate = ruleForStation(station)?.dayRate ?? DEFAULT_DAY_RATE;
+}
+
+async function submitGenerate() {
+  try {
+    await generateFormRef.value?.validate();
+  } catch {
     return;
   }
 
-  const billName = `${month.format('YYYY年MM月')}电费账单`;
-  const startDate = month
-    .add(1, 'month')
-    .startOf('month')
-    .add(Number(settings.graceDays), 'day')
-    .format('YYYY-MM-DD');
+  const station = generateForm.station;
+  const bill = selectedBill.value;
+  if (!station || !bill) return;
+
+  const dayRate = Number(generateForm.dayRate);
+  if (!(dayRate >= 0)) {
+    message.warning('违约日利率不能小于 0');
+    return;
+  }
+
+  const startDate = generateForm.startDate.format('YYYY-MM-DD');
+  if (dayjs(startDate).startOf('day').isAfter(dayjs().startOf('day'))) {
+    message.warning('违约开始日期不能晚于今天');
+    return;
+  }
+
+  if (
+    rows.value.some(
+      (row) => row.station === station && row.billName === bill.billName,
+    )
+  ) {
+    message.warning('该账单已生成违约金，请勿重复生成');
+    return;
+  }
+
   const days = daysBetween(startDate);
-  const stations = stationsByOrg[organization] ?? [];
-  let nextId = Math.max(0, ...rows.value.map((row) => row.id)) + 1;
-
-  const created: LiquidatedRow[] = [];
-  stations.forEach((station) => {
-    const duplicated = rows.value.some(
-      (row) => row.station === station && row.billName === billName,
-    );
-    if (duplicated) return;
-    const pending = PENDING_PRESET[station] ?? 0;
-    const isLiquidated: YesNo = days > 0 ? '是' : '否';
-    created.push({
-      amount: isLiquidated === '是' ? penalty(pending, rate, days) : 0,
-      billName,
-      dailyRate: rate,
-      days: isLiquidated === '是' ? days : 0,
+  const nextId = Math.max(0, ...rows.value.map((row) => row.id)) + 1;
+  rows.value = [
+    {
+      amount: penalty(bill.pending, dayRate, days),
+      billName: bill.billName,
+      dailyRate: dayRate,
+      days,
       id: nextId,
-      isLiquidated,
-      organization,
+      isLiquidated: '是',
+      organization: ORGANIZATION_MAIN,
       paymentStatus: '未缴费',
-      pending,
-      startDate: isLiquidated === '是' ? startDate : '',
+      pending: bill.pending,
+      startDate,
       station,
-    });
-    nextId += 1;
-  });
-
-  if (created.length === 0) {
-    message.warning(`${billName} 已生成过违约金，请勿重复生成`);
-    return;
-  }
-
-  rows.value = [...created, ...rows.value];
+    },
+    ...rows.value,
+  ];
   generateOpen.value = false;
-  message.success(`已生成 ${created.length} 条违约金记录`);
+  message.success('保存成功！');
 }
 
 /** 查看 */
@@ -506,27 +649,28 @@ function openView(row: LiquidatedRow) {
 
 function editFromView() {
   if (!viewing.value) return;
+  const target = viewing.value;
   viewOpen.value = false;
-  openEdit(viewing.value);
+  openEdit(target);
 }
 
 /** 编辑 */
 const editOpen = ref(false);
-const editingId = ref<number | null>(null);
+const editingRowId = ref<null | number>(null);
 const editForm = reactive<{
   dailyRate: any;
   isLiquidated: YesNo;
   paymentStatus: PaymentStatus;
   startDate: any;
 }>({
-  dailyRate: settings.dailyRate,
+  dailyRate: DEFAULT_DAY_RATE,
   isLiquidated: '否',
   paymentStatus: '未缴费',
   startDate: null,
 });
 
 function openEdit(row: LiquidatedRow) {
-  editingId.value = row.id;
+  editingRowId.value = row.id;
   editForm.dailyRate = row.dailyRate;
   editForm.isLiquidated = row.isLiquidated;
   editForm.paymentStatus = row.paymentStatus;
@@ -535,7 +679,7 @@ function openEdit(row: LiquidatedRow) {
 }
 
 function submitEdit() {
-  const row = rows.value.find((item) => item.id === editingId.value);
+  const row = rows.value.find((item) => item.id === editingRowId.value);
   if (!row) return;
 
   if (editForm.isLiquidated === '是' && !editForm.startDate) {
@@ -552,14 +696,14 @@ function submitEdit() {
       ? editForm.startDate.format('YYYY-MM-DD')
       : '';
   const days = editForm.isLiquidated === '是' ? daysBetween(startDate) : 0;
-  const rate = Number(editForm.dailyRate);
+  const dailyRate = Number(editForm.dailyRate);
   const updated: LiquidatedRow = {
     ...row,
     amount:
       editForm.isLiquidated === '是'
-        ? penalty(row.pending, rate, days)
+        ? penalty(row.pending, dailyRate, days)
         : 0,
-    dailyRate: rate,
+    dailyRate,
     days,
     isLiquidated: editForm.isLiquidated,
     paymentStatus: editForm.paymentStatus,
@@ -681,94 +825,180 @@ function resetColumnSetting() {
       @toolbar-action="handleToolbarAction"
     />
 
-    <Modal
+    <!-- 违约金设置：按电站维护缴费期限与违约日利率 -->
+    <Drawer
       v-model:open="settingsOpen"
-      :width="520"
-      cancel-text="取消"
-      ok-text="保存"
+      :body-style="{ padding: '24px' }"
+      :width="'min(800px, 100vw)'"
+      placement="right"
       title="违约金设置"
-      @ok="submitSettings"
     >
-      <p class="text-muted-foreground mb-4 text-sm">
-        设置逾期账单的违约金计算规则，设置后对生成违约金与手工调整生效。
-      </p>
-      <Form :label-col="{ span: 7 }" layout="horizontal" :wrapper-col="{ span: 16 }">
-        <Form.Item label="计算方式">
-          <Select
-            v-model:value="settingsForm.mode"
-            :options="[
-              { label: '按日单利', value: '按日单利' },
-              { label: '按日复利', value: '按日复利' },
-            ]"
-          />
-        </Form.Item>
-        <Form.Item label="违约日利率">
-          <InputNumber
-            v-model:value="settingsForm.dailyRate"
-            :min="0"
-            :precision="2"
-            :step="0.01"
-            addon-after="%"
-            class="w-full"
-          />
-        </Form.Item>
-        <Form.Item label="宽限期">
-          <InputNumber
-            v-model:value="settingsForm.graceDays"
-            :min="0"
-            :precision="0"
-            addon-after="天"
-            class="w-full"
-          />
-        </Form.Item>
-        <Form.Item label="启用违约金计算">
-          <Switch v-model:checked="settingsForm.enabled" />
-          <span class="text-muted-foreground ml-2 text-sm">
-            {{ settingsForm.enabled ? '已启用' : '已关闭' }}
-          </span>
-        </Form.Item>
-      </Form>
-    </Modal>
+      <div class="mb-2 flex items-center justify-end gap-1">
+        <Tooltip title="刷新">
+          <Button type="text" @click="refreshSettings">
+            <RotateCw class="size-4" />
+          </Button>
+        </Tooltip>
+        <Tooltip title="密度">
+          <Button type="text" @click="toggleSettingDensity">
+            <Grip class="size-4" />
+          </Button>
+        </Tooltip>
+        <Popover placement="bottomRight" trigger="click">
+          <template #content>
+            <div class="w-44">
+              <div class="mb-2 flex items-center justify-between">
+                <span class="text-sm font-medium">列展示</span>
+                <Button
+                  class="!px-0"
+                  size="small"
+                  type="link"
+                  @click="resetSettingColumns"
+                >
+                  重置
+                </Button>
+              </div>
+              <Checkbox.Group
+                v-model:value="visibleSettingKeys"
+                class="flex flex-col gap-2"
+              >
+                <Checkbox value="station">电站</Checkbox>
+                <Checkbox value="paymentPeriod">缴费期限（天）</Checkbox>
+                <Checkbox value="dayRate">违约日利率（%）</Checkbox>
+                <Checkbox value="operation">操作</Checkbox>
+              </Checkbox.Group>
+            </div>
+          </template>
+          <Button title="列设置" type="text">
+            <Settings class="size-4" />
+          </Button>
+        </Popover>
+      </div>
 
+      <Table
+        :columns="settingColumns"
+        :data-source="pagedRules"
+        :locale="{ emptyText: '暂无数据' }"
+        :pagination="false"
+        :row-key="'id'"
+        :scroll="{ x: 520 }"
+        :size="settingTableSize"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'paymentPeriod'">
+            <InputNumber
+              v-if="editingId === record.id"
+              v-model:value="editDraft.paymentPeriod"
+              :min="0"
+              :precision="0"
+              class="w-full"
+              size="small"
+            />
+            <span v-else>{{ record.paymentPeriod }}</span>
+          </template>
+          <template v-else-if="column.key === 'dayRate'">
+            <InputNumber
+              v-if="editingId === record.id"
+              v-model:value="editDraft.dayRate"
+              :min="0"
+              :precision="2"
+              :step="0.01"
+              class="w-full"
+              size="small"
+            />
+            <span v-else>{{ Number(record.dayRate).toFixed(2) }}</span>
+          </template>
+          <template v-else-if="column.key === 'operation'">
+            <template v-if="editingId === record.id">
+              <Button size="small" type="link" @click="saveRule(record)">
+                保存
+              </Button>
+              <Button size="small" type="link" @click="cancelEdit">
+                取消
+              </Button>
+            </template>
+            <Button v-else size="small" type="link" @click="startEdit(record)">
+              编辑
+            </Button>
+          </template>
+        </template>
+      </Table>
+
+      <div class="mt-4 flex justify-end">
+        <Pagination
+          :current="settingCurrent"
+          :page-size="settingPageSize"
+          :page-size-options="['10', '20', '50']"
+          :show-size-changer="true"
+          :show-total="
+            (total: number, range: number[]) =>
+              `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`
+          "
+          :total="stationRules.length"
+          @change="handleSettingPageChange"
+          @show-size-change="handleSettingSizeChange"
+        />
+      </div>
+    </Drawer>
+
+    <!-- 生成违约金：选择电站与账单，填写违约开始日期与日利率 -->
     <Modal
       v-model:open="generateOpen"
-      :width="560"
+      :mask-closable="false"
+      :width="'min(800px, 94vw)'"
       cancel-text="取消"
-      ok-text="生成"
+      ok-text="确定"
       title="生成违约金"
-      @ok="handleGenerate"
+      @ok="submitGenerate"
     >
-      <p class="text-muted-foreground mb-4 text-sm">
-        按结算组织与账单期间生成违约金记录；账单次月起超过宽限期仍未缴清的账单会计入违约。
-      </p>
-      <Form :label-col="{ span: 6 }" layout="horizontal" :wrapper-col="{ span: 17 }">
-        <Form.Item label="结算组织" required>
+      <Form
+        ref="generateFormRef"
+        :label-col="{ span: 6 }"
+        :model="generateForm"
+        :rules="generateRules"
+        :wrapper-col="{ span: 18 }"
+        class="pt-2"
+        label-align="left"
+        layout="horizontal"
+        @submit.prevent
+      >
+        <Form.Item label="电站名称" name="station">
           <Select
-            v-model:value="generateForm.organization"
-            :options="organizationOptions"
+            v-model:value="generateForm.station"
+            :filter-option="filterStation"
+            :options="stationOptions"
+            allow-clear
+            placeholder="请选择电站"
+            show-search
+            @change="handleStationChange"
+          />
+        </Form.Item>
+        <Form.Item label="账单名称" name="billName">
+          <Select
+            v-model:value="generateForm.billName"
+            :options="billOptions"
             placeholder="请选择"
           />
         </Form.Item>
-        <Form.Item label="账单期间" required>
+        <Form.Item label="待缴金额">
+          <span>{{ pendingText }}</span>
+        </Form.Item>
+        <Form.Item label="违约开始日期" name="startDate">
           <DatePicker
-            v-model:value="generateForm.month"
+            v-model:value="generateForm.startDate"
             class="w-full"
-            picker="month"
-            placeholder="请选择月份"
+            placeholder="请选择"
           />
         </Form.Item>
-        <Form.Item label="违约日利率">
+        <Form.Item label="违约日利率" name="dayRate">
           <InputNumber
-            v-model:value="generateForm.dailyRate"
+            v-model:value="generateForm.dayRate"
             :min="0"
             :precision="2"
             :step="0.01"
             addon-after="%"
             class="w-full"
           />
-        </Form.Item>
-        <Form.Item label="宽限期">
-          <span>{{ settings.graceDays }} 天（取自违约金设置）</span>
         </Form.Item>
       </Form>
     </Modal>
@@ -776,7 +1006,7 @@ function resetColumnSetting() {
     <Modal
       v-model:open="viewOpen"
       :footer="null"
-      :width="760"
+      :width="'min(760px, 94vw)'"
       title="违约金详情"
     >
       <Descriptions v-if="viewing" :column="2" bordered size="small">
@@ -824,13 +1054,14 @@ function resetColumnSetting() {
 
     <Modal
       v-model:open="editOpen"
-      :width="560"
+      :mask-closable="false"
+      :width="'min(600px, 94vw)'"
       cancel-text="取消"
       ok-text="保存"
       title="编辑违约金"
       @ok="submitEdit"
     >
-      <Form :label-col="{ span: 6 }" layout="horizontal" :wrapper-col="{ span: 17 }">
+      <Form :label-col="{ span: 7 }" layout="horizontal" :wrapper-col="{ span: 16 }">
         <Form.Item label="违约开始日期">
           <DatePicker
             v-model:value="editForm.startDate"
@@ -929,3 +1160,4 @@ function resetColumnSetting() {
   }
 }
 </style>
+

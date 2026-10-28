@@ -586,7 +586,6 @@ const scrollX = computed(
 const config = computed<ListPageConfig>(() => ({
   columns: columns.value,
   filters,
-  headerActions: [{ key: 'create', label: '新建', type: 'primary' }],
   pageSize: 10,
   rowActions,
   rowKey: 'id',
@@ -594,7 +593,10 @@ const config = computed<ListPageConfig>(() => ({
   scrollX: scrollX.value,
   selectable: true,
   title: '上网电量结算统计',
-  toolbarActions: [{ key: 'batch-confirm', label: '批量确认' }],
+  toolbarActions: [
+    { key: 'create', label: '新建', type: 'primary' },
+    { key: 'batch-confirm', label: '批量确认' },
+  ],
 }));
 
 function nextId() {
@@ -634,6 +636,11 @@ function handleRowAction(key: string, row: OngridRow) {
 }
 
 function handleToolbarAction(key: string, selected: OngridRow[]) {
+  if (key === 'create') {
+    openEditor();
+    return;
+  }
+
   if (key !== 'batch-confirm') return;
 
   if (selected.length === 0) {
@@ -657,12 +664,6 @@ function handleToolbarAction(key: string, selected: OngridRow[]) {
     },
     title: '批量确认',
   });
-}
-
-function handleHeaderAction(key: string) {
-  if (key === 'create') {
-    openEditor();
-  }
 }
 
 /* ------------------------------ 新建 / 编辑弹窗 ----------------------------- */
@@ -705,10 +706,7 @@ const formDiffRatio = computed(() =>
 
 const rules: Record<string, any[]> = {
   month: [{ message: '请选择统计月份', required: true, trigger: 'change' }],
-  settlementOrg: [
-    { message: '请选择结算组织', required: true, trigger: 'change' },
-  ],
-  station: [{ message: '请选择电站', required: true, trigger: 'change' }],
+  station: [{ message: '请选择电站名称', required: true, trigger: 'change' }],
   totalEnergy: [
     { message: '请输入合计电量', required: true, trigger: 'change' },
   ],
@@ -935,7 +933,6 @@ function handleRefresh() {
   <div class="ongrid-page">
     <ListPageView
       :config="config"
-      @action="handleHeaderAction"
       @icon-action="handleIconAction"
       @refresh="handleRefresh"
       @row-action="handleRowAction"
@@ -949,6 +946,7 @@ function handleRefresh() {
       destroy-on-close
       ok-text="保存"
       cancel-text="取消"
+      wrap-class-name="ongrid-editor-modal"
       @ok="handleEditorSubmit"
     >
       <Form
@@ -959,19 +957,11 @@ function handleRefresh() {
         layout="vertical"
       >
         <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-          <Form.Item label="结算组织" name="settlementOrg">
-            <Select
-              v-model:value="formState.settlementOrg"
-              :options="SETTLEMENT_ORGS.map((item) => ({ label: item, value: item }))"
-              placeholder="请选择结算组织"
-            />
-          </Form.Item>
-
-          <Form.Item label="电站" name="station">
+          <Form.Item label="电站名称" name="station">
             <Select
               v-model:value="formState.station"
               :options="STATION_OPTIONS.map((item) => ({ label: item.label, value: item.label }))"
-              placeholder="请选择电站"
+              placeholder="请选择电站名称"
               show-search
               @change="handleStationChange"
             />
@@ -986,16 +976,7 @@ function handleRefresh() {
             />
           </Form.Item>
 
-          <Form.Item label="省份" name="province">
-            <Select
-              v-model:value="formState.province"
-              :options="PROVINCE_OPTIONS.map((item) => ({ label: item, value: item }))"
-              allow-clear
-              placeholder="请选择"
-            />
-          </Form.Item>
-
-          <Form.Item label="合计电量（kWh）" name="totalEnergy">
+          <Form.Item label="合计电量" name="totalEnergy">
             <InputNumber
               v-model:value="formState.totalEnergy"
               :min="0"
@@ -1005,13 +986,33 @@ function handleRefresh() {
             />
           </Form.Item>
 
-          <Form.Item label="供电电量（kWh）" name="supplyEnergy">
+          <Form.Item label="供电电量" name="supplyEnergy">
             <InputNumber
               v-model:value="formState.supplyEnergy"
               :min="0"
               :precision="2"
               class="w-full"
               placeholder="请输入供电电量"
+            />
+          </Form.Item>
+
+          <Form.Item label="合计电费" name="totalFee">
+            <InputNumber
+              v-model:value="formState.totalFee"
+              :min="0"
+              :precision="2"
+              class="w-full"
+              placeholder="请输入合计电费"
+            />
+          </Form.Item>
+
+          <Form.Item label="不含税电费" name="netFee">
+            <InputNumber
+              v-model:value="formState.netFee"
+              :min="0"
+              :precision="2"
+              class="w-full"
+              placeholder="请输入不含税电费"
             />
           </Form.Item>
 
@@ -1042,50 +1043,6 @@ function handleRefresh() {
               :precision="2"
               class="w-full"
               placeholder="请输入上期示数"
-            />
-          </Form.Item>
-
-          <Form.Item label="电厂编号" name="plantCode">
-            <Input
-              v-model:value="formState.plantCode"
-              allow-clear
-              placeholder="请输入电厂编号"
-            />
-          </Form.Item>
-
-          <Form.Item label="合计电费（元）" name="totalFee">
-            <InputNumber
-              v-model:value="formState.totalFee"
-              :min="0"
-              :precision="2"
-              class="w-full"
-              placeholder="请输入合计电费"
-            />
-          </Form.Item>
-
-          <Form.Item label="不含税电费（元）" name="netFee">
-            <InputNumber
-              v-model:value="formState.netFee"
-              :min="0"
-              :precision="2"
-              class="w-full"
-              placeholder="请输入不含税电费"
-            />
-          </Form.Item>
-
-          <Form.Item label="购电方名称" name="buyerName">
-            <Input
-              v-model:value="formState.buyerName"
-              allow-clear
-              placeholder="请输入购电方名称"
-            />
-          </Form.Item>
-
-          <Form.Item label="售电方名称" name="sellerName">
-            <Input
-              v-model:value="formState.sellerName"
-              allow-clear
-              placeholder="请输入售电方名称"
             />
           </Form.Item>
 
@@ -1169,6 +1126,20 @@ function handleRefresh() {
 
   .ongrid-page :deep(.ant-form-item-label > label) {
     white-space: nowrap;
+  }
+}
+</style>
+
+<style>
+/* 弹窗会被 teleport 到 body，样式需挂在 wrapClassName 上 */
+.ongrid-editor-modal .ant-input-number {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .ongrid-editor-modal .ant-modal-body {
+    max-height: 62vh;
+    overflow-y: auto;
   }
 }
 </style>
