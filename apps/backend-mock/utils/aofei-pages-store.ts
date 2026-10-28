@@ -1081,7 +1081,10 @@ export const aofeiAccountRows: AofeiAccountRow[] = PERSONS.map((person, i) => ({
   fullName: person,
   id: `acc-${pad(i + 1, 3)}`,
   phone: `139${pad(58000000 + i * 222222, 8)}`,
-  roleName: pick(['超级管理员', '运维人员', '财务人员'], i),
+  roleName: pick(
+    ['系统管理员', '基本角色', '小程序用户', '全部权限角色', '仅发电量角色'],
+    i,
+  ),
   siteUuid: pick(POWERSTATIONS, i).name,
   state: i % 5 === 4 ? '1' : '0',
   tenantName: pick(ORGANS, i),
@@ -1100,10 +1103,11 @@ export interface AofeiRoleRow {
 }
 
 export const aofeiRoleRows: AofeiRoleRow[] = [
-  { code: 'ROLE-001', createTime: '2023-01-10 09:00:00', id: 'role-001', name: '超级管理员', remark: '拥有全部权限' },
-  { code: 'ROLE-002', createTime: '2023-03-21 14:30:00', id: 'role-002', name: '运维人员', remark: '电站运维相关权限' },
-  { code: 'ROLE-003', createTime: '2023-06-05 10:00:00', id: 'role-003', name: '财务人员', remark: '电费与账单权限' },
-  { code: 'ROLE-004', createTime: '2024-01-18 16:20:00', id: 'role-004', name: '只读用户', remark: '仅查看权限' },
+  { code: 'ROLE-001', createTime: '2023-01-10 09:00:00', id: 'role-001', name: '系统管理员', remark: '拥有全部权限' },
+  { code: 'ROLE-002', createTime: '2023-03-21 14:30:00', id: 'role-002', name: '基本角色', remark: '基础业务权限' },
+  { code: 'ROLE-003', createTime: '2023-06-05 10:00:00', id: 'role-003', name: '小程序用户', remark: '小程序访问权限' },
+  { code: 'ROLE-004', createTime: '2024-01-18 16:20:00', id: 'role-004', name: '全部权限角色', remark: '拥有全部权限' },
+  { code: 'ROLE-005', createTime: '2024-02-18 16:20:00', id: 'role-005', name: '仅发电量角色', remark: '仅查看发电量' },
 ];
 
 // ---------------------------------------------------------------- 日志

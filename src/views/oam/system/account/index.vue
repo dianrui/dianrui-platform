@@ -15,6 +15,8 @@ import {
   Modal,
   Select,
   Table,
+  TabPane,
+  Tabs,
 } from 'ant-design-vue';
 
 import { getPowerstationList } from '#/api/oam/powerstation/device';
@@ -67,6 +69,16 @@ const accountRules: Record<string, any> = {
   state: [{ message: '请选择状态', required: true, trigger: 'change' }],
   username: [{ message: '请输入登陆账号', required: true, trigger: 'blur' }],
 };
+
+const ROLE_TABS = [
+  '系统管理员',
+  '基本角色',
+  '小程序用户',
+  '全部权限角色',
+  '仅发电量角色',
+];
+
+const roleFilter = ref(ROLE_TABS[0]);
 
 const filters = reactive<{
   fullName: string;
@@ -168,6 +180,7 @@ async function fetchRows() {
       fullName: filters.fullName.trim() || undefined,
       pageSize: pagination.pageSize,
       phone: filters.phone.trim() || undefined,
+      roleName: roleFilter.value || undefined,
       siteUuid: filters.siteUuid,
       state: filters.state,
     });
@@ -179,6 +192,12 @@ async function fetchRows() {
 }
 
 function handleSearch() {
+  pagination.current = 1;
+  fetchRows();
+}
+
+function handleRoleChange(key: number | string) {
+  roleFilter.value = String(key);
   pagination.current = 1;
   fetchRows();
 }
@@ -391,6 +410,14 @@ onMounted(async () => {
         <Button type="primary" @click="handleCreate">新建账号</Button>
       </TableToolbar>
     </template>
+
+      <Tabs
+        :active-key="roleFilter"
+        class="account-role-tabs"
+        @change="handleRoleChange"
+      >
+        <TabPane v-for="role in ROLE_TABS" :key="role" :tab="role" />
+      </Tabs>
 
       <Table
         :columns="columns"
@@ -680,4 +707,11 @@ onMounted(async () => {
     padding: 16px;
   }
 }
-</style>
+
+.account-role-tabs {
+  margin-bottom: 12px;
+}
+
+.account-role-tabs :deep(.ant-tabs-nav) {
+  margin-bottom: 0;
+}</style>

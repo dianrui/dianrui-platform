@@ -111,6 +111,7 @@ export namespace SystemApi {
     fullName?: string;
     pageSize: number;
     phone?: string;
+    roleName?: string;
     siteUuid?: string;
     state?: string;
     username?: string;

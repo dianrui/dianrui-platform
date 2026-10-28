@@ -29,6 +29,11 @@ export default eventHandler(async (event) => {
     const v = String(body.phone).toLowerCase();
     list = list.filter((r) => String(r.phone ?? '').toLowerCase().includes(v));
   }
+  if (body.roleName) {
+    list = list.filter(
+      (r) => String(r.roleName ?? '') === String(body.roleName),
+    );
+  }
   if (body.state) {
     list = list.filter((r) => String(r.state) === String(body.state));
   }
