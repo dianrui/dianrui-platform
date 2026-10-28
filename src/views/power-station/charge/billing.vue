@@ -3,7 +3,7 @@ import type { FormInstance } from 'ant-design-vue';
 import type { Rule } from 'ant-design-vue/es/form';
 import type { Dayjs } from 'dayjs';
 
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
 import { Download, Eye, RefreshCw, Trash2 } from '@vben/icons';
@@ -22,8 +22,19 @@ import {
   message,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
+import { useRouter } from 'vue-router';
+
+import BillDocument from './bill-document.vue';
+import {
+  downloadElementAsPdf,
+  downloadPdfBlobsAsZip,
+  elementToPdfBlob,
+  safeFilename,
+} from './energy-pdf';
 
 defineOptions({ name: 'ChargeBilling' });
+
+const router = useRouter();
 
 type BillStatus = '已确认' | '已驳回' | '待确认';
 
@@ -91,6 +102,9 @@ const currentPage = ref(1);
 const pageSize = ref(PAGE_SIZE);
 const detailOpen = ref(false);
 const currentBill = ref<Bill | null>(null);
+const pdfBill = ref<Bill | null>(null);
+const pdfDocRef = ref<HTMLElement>();
+const pdfGenerating = ref(false);
 
 const generateOpen = ref(false);
 const generating = ref(false);
@@ -289,6 +303,14 @@ const bills = ref<Bill[]>(
   sortBills(sourceBills).map((bill, index) => ({ ...bill, id: index + 1 })),
 );
 
+watch(
+  bills,
+  (value) => {
+    sessionStorage.setItem('charge-billing-records', JSON.stringify(value));
+  },
+  { deep: true, immediate: true },
+);
+
 const feePreset: Record<string, [number, number, number, number]> = {
   清众数谷: [0, 1407.63, 2051.07, 1401.95],
   山西和利科技印务有限责任公司: [0, 5595.37, 4830.84, -1014.65],
@@ -457,8 +479,8 @@ function handleRemind(bill: Bill | null) {
 }
 
 function openDetail(bill: Bill) {
-  currentBill.value = bill;
-  detailOpen.value = true;
+  sessionStorage.setItem('bill-detail-record', JSON.stringify(bill));
+  router.push({ name: 'ChargeBillingDetail', params: { id: bill.id } });
 }
 
 function handleDelete(bill: Bill) {
@@ -475,76 +497,83 @@ function handleDelete(bill: Bill) {
   });
 }
 
-function csvCell(value: number | string) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
-}
-
-function downloadBills(list: Bill[], fileName: string) {
-  if (list.length === 0) {
-    message.warning('暂无可下载的账单数据');
+async function downloadBill(bill: Bill) {
+  if (pdfGenerating.value) {
     return;
   }
-
-  const header = [
-    '电站',
-    '结算组织',
-    '月份',
-    '状态',
-    '尖值电费(元)',
-    '峰值电费(元)',
-    '平值电费(元)',
-    '谷值电费(元)',
-    '实缴电费(元)',
-    '客户确认人',
-    '确认时间',
-    '合同约定超时',
-  ];
-  const rows = list.map((bill) => [
-    bill.station,
-    bill.organization,
-    formatMonth(bill.month),
-    bill.status,
-    money(bill.tip),
-    money(bill.peak),
-    money(bill.flat),
-    money(bill.valley),
-    money(bill.total),
-    bill.confirmer,
-    bill.confirmTime,
-    bill.timeout,
-  ]);
-  const content = [header, ...rows]
-    .map((row) => row.map((cell) => csvCell(cell)).join(','))
-    .join('\r\n');
-
-  const blob = new Blob([`\uFEFF${content}`], {
-    type: 'text/csv;charset=utf-8;',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-  message.success(`已开始下载 ${list.length} 条电费账单`);
+  pdfGenerating.value = true;
+  pdfBill.value = bill;
+  try {
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    if (!pdfDocRef.value) {
+      throw new Error('document not ready');
+    }
+    await downloadElementAsPdf(
+      pdfDocRef.value,
+      safeFilename(`${bill.station}-${bill.month}-节能电费账单.pdf`),
+    );
+    message.success('PDF 已开始下载');
+  } catch {
+    message.error('PDF 下载失败');
+  } finally {
+    pdfBill.value = null;
+    pdfGenerating.value = false;
+  }
 }
 
-function handleDownloadAll() {
-  downloadBills(
-    filteredBills.value,
-    `电费账单_${dayjs().format('YYYYMMDD')}.csv`,
-  );
+async function handleDownloadAll() {
+  if (pdfGenerating.value || filteredBills.value.length === 0) {
+    return;
+  }
+  pdfGenerating.value = true;
+  const total = filteredBills.value.length;
+  const items: Array<{ blob: Blob; filename: string }> = [];
+  try {
+    message.loading({
+      content: `正在生成 0/${total} 份电费账单...`,
+      duration: 0,
+      key: 'billing-zip',
+    });
+    for (let index = 0; index < total; index += 1) {
+      const bill = filteredBills.value[index];
+      if (!bill) {
+        continue;
+      }
+      pdfBill.value = bill;
+      await nextTick();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      if (pdfDocRef.value) {
+        items.push({
+          blob: await elementToPdfBlob(pdfDocRef.value),
+          filename: safeFilename(
+            `${bill.station}-${bill.month}-节能电费账单-${index + 1}.pdf`,
+          ),
+        });
+      }
+      if (index % 5 === 0 || index === total - 1) {
+        message.loading({
+          content: `正在生成 ${index + 1}/${total} 份电费账单...`,
+          duration: 0,
+          key: 'billing-zip',
+        });
+      }
+    }
+    await downloadPdfBlobsAsZip(
+      items,
+      `节能电费账单-${dayjs().format('YYYYMMDDHHmm')}.zip`,
+    );
+    message.success({
+      content: `已下载 ${items.length} 份电费账单`,
+      key: 'billing-zip',
+    });
+  } catch {
+    message.error({ content: '一键下载失败', key: 'billing-zip' });
+  } finally {
+    pdfBill.value = null;
+    pdfGenerating.value = false;
+  }
 }
-
-function downloadBill(bill: Bill) {
-  downloadBills(
-    [bill],
-    `电费账单_${bill.station}_${formatMonth(bill.month)}.csv`,
-  );
-}
-
 function openGenerate() {
   generateForm.organization = filters.organization;
   generateForm.station = filters.station;
@@ -602,7 +631,7 @@ async function handleGenerateSubmit() {
     <template #extra>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <Button type="primary" @click="openGenerate">生成电费账单</Button>
-        <Button @click="handleDownloadAll">一键下载</Button>
+        <Button :loading="pdfGenerating" @click="handleDownloadAll">一键下载</Button>
       </div>
     </template>
 
@@ -898,6 +927,9 @@ async function handleGenerateSubmit() {
         </Form.Item>
       </Form>
     </Modal>
+    <div ref="pdfDocRef" class="billing-pdf-host">
+      <BillDocument v-if="pdfBill" :bill="pdfBill" />
+    </div>
   </Page>
 </template>
 
@@ -1003,4 +1035,13 @@ async function handleGenerateSubmit() {
     min-width: 0;
   }
 }
-</style>
+
+.billing-pdf-host {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  z-index: -1;
+  width: 794px;
+  pointer-events: none;
+  background: #fff;
+}</style>

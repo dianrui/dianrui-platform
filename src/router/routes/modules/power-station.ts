@@ -181,6 +181,13 @@ const routes: RouteRecordRaw[] = [
         meta: { order: 2, title: '电费账单' },
       },
       {
+        name: 'ChargeBillingDetail',
+        path: '/Charge/billing/detail/:id',
+        component: () =>
+          import('#/views/power-station/charge/bill-detail.vue'),
+        meta: { hideInMenu: true, title: '节能电费账单详情' },
+      },
+      {
         name: 'ChargeAging',
         path: '/Charge/aging',
         component: chargeAging,
