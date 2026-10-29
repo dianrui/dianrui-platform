@@ -61,7 +61,6 @@ onMounted(() => {
       v-if="
         description ||
         $slots.description ||
-        title ||
         $slots.title ||
         $slots.extra
       "
@@ -74,11 +73,7 @@ onMounted(() => {
       "
     >
       <div class="flex-auto">
-        <slot name="title">
-          <div v-if="title" class="mb-2 flex text-lg font-semibold">
-            {{ title }}
-          </div>
-        </slot>
+        <slot name="title"></slot>
 
         <slot name="description">
           <p v-if="description" class="text-muted-foreground">

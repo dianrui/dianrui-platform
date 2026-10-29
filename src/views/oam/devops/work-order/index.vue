@@ -1270,7 +1270,7 @@ watch(
 </script>
 
 <template>
-  <OamTablePageLayout title="工单管理">
+  <OamTablePageLayout>
     <template #filters>
       <Form class="filter-form" layout="inline">
         <div class="filter-row">

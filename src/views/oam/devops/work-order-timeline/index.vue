@@ -59,7 +59,6 @@ const AUDIT_LABEL_KEYS: Record<string, string> = {
   PendingAudit: 'audit.PendingAudit',
 };
 
-const pageTitle = computed(() => $t('devops.timeline.title'));
 
 const loading = ref(false);
 const events = ref<TimelineApi.TimelineEvent[]>([]);
@@ -448,7 +447,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <OamTablePageLayout :title="pageTitle">
+  <OamTablePageLayout>
     <template #filters>
       <Form class="filter-form" layout="inline">
         <div class="filter-row">
