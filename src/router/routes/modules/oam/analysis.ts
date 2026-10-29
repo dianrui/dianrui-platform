@@ -20,6 +20,7 @@ const routes: RouteRecordRaw[] = [
         path: '/Analysis/powerstation',
         component: () => import('#/views/oam/analysis/powerstation/index.vue'),
         meta: {
+          hideInMenu: true,
           order: 1,
           title: $t('menu.Analysis.AnalysisPowerStation'),
         },
