@@ -673,8 +673,6 @@ onMounted(async () => {
     <div
       class="flex h-full flex-col gap-3 overflow-y-auto pb-2 lg:overflow-hidden"
     >
-      <h1 class="px-1 text-xl font-semibold">电站组串分析</h1>
-
       <div class="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
         <div
           class="flex w-full shrink-0 flex-col rounded-lg bg-white p-4 shadow-sm lg:h-full lg:w-[330px]"

@@ -4,7 +4,7 @@ import type { StationApi } from '#/api/oam/powerstation/station';
 
 import type { TableColumnsType } from 'ant-design-vue';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
@@ -87,7 +87,6 @@ const LEVEL_BY_DESC: Record<string, HealthLevel> = {
 const stationRows = ref<StationApi.StationRow[]>([]);
 const stationLoading = ref(false);
 const stationKeyword = ref('');
-const appliedKeyword = ref('');
 const selectedKeys = ref<string[]>([]);
 const expandedKeys = ref<string[]>([]);
 const treeScrollRef = ref<HTMLElement>();
@@ -216,6 +215,28 @@ const stationTree = computed<StationTreeNode[]>(() => {
   }
   return sorted;
 });
+
+function filterStationNodes(nodes: StationTreeNode[], keyword: string): StationTreeNode[] {
+  if (!keyword) {
+    return nodes;
+  }
+  const result: StationTreeNode[] = [];
+  for (const node of nodes) {
+    if (node.title.toLowerCase().includes(keyword)) {
+      result.push(node);
+      continue;
+    }
+    const children = filterStationNodes(node.children ?? [], keyword);
+    if (children.length > 0) {
+      result.push({ ...node, children });
+    }
+  }
+  return result;
+}
+
+const filteredStationTree = computed(() =>
+  filterStationNodes(stationTree.value, stationKeyword.value.trim().toLowerCase()),
+);
 
 function collectExpandableKeys(nodes: StationTreeNode[]): string[] {
   return nodes.flatMap((node) =>
@@ -406,24 +427,14 @@ function handleTreeSelect(keys: Array<number | string>, info?: any) {
   void loadRows();
 }
 
-/** 左侧电站查询：与电站列表一致，按电站名称走后端查询 */
-function handleStationSearch() {
-  appliedKeyword.value = stationKeyword.value.trim();
+function handleStationRefresh() {
   void loadStations();
+  void loadRows();
 }
 
-function handleStationReset() {
-  stationKeyword.value = '';
-  appliedKeyword.value = '';
-  void loadStations();
-}
-
-/** 清空输入框时直接恢复全量电站列表 */
-function handleStationInputChange(event: any) {
-  if (!event?.target?.value) {
-    handleStationReset();
-  }
-}
+watch(stationKeyword, () => {
+  expandedKeys.value = collectExpandableKeys(filteredStationTree.value);
+});
 
 function handleBatchChange() {
   currentPage.value = 1;
@@ -532,7 +543,6 @@ async function loadStations() {
   try {
     const body = await getStationPage({
       current: 1,
-      name: appliedKeyword.value || undefined,
       pageSize: 500,
     });
     stationRows.value = body?.data ?? [];
@@ -543,10 +553,7 @@ async function loadStations() {
     const selected = stationRows.value.find(
       (station) => station.uuid === selectedStationUuid.value,
     );
-    if (appliedKeyword.value) {
-      // 搜索结果通常很少，全部展开便于挑选
-      expandedKeys.value = collectExpandableKeys(stationTree.value);
-    } else if (selected) {
+    if (selected) {
       expandedKeys.value = ancestorKeysOf(selected);
     }
   }
@@ -590,60 +597,49 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page title="异常组串派单" content-class="!p-4 xl:!p-5">
-    <div class="flex min-h-full flex-col gap-4 lg:flex-row">
-      <section
-        class="bg-card flex min-h-[620px] w-full shrink-0 flex-col rounded-md p-4 lg:w-[330px]"
-      >
-        <div class="mb-3 flex items-center justify-between">
-          <div class="text-base font-semibold">选择电站</div>
-          <div class="flex items-center gap-0.5">
+  <Page content-class="!p-0">
+    <div class="string-health-page">
+      <aside class="string-health-tree">
+        <div class="tree-header">
+          <span class="tree-title">选择电站</span>
+          <div class="tree-actions">
             <Button
               size="small"
               title="刷新"
               type="text"
-              @click="handleStationSearch"
+              @click="handleStationRefresh"
             >
               <RotateCw class="size-4" />
             </Button>
           </div>
         </div>
 
-        <!-- 与电站列表保持一致的筛选交互：按电站名称查询、重置 -->
-        <div class="mb-3 flex items-center gap-2">
-          <Input
-            v-model:value="stationKeyword"
-            allow-clear
-            class="flex-1"
-            placeholder="电站名称"
-            @change="handleStationInputChange"
-            @press-enter="handleStationSearch"
-          >
-            <template #prefix>
-              <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
-            </template>
-          </Input>
-          <Button type="primary" @click="handleStationSearch">查询</Button>
-          <Button @click="handleStationReset">重置</Button>
-        </div>
-
-        <div
-          class="mb-3 rounded bg-muted-foreground/10 px-3 py-2 text-sm text-muted-foreground"
+        <Input
+          v-model:value="stationKeyword"
+          allow-clear
+          class="tree-search"
+          placeholder="请输入查询"
         >
-          异常组串数量：{{ abnormalCount }}
+          <template #prefix>
+            <IconifyIcon class="text-muted-foreground size-4" icon="lucide:search" />
+          </template>
+        </Input>
+
+        <div class="tree-tip">
+          异常组串数量：<b>{{ abnormalCount }}</b> 个
         </div>
 
-        <div ref="treeScrollRef" class="min-h-0 flex-1 overflow-auto">
+        <div ref="treeScrollRef" class="tree-scroll">
           <Spin :spinning="stationLoading">
             <Empty
-              v-if="!stationLoading && stationRows.length === 0"
+              v-if="!stationLoading && filteredStationTree.length === 0"
               description="暂无电站"
             />
             <Tree
               v-else
               v-model:expanded-keys="expandedKeys"
               v-model:selected-keys="selectedKeys"
-              :tree-data="stationTree"
+              :tree-data="filteredStationTree"
               block-node
               class="station-tree"
               show-line
@@ -651,7 +647,7 @@ onMounted(async () => {
             >
               <template #title="node">
                 <span
-                  class="block truncate"
+                  class="tree-node-name"
                   :class="node.isStation ? 'text-sm' : 'text-sm font-medium'"
                   :title="node.title"
                 >
@@ -661,9 +657,8 @@ onMounted(async () => {
             </Tree>
           </Spin>
         </div>
-      </section>
-
-      <div class="flex min-w-0 flex-1 flex-col gap-4">
+      </aside>
+      <div class="string-health-content flex min-w-0 flex-1 flex-col gap-4">
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           <div class="health-card health-card--total">
             <div class="health-card__head">
@@ -1098,4 +1093,98 @@ onMounted(async () => {
     flex: 1;
   }
 }
-</style>
+
+.string-health-page {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+  min-height: calc(100vh - 150px);
+  padding: 16px;
+}
+
+.string-health-tree {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  width: 280px;
+  min-height: calc(100vh - 190px);
+  padding: 12px 12px 8px;
+  background: #fff;
+  border-radius: 6px;
+}
+
+.tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+}
+
+.tree-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #000;
+}
+
+.tree-actions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.tree-search {
+  margin-bottom: 10px;
+}
+
+.tree-tip {
+  padding: 5px 10px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: #fa8c16;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  border-radius: 4px;
+}
+
+.tree-tip b {
+  font-weight: 600;
+  color: #f56c0b;
+}
+
+.tree-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.tree-scroll :deep(.ant-tree) {
+  background: transparent;
+}
+
+.tree-scroll :deep(.ant-tree-node-content-wrapper) {
+  min-width: 0;
+}
+
+.tree-node-name {
+  display: block;
+  min-width: 0;
+  line-height: 1.5;
+  white-space: normal;
+  word-break: break-all;
+}
+
+.string-health-content {
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .string-health-page {
+    flex-direction: column;
+    min-height: auto;
+  }
+
+  .string-health-tree {
+    width: 100%;
+    min-height: 320px;
+  }
+}</style>
