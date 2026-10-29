@@ -6,7 +6,7 @@ import { useAccessStore, useUserStore } from '@vben/stores';
 import { startProgress, stopProgress } from '@vben/utils';
 
 import { accessRoutes, coreRouteNames } from '#/router/routes';
-import { getStoredPlatform } from '#/platforms';
+import { getPlatformHomePath, getStoredPlatform } from '#/platforms';
 import { useAuthStore } from '#/store';
 
 import { generateAccess } from './access';
@@ -47,6 +47,14 @@ function setupCommonGuard(router: Router) {
  */
 function setupAccessGuard(router: Router) {
   router.beforeEach(async (to, from) => {
+    // 国内首页已迁移到运维平台，营账平台旧链接/旧标签回退到电站列表
+    if (
+      getStoredPlatform() === 'charging' &&
+      to.path === '/PowerStation/platformHomepage'
+    ) {
+      return { path: getPlatformHomePath('charging'), replace: true };
+    }
+
     const accessStore = useAccessStore();
     const userStore = useUserStore();
     const authStore = useAuthStore();
@@ -114,13 +122,30 @@ function setupAccessGuard(router: Router) {
     accessStore.setAccessMenus(accessibleMenus);
     accessStore.setAccessRoutes(accessibleRoutes);
     accessStore.setIsAccessChecked(true);
-    const redirectPath = (from.query.redirect ??
-      (to.path === preferences.app.defaultHomePath
-        ? userInfo.homePath || preferences.app.defaultHomePath
-        : to.fullPath)) as string;
+    const fallbackPath = getPlatformHomePath(activePlatform);
+    const redirectPath = (from.query.redirect ?? to.fullPath) as string;
+    const resolved = router.resolve(decodeURIComponent(redirectPath));
+    const targetPlatform = resolved.matched.find(
+      (route) => route.meta?.platform,
+    )?.meta?.platform;
+
+    // 后端 homePath、旧标签或 redirect 参数可能指向已删除/另一平台路由
+    if (
+      resolved.matched.length === 0 ||
+      (targetPlatform && targetPlatform !== activePlatform)
+    ) {
+      if (to.path === fallbackPath) {
+        return true;
+      }
+      return { path: fallbackPath, replace: true };
+    }
+
+    if (resolved.path === to.path) {
+      return true;
+    }
 
     return {
-      ...router.resolve(decodeURIComponent(redirectPath)),
+      ...resolved,
       replace: true,
     };
   });
