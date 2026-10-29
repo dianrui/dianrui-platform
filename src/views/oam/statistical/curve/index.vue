@@ -1,112 +1,413 @@
 <script lang="ts" setup>
 import type { EchartsUIType } from '@vben/plugins/echarts';
+import type { TreeProps } from 'ant-design-vue';
+
+import type { StatisticApi } from '#/api/oam/statistic';
 
 import { computed, onMounted, ref } from 'vue';
 
 import { Page } from '@vben/common-ui';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
-import { Button, DatePicker, Select } from 'ant-design-vue';
+import {
+  Button,
+  Card,
+  DatePicker,
+  message,
+  Select,
+  Spin,
+  Tree,
+} from 'ant-design-vue';
 
-import { getPowerstationList } from '#/api/oam/powerstation/device';
-import { getCurve } from '#/api/oam/statistic';
+import {
+  getGenerationCurve,
+  getSitesByProvince,
+  getStationNumberByProvince,
+} from '#/api/oam/statistic';
 import { $t } from '#/locales';
 
 defineOptions({ name: 'StatisticalCurve' });
 
 const CV = 'statistical.curve';
 
+interface TreeItem {
+  checkable?: boolean;
+  children?: TreeItem[];
+  isLeaf?: boolean;
+  key: string;
+  title: string;
+}
+
 const chartRef = ref<EchartsUIType>();
 const { renderEcharts } = useEcharts(chartRef);
 
-const selectedNames = ref<string[]>([]);
-const selectedDateRange = ref<any>();
-const stations = ref<Array<{ name: string; province?: string }>>([]);
+const treeData = ref<TreeItem[]>([]);
+const checkedKeys = ref<string[]>([]);
+const selectedDate = ref<string>();
+const treeLoading = ref(false);
+const loading = ref(false);
+const siteNameMap = ref<Record<string, string>>({});
+const seriesData = ref<StatisticApi.CurvePoint[][]>([]);
 
-const stationOptions = computed(() => {
-  const groups = new Map<string, Array<{ label: string; value: string }>>();
-  for (const station of stations.value) {
-    const province = station.province || '其他';
-    if (!groups.has(province)) {
-      groups.set(province, []);
+const PALETTE = [
+  '#5B8FF9',
+  '#5AD8A6',
+  '#5D7092',
+  '#F6BD16',
+  '#E8684A',
+  '#6DC8EC',
+  '#9270CA',
+  '#FF9D4D',
+  '#269A99',
+  '#FF99C3',
+];
+
+const selectedOptions = computed(() =>
+  checkedKeys.value.map((key) => ({
+    label: siteNameMap.value[key] ?? key,
+    value: key,
+  })),
+);
+
+function updateTreeChildren(
+  nodes: TreeItem[],
+  key: string,
+  children: TreeItem[],
+): TreeItem[] {
+  return nodes.map((node) =>
+    node.key === key
+      ? { ...node, children }
+      : node.children
+        ? {
+            ...node,
+            children: updateTreeChildren(node.children, key, children),
+          }
+        : node,
+  );
+}
+
+const loadTreeData: TreeProps['loadData'] = async (node: any) => {
+  const province = String(node.key);
+  treeLoading.value = true;
+  try {
+    const sites = (await getSitesByProvince(province)) ?? [];
+    const children: TreeItem[] = sites.map((site) => ({
+      isLeaf: true,
+      key: site.uuid,
+      title: site.name,
+    }));
+    const map = { ...siteNameMap.value };
+    for (const site of sites) {
+      map[site.uuid] = site.name;
     }
-    groups.get(province)!.push({ label: station.name, value: station.name });
+    siteNameMap.value = map;
+    treeData.value = updateTreeChildren(treeData.value, province, children);
+  } finally {
+    treeLoading.value = false;
   }
-  return [...groups.entries()].map(([province, options]) => ({
-    label: `${province} ${options.length}`,
-    options,
-  }));
-});
+};
 
-function renderEmpty() {
-  renderEcharts({
-    series: [],
-    tooltip: { trigger: 'axis' },
-    xAxis: { data: [], type: 'category' },
-    yAxis: { type: 'value' },
-  });
+const handleCheck: TreeProps['onCheck'] = (keys) => {
+  const list = (Array.isArray(keys) ? keys : keys.checked).map(String);
+  if (list.length > 10) {
+    message.warning('最多选择10个电站');
+    return;
+  }
+  checkedKeys.value = list;
+};
+
+const handleSelect: TreeProps['onSelect'] = (keys, info) => {
+  const node = info.node as unknown as TreeItem;
+  if (!node.isLeaf) {
+    return;
+  }
+  const list = (Array.isArray(keys) ? keys : []).map(String);
+  const clicked = list[0] ?? node.key;
+  if (checkedKeys.value.includes(clicked)) {
+    checkedKeys.value = checkedKeys.value.filter((key) => key !== clicked);
+    return;
+  }
+  if (checkedKeys.value.length >= 10) {
+    message.warning('最多选择10个电站');
+    return;
+  }
+  checkedKeys.value = [...checkedKeys.value, clicked];
+};
+
+const handleSelectChange = (value: any) => {
+  const list = (Array.isArray(value) ? value : []).map(String);
+  if (list.length > 10) {
+    message.warning('最多选择10个电站');
+    return;
+  }
+  checkedKeys.value = list;
+};
+
+function today() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
 }
 
-async function load() {
-  const data = await getCurve(selectedNames.value);
-  const days = data?.days ?? [];
-  const series = data?.series ?? [];
-  renderEcharts({
-    legend: {},
-    series: series.map((s) => ({
-      data: s.data,
-      name: s.name,
-      smooth: true,
-      type: 'line',
-    })),
-    tooltip: { trigger: 'axis' },
-    xAxis: { data: days, type: 'category' },
-    yAxis: { type: 'value' },
+async function renderChart() {
+  const list = seriesData.value;
+  if (list.length === 0) {
+    await renderEcharts({ series: [] });
+    return;
+  }
+  const times = [
+    ...new Set(list.flatMap((points) => points.map((point) => point.time))),
+  ].sort((a, b) => a - b);
+  const labels = times.map((time) => String(time));
+
+  const series = list.map((points, index) => {
+    const map = new Map(points.map((point) => [point.time, point.value]));
+    return {
+      color: PALETTE[index % PALETTE.length],
+      data: times.map((time) => map.get(time) ?? null),
+      label: {
+        color: '#595959',
+        formatter: (item: any) =>
+          item.dataIndex % 21 === 20 && item.value !== null
+            ? Number(item.value).toFixed(2)
+            : '',
+        fontSize: 11,
+        position: 'top' as const,
+        show: true,
+      },
+      name: points[0]?.powerStationName ?? '',
+      showSymbol: true,
+      symbolSize: 0,
+      smooth: false,
+      type: 'line' as const,
+    };
   });
+
+  const option: any = {
+    color: PALETTE,
+    grid: { bottom: 40, containLabel: true, left: 8, right: 28, top: 64 },
+    legend: {
+      icon: 'roundRect',
+      itemHeight: 4,
+      itemWidth: 16,
+      left: 0,
+      top: 8,
+      type: 'scroll',
+    },
+    series,
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      axisLabel: { color: '#999', fontSize: 11, hideOverlap: true },
+      axisLine: { lineStyle: { color: '#d1d1d1' } },
+      boundaryGap: false,
+      data: labels,
+      type: 'category',
+    },
+    yAxis: {
+      axisLabel: { color: '#999' },
+      axisLine: { lineStyle: { color: '#d1d1d1', width: 2 }, show: true },
+      name: 'kWh',
+      nameGap: 14,
+      nameTextStyle: { color: '#666' },
+      splitLine: { lineStyle: { color: '#f0f0f0' } },
+      type: 'value',
+    },
+  };
+  await renderEcharts(option);
 }
 
-function handleReset() {
-  selectedNames.value = [];
-  selectedDateRange.value = [];
-  renderEmpty();
+async function handleQuery() {
+  if (checkedKeys.value.length === 0) {
+    message.warning('请选择电站');
+    return;
+  }
+  loading.value = true;
+  try {
+    const data =
+      (await getGenerationCurve({
+        date: selectedDate.value || today(),
+        powerStationUuids: checkedKeys.value,
+      })) ?? [];
+    const merged = data
+      .filter((points) => Array.isArray(points) && points.length > 0)
+      .map((points) => [...points].sort((a, b) => a.time - b.time));
+    seriesData.value = merged;
+    await renderChart();
+    if (merged.length === 0) {
+      message.warning('未查询到发电数据');
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function handleReset() {
+  checkedKeys.value = [];
+  selectedDate.value = undefined;
+  seriesData.value = [];
+  await renderChart();
 }
 
 onMounted(async () => {
-  stations.value = (await getPowerstationList()) ?? [];
-  renderEmpty();
+  const provinces = (await getStationNumberByProvince()) ?? [];
+  treeData.value = provinces
+    .filter((item) => item.stationNumber)
+    .map((item) => ({
+      checkable: false,
+      key: item.province,
+      title: `${item.province} ${item.stationNumber}`,
+    }));
+  await renderChart();
 });
 </script>
 
 <template>
-  <Page auto-content-height>
-    <div class="bg-card flex h-full flex-col rounded-md p-3">
-      <div class="mb-3 flex flex-wrap items-center gap-3">
-        <span class="text-sm">{{ $t(`${CV}.station`) }}</span>
-        <Select
-          v-model:value="selectedNames"
-          allow-clear
-          mode="multiple"
-          :options="stationOptions"
-          :placeholder="$t(`${CV}.stationPlaceholder`)"
-          style="width: 280px"
-        />
-        <span class="text-sm">{{ $t(`${CV}.timeLabel`) }}</span>
-        <DatePicker
-          v-model:value="selectedDateRange"
-          :placeholder="$t(`${CV}.datePlaceholder`)"
-          style="width: 200px"
-          value-format="YYYY-MM-DD"
-        />
-        <Button @click="handleReset">{{ $t(`${CV}.reset`) }}</Button>
-        <Button type="primary" @click="load">{{ $t(`${CV}.query`) }}</Button>
+  <Page :title="$t(`${CV}.title`)" content-class="!bg-[#f0f2f5]">
+    <Card :bordered="false" :body-style="{ padding: '0' }" class="curve-card">
+      <div class="curve-layout">
+        <div class="curve-aside">
+          <div class="curve-aside__title">{{ $t(`${CV}.station`) }}</div>
+          <Select
+            :options="selectedOptions"
+            :placeholder="$t(`${CV}.stationPlaceholder`)"
+            :value="checkedKeys"
+            allow-clear
+            class="curve-aside__select"
+            mode="multiple"
+            show-search
+            @change="handleSelectChange"
+          />
+          <Spin :spinning="treeLoading">
+            <Tree
+              :checked-keys="checkedKeys"
+              :height="600"
+              :load-data="loadTreeData"
+              :tree-data="treeData"
+              checkable
+              show-line
+              @check="handleCheck"
+              @select="handleSelect"
+            />
+          </Spin>
+        </div>
+
+        <div class="curve-main">
+          <div class="curve-toolbar">
+            <span class="curve-toolbar__label">{{ $t(`${CV}.timeLabel`) }}</span>
+            <DatePicker
+              v-model:value="selectedDate"
+              :placeholder="$t(`${CV}.datePlaceholder`)"
+              class="curve-toolbar__date"
+              value-format="YYYY-MM-DD"
+            />
+            <Button @click="handleReset">{{ $t(`${CV}.reset`) }}</Button>
+            <Button :loading="loading" type="primary" @click="handleQuery">
+              {{ $t(`${CV}.query`) }}
+            </Button>
+          </div>
+
+          <Spin :spinning="loading">
+            <div class="curve-chart">
+              <EchartsUI ref="chartRef" height="500px" />
+            </div>
+          </Spin>
+
+          <div class="curve-tips">
+            <p>1. {{ $t(`${CV}.tip1`) }}</p>
+            <p>2. {{ $t(`${CV}.tip2`) }}</p>
+          </div>
+        </div>
       </div>
-      <div class="min-h-0 flex-1">
-        <EchartsUI ref="chartRef" height="100%" />
-      </div>
-      <div class="text-muted-foreground mt-2 text-xs">
-        <p>1. {{ $t(`${CV}.tip1`) }}</p>
-        <p>2. {{ $t(`${CV}.tip2`) }}</p>
-      </div>
-    </div>
+    </Card>
   </Page>
 </template>
+
+<style scoped>
+.curve-card {
+  border-radius: 8px;
+}
+
+.curve-layout {
+  display: flex;
+  align-items: stretch;
+  min-height: 640px;
+}
+
+.curve-aside {
+  flex: 0 0 336px;
+  width: 336px;
+  padding: 24px;
+  border-right: 1px solid #f0f0f0;
+}
+
+.curve-aside__title {
+  margin-bottom: 16px;
+  font-size: 16px;
+  font-weight: 500;
+  color: rgb(0 0 0 / 88%);
+}
+
+.curve-aside__select {
+  width: 100%;
+  min-width: 220px;
+  margin-bottom: 16px;
+}
+
+.curve-main {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 24px;
+}
+
+.curve-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.curve-toolbar__label {
+  color: rgb(0 0 0 / 45%);
+}
+
+.curve-toolbar__date {
+  width: 180px;
+}
+
+.curve-chart {
+  margin-top: 20px;
+}
+
+.curve-tips {
+  margin-top: 16px;
+  font-size: 12px;
+  color: #999;
+}
+
+.curve-tips p {
+  margin-bottom: 5px;
+}
+
+@media (max-width: 768px) {
+  .curve-layout {
+    flex-direction: column;
+  }
+
+  .curve-aside {
+    flex: 1 1 auto;
+    width: 100%;
+    padding: 16px;
+    border-right: none;
+    border-bottom: 1px solid #f0f0f0;
+  }
+
+  .curve-main {
+    padding: 16px;
+  }
+
+  .curve-toolbar__date {
+    width: 100%;
+  }
+}
+</style>

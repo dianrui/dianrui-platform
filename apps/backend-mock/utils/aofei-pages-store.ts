@@ -14,7 +14,7 @@ function pick<T>(arr: T[], i: number): T {
   return arr[i % arr.length]!;
 }
 
-const PROVINCES = [
+export const PROVINCES = [
   { province: '浙江省', city: '杭州市', district: '滨江区' },
   { province: '浙江省', city: '宁波市', district: '慈溪市' },
   { province: '江苏省', city: '苏州市', district: '工业园区' },
@@ -28,6 +28,12 @@ const PROVINCES = [
 ];
 
 const PERSONS = ['张伟', '王芳', '李强', '刘洋', '陈静', '杨帆'];
+
+/** 工单转派可选人员（工作负责人 / 接单人） */
+export const aofeiWorkOrderPersons = PERSONS.map((fullName, index) => ({
+  fullName,
+  uuid: `person-${index + 1}`,
+}));
 const ORGANS = ['浙江奥伏能源有限公司', '宁波奥伏新能源有限公司', '上海奥伏电力有限公司'];
 
 // ---------------------------------------------------------------- 电站列表
@@ -44,6 +50,7 @@ export interface AofeiStationRow {
   phone: string;
   powergenerationmode: string;
   powerstationtype: string;
+  province: string;
   provincecitydistrict: string;
   siteno: string;
   uuid: string;
@@ -64,6 +71,7 @@ export const aofeiStations: AofeiStationRow[] = POWERSTATIONS.map((ps, i) => {
     phone: `139${pad(57000000 + i * 111111, 8)}`,
     powergenerationmode: pick(['UserInternet', 'Use', 'Internet'], i),
     powerstationtype: pick(['Centralization', 'Distributed'], i),
+    province: p.province,
     provincecitydistrict: `${p.province}${p.city}${p.district}`,
     siteno: `PS-${pad(i + 1, 4)}`,
     uuid: ps.uuid,
@@ -80,7 +88,9 @@ export interface AofeiAreaSiteNode {
   path: string;
   pathDesc: string;
   regionname: string;
+  suggestCleaned?: string;
   uuid: string;
+  [key: string]: any;
 }
 
 export function buildAreaSiteTree(): AofeiAreaSiteNode[] {
@@ -303,33 +313,434 @@ export const aofeiAreaRows: AofeiAreaRow[] = POWERSTATIONS.map((ps, i) => {
 
 // ---------------------------------------------------------------- 电站清洗分析
 
+/** 清洗分析的基准日，与页面默认查询的“昨天”保持一致 */
+export const CLEANING_LATEST_DATE = '2026-10-27';
+
+const CLEANING_CAPACITIES = [500, 850, 1200, 1550, 1900, 2250, 2600, 2950, 3300, 3650];
+const CLEANING_PRICES = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85];
+const CLEANING_POLLUTION = [0.031, 0.047, 0.064, 0.081, 0.098, 0.115, 0.132, 0.149, 0.166, 0.183];
+const CLEANING_RECOMMEND = [true, false, true, false, true, false, true, false, true, false];
+const CLEANING_LOSS_BASE = [820, 1080, 1340, 1600, 1880, 2140, 2400, 2680, 2940, 3200];
+const CLEANING_LAST_CLEAN = [
+  '2026-10-12 09:00:00',
+  '2026-09-28 10:30:00',
+  '2026-10-08 08:40:00',
+  '2026-09-21 09:20:00',
+  '2026-10-15 10:00:00',
+  '2026-09-18 09:10:00',
+  '2026-10-03 08:50:00',
+  '2026-09-25 09:30:00',
+  '2026-10-18 08:20:00',
+  '2026-09-30 10:10:00',
+];
+
 export interface AofeiCleaningRow {
   countEndTime: string;
-  DoYouRecommendCleaning: string;
+  id: string;
   installcapacity: number;
+  lastCleanTime: string;
   lossEnergyTotal: number;
   lossIncomeTotal: number;
   pollute: number;
   priceEnergy: number;
+  priceTotalClean: number;
   provincecitydistrict: string;
+  recommendCleaning: boolean;
   siteName: string;
+  siteUuid: string;
+  suggestCleaned: string;
   [key: string]: any;
 }
 
+const cleaningConfig = (i: number) => {
+  const capacity = CLEANING_CAPACITIES[i] ?? 500 + i * 350;
+  const priceEnergy = CLEANING_PRICES[i] ?? 0.4 + i * 0.05;
+  const pollute = CLEANING_POLLUTION[i] ?? 0.05 + i * 0.01;
+  const recommend = CLEANING_RECOMMEND[i] ?? pollute >= 0.1;
+  return {
+    capacity,
+    lastCleanTime: CLEANING_LAST_CLEAN[i] ?? '2026-09-20 09:00:00',
+    lossEnergyTotal: CLEANING_LOSS_BASE[i] ?? 820 + i * 260,
+    pollute,
+    priceEnergy,
+    priceTotalClean: Math.round((capacity * 22 + 1200) * 100) / 100,
+    recommend,
+  };
+};
+
 export const aofeiCleaningRows: AofeiCleaningRow[] = POWERSTATIONS.map((ps, i) => {
   const p = pick(PROVINCES, i);
+  const cfg = cleaningConfig(i);
   return {
-    countEndTime: `2026-10-${pad(i + 1)}`,
-    DoYouRecommendCleaning: i % 2 === 0 ? '是' : '否',
-    installcapacity: 500 + i * 350,
-    lossEnergyTotal: 800 + i * 260,
-    lossIncomeTotal: 320 + i * 104,
-    pollute: 3 + i * 1.7,
-    priceEnergy: 0.4 + i * 0.05,
+    countEndTime: CLEANING_LATEST_DATE,
+    id: `clean-row-${i + 1}`,
+    installcapacity: cfg.capacity,
+    lastCleanTime: cfg.lastCleanTime,
+    lossEnergyTotal: cfg.lossEnergyTotal,
+    lossIncomeTotal: Math.round(cfg.lossEnergyTotal * cfg.priceEnergy * 100) / 100,
+    pollute: cfg.pollute,
+    priceEnergy: cfg.priceEnergy,
+    priceTotalClean: cfg.priceTotalClean,
     provincecitydistrict: `${p.province}${p.city}${p.district}`,
+    recommendCleaning: cfg.recommend,
     siteName: ps.name,
+    siteUuid: ps.uuid,
+    suggestCleaned: cfg.recommend ? 'true' : 'false',
   };
 });
+
+function cleaningRowByUuid(siteUuid: string) {
+  return aofeiCleaningRows.find((row) => row.siteUuid === siteUuid);
+}
+
+function dateList(startTime: string, endTime: string): string[] {
+  const start = new Date(`${startTime}T00:00:00`);
+  const end = new Date(`${endTime}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return [];
+  }
+  const dates: string[] = [];
+  const cursor = new Date(start);
+  while (cursor <= end && dates.length < 400) {
+    dates.push(
+      `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}-${pad(cursor.getDate())}`,
+    );
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return dates;
+}
+
+export interface AofeiCleaningDailyRow {
+  countEndTime: string;
+  dateCleaned: boolean;
+  energyKwh: number;
+  id: string;
+  installcapacity: number;
+  lastCleanTime: string;
+  lossEnergy: number;
+  lossEnergyTotal: number;
+  lossIncome: number;
+  lossIncomeTotal: number;
+  pollute: number;
+  priceEnergy: number;
+  priceTotalClean: number;
+  siteName: string;
+  siteUuid: string;
+  suggestCleaned: string;
+  [key: string]: any;
+}
+
+/** 生成某电站指定日期区间的逐日清洗分析数据 */
+export function buildCleaningDailyRows(
+  siteUuid: string,
+  startTime: string,
+  endTime: string,
+): AofeiCleaningDailyRow[] {
+  const row = cleaningRowByUuid(siteUuid);
+  if (!row) {
+    return [];
+  }
+  const cfg = cleaningConfig(aofeiCleaningRows.indexOf(row));
+  const priceEnergy = row.priceEnergy;
+  const dates = dateList(startTime, endTime);
+  const cleanDate = cfg.lastCleanTime.slice(0, 10);
+  let cumulative = cfg.lossEnergyTotal;
+  const result: AofeiCleaningDailyRow[] = [];
+  for (let index = 0; index < dates.length; index++) {
+    const date = dates[index]!;
+    const wave =
+      Math.sin(index * 0.55 + row.siteUuid.length) * 0.14 +
+      Math.cos(index * 0.21) * 0.06;
+    const pollute = Math.max(
+      0.01,
+      Math.min(0.36, cfg.pollute * (1 + wave) + (date === cleanDate ? -0.02 : 0)),
+    );
+    const lossEnergy =
+      Math.round(cfg.capacity * 4 * 0.012 * (1 + wave * 1.8) * 100) / 100;
+    const energyKwh =
+      Math.round(cfg.capacity * 4 * (1 + wave * 1.2) * 100) / 100;
+    cumulative += lossEnergy;
+    const lossIncome = Math.round(lossEnergy * priceEnergy * 100) / 100;
+    const suggestCleaned = pollute >= 0.1;
+    result.push({
+      countEndTime: date,
+      dateCleaned: date === cleanDate,
+      energyKwh,
+      id: `${siteUuid}-${date}`,
+      installcapacity: cfg.capacity,
+      lastCleanTime: cfg.lastCleanTime,
+      lossEnergy: Math.max(lossEnergy, 0),
+      lossEnergyTotal: Math.round(cumulative * 100) / 100,
+      lossIncome,
+      lossIncomeTotal: Math.round(cumulative * priceEnergy * 100) / 100,
+      pollute: Math.round(pollute * 10_000) / 10_000,
+      priceEnergy,
+      priceTotalClean: row.priceTotalClean,
+      siteName: row.siteName,
+      siteUuid,
+      suggestCleaned: suggestCleaned ? 'true' : 'false',
+    });
+  }
+  return result;
+}
+
+export function buildCleaningSummary(keyword = '', regionName = '') {
+  const key = keyword.trim().toLowerCase();
+  const list = aofeiCleaningRows.filter(
+    (row) =>
+      (!key || row.siteName.toLowerCase().includes(key)) &&
+      (!regionName ||
+        String(row.provincecitydistrict).includes(String(regionName))),
+  );
+  const installCapacity = list.reduce((sum, row) => sum + row.installcapacity, 0);
+  const lossEnergyTotal = list.reduce((sum, row) => sum + row.lossEnergyTotal, 0);
+  const pollute = list.length
+    ? list.reduce((sum, row) => sum + row.pollute, 0) / list.length
+    : 0;
+  return {
+    installCapacity,
+    lossEnergyTotal,
+    pollute,
+    recommendedCount: list.filter((row) => row.recommendCleaning).length,
+  };
+}
+
+export function buildCleaningAreaPage(params: Record<string, any>) {
+  const current = Math.max(Number(params.current ?? 1), 1);
+  const pageSize = Math.max(Number(params.pageSize ?? 10), 1);
+  let list = [...aofeiCleaningRows];
+  if (
+    params.suggestOnly === true ||
+    params.suggestOnly === 'true' ||
+    params.suggestOnly === '1'
+  ) {
+    list = list.filter((row) => row.recommendCleaning);
+  }
+  if (params.regionName) {
+    list = list.filter((row) =>
+      String(row.provincecitydistrict).includes(String(params.regionName)),
+    );
+  }
+  if (params.siteName) {
+    const keyword = String(params.siteName).toLowerCase();
+    list = list.filter((row) => row.siteName.toLowerCase().includes(keyword));
+  }
+
+  const sortable: Array<[string, keyof AofeiCleaningRow]> = [
+    ['siteNameAsc', 'siteName'],
+    ['installcapacityAsc', 'installcapacity'],
+    ['lossEnergyAsc', 'lossEnergyTotal'],
+    ['lossIncomeAsc', 'lossIncomeTotal'],
+    ['polluteAsc', 'pollute'],
+    ['lastCleanTimeAsc', 'lastCleanTime'],
+  ];
+  let sorted = false;
+  for (const [param, field] of sortable) {
+    if (
+      typeof params[param] === 'boolean' ||
+      params[param] === 'true' ||
+      params[param] === 'false'
+    ) {
+      const asc = params[param] === true || params[param] === 'true';
+      list.sort((a, b) => {
+        const left = a[field];
+        const right = b[field];
+        if (typeof left === 'number' && typeof right === 'number') {
+          return asc ? left - right : right - left;
+        }
+        return asc
+          ? String(left).localeCompare(String(right), 'zh-CN')
+          : String(right).localeCompare(String(left), 'zh-CN');
+      });
+      sorted = true;
+      break;
+    }
+  }
+  if (!sorted) {
+    list.sort((a, b) => b.pollute - a.pollute);
+  }
+
+  const total = list.length;
+  return {
+    data: list.slice((current - 1) * pageSize, current * pageSize),
+    total,
+  };
+}
+
+export function buildCleaningSetting(siteUuid: string, month?: string) {
+  const row = cleaningRowByUuid(siteUuid);
+  if (!row) {
+    return null;
+  }
+  const cfg = cleaningConfig(aofeiCleaningRows.indexOf(row));
+  const override = cleaningSettingOverrides.get(siteUuid);
+  return {
+    installCapacity: cfg.capacity,
+    lossEnergy: Math.round(cfg.capacity * 4 * 0.012 * 1.12 * 100) / 100,
+    lossEnergyTotal: cfg.lossEnergyTotal,
+    month: month || CLEANING_LATEST_DATE.slice(0, 7),
+    priceEnergy: override?.priceEnergy ?? cfg.priceEnergy,
+    priceTotalClean: override?.priceTotalClean ?? cfg.priceTotalClean,
+    siteUuid,
+  };
+}
+
+const cleaningSettingOverrides = new Map<string, { priceEnergy?: number; priceTotalClean?: number }>();
+
+export function updateCleaningSetting(body: Record<string, any>) {
+  const item = body?.itemList?.[0];
+  if (item?.siteUuid) {
+    const current = cleaningSettingOverrides.get(item.siteUuid) ?? {};
+    cleaningSettingOverrides.set(item.siteUuid, {
+      ...current,
+      ...(item.priceEnergy === undefined ? {} : { priceEnergy: Number(item.priceEnergy) }),
+      ...(item.priceTotalClean === undefined
+        ? {}
+        : { priceTotalClean: Number(item.priceTotalClean) }),
+    });
+    const row = cleaningRowByUuid(item.siteUuid);
+    if (row) {
+      if (item.priceEnergy !== undefined) {
+        row.priceEnergy = Number(item.priceEnergy);
+        row.lossIncomeTotal =
+          Math.round(row.lossEnergyTotal * row.priceEnergy * 100) / 100;
+      }
+      if (item.priceTotalClean !== undefined) {
+        row.priceTotalClean = Number(item.priceTotalClean);
+      }
+    }
+  }
+  return { success: true };
+}
+
+export function buildCleaningStringGroups(siteUuid: string) {
+  const row = cleaningRowByUuid(siteUuid);
+  if (!row) {
+    return [];
+  }
+  const cfg = cleaningConfig(aofeiCleaningRows.indexOf(row));
+  return Array.from({ length: 2 }, (_, inverterIndex) => {
+    const sn = `INV${siteUuid.replace(/\D/g, '').padStart(4, '0')}${pad(inverterIndex + 1)}`;
+    return {
+      name: `${pad(inverterIndex + 1)}号逆变器`,
+      sn,
+      itemList: Array.from({ length: 8 }, (_, stringIndex) => {
+        const delta =
+          Math.sin((inverterIndex + 1) * 1.4 + (stringIndex + 1) * 0.7) * 0.035;
+        const pollute = Math.max(0, Math.round((cfg.pollute + delta) * 10_000) / 10_000);
+        const level =
+          pollute === 0
+            ? -1
+            : pollute < 0.05
+              ? 4
+              : pollute < 0.08
+                ? 3
+                : pollute < 0.11
+                  ? 2
+                  : pollute < 0.14
+                    ? 1
+                    : 0;
+        return {
+          id: `${sn}-${stringIndex + 1}`,
+          pollute,
+          pvIndex: `PV${stringIndex + 1}`,
+          stringHealthScore: 100,
+          stringPolluteLevel: level,
+        };
+      }),
+    };
+  });
+}
+
+/** 清洗分析左侧地区树：count 表示该地区建议清洗的电站数量 */
+export function buildCleaningAreaSiteTree() {
+  const tree = buildAreaSiteTree();
+  const recommendByName = new Map(
+    aofeiCleaningRows.map((row) => [row.siteName, row.recommendCleaning]),
+  );
+  const visit = (node: AofeiAreaSiteNode): number => {
+    if (node.children?.length) {
+      node.count = node.children.reduce((sum, child) => sum + visit(child), 0);
+      return node.count;
+    }
+    node.count = recommendByName.get(node.regionname) ? 1 : 0;
+    node.suggestCleaned = node.count > 0 ? 'true' : 'false';
+    return node.count;
+  };
+  tree.forEach((node) => visit(node));
+  return tree;
+}
+
+export function buildCleaningExportCsv(
+  regionName?: string,
+  suggestOnly = false,
+) {
+  let rows = regionName
+    ? aofeiCleaningRows.filter((row) =>
+        String(row.provincecitydistrict).includes(regionName),
+      )
+    : [...aofeiCleaningRows];
+  if (suggestOnly) {
+    rows = rows.filter((row) => row.recommendCleaning);
+  }
+  if (suggestOnly) {
+    const headers = [
+      '电站名称',
+      '所在地区',
+      '装机容量(kWp)',
+      '电站污染度',
+      '上次清洗时间',
+      '清洗成本(元)',
+      '预计挽回损失电费(元)',
+    ];
+    const body = rows.map((row) => {
+      const recoverEnergy =
+        row.installcapacity * 4 * 30 * row.pollute * 0.6;
+      const recoverIncome = recoverEnergy * row.priceEnergy;
+      return [
+        row.siteName,
+        row.provincecitydistrict,
+        row.installcapacity.toFixed(2),
+        `${(row.pollute * 100).toFixed(0)}%`,
+        row.lastCleanTime,
+        row.priceTotalClean.toFixed(2),
+        recoverIncome.toFixed(0),
+      ];
+    });
+    return [headers, ...body]
+      .map((cells) =>
+        cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
+      )
+      .join('\r\n');
+  }
+  const headers = [
+    '电站名称',
+    '所在地区',
+    '装机容量(kWp)',
+    '累计损失发电量(kWh)',
+    '度电单价(元/kWh)',
+    '累计损失电费(元)',
+    '电站污染度',
+    '是否建议清洗',
+    '上次清洗时间',
+  ];
+  const body = rows.map((row) => [
+    row.siteName,
+    row.provincecitydistrict,
+    row.installcapacity.toFixed(2),
+    row.lossEnergyTotal.toFixed(2),
+    row.priceEnergy.toFixed(2),
+    row.lossIncomeTotal.toFixed(2),
+    `${(row.pollute * 100).toFixed(0)}%`,
+    row.recommendCleaning ? '是' : '否',
+    row.lastCleanTime,
+  ]);
+  return [headers, ...body]
+    .map((cells) =>
+      cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
+    )
+    .join('\r\n');
+}
 
 // ---------------------------------------------------------------- 逆变器分析（图表）
 
@@ -875,15 +1286,50 @@ export const aofeiOngridRows: AofeiOngridRow[] = POWERSTATIONS.map((ps, i) => {
 
 // ---------------------------------------------------------------- 工单管理
 
+export interface AofeiInspectionItem {
+  attachmentUrlList: string[];
+  checkItem: string;
+  checkResult: null | string;
+  checkResultCode?: null | string;
+  checkResultRemark?: null | string;
+  checkType: string;
+  id: string;
+  remark: string;
+  showUrlList: string[];
+}
+
 export interface AofeiWorkOrderRow {
   actualProcessingEndTime: string;
   actualProcessingStartTime: string;
+  /** 派单时间 */
+  appointTime?: string;
+  /** 业主名 */
+  contactOwner?: string;
+  /** 业主电话 */
+  contactPhone?: string;
   createPerson: string;
   createdDate: string;
   description: string;
+  extensionEndTime?: string;
+  extensionRemark?: string;
+  extensionStartTime?: string;
   id: string;
+  /** 巡检类型 */
+  inspectionType?: string;
+  /** 巡检项目列表（巡检单详情） */
+  itemList?: AofeiInspectionItem[];
   operationMan: string;
+  /** 业主联系电话 */
+  phone?: string;
+  /** 区域 id */
+  regionId?: number;
+  /** 备注 */
+  remark?: string;
+  /** 摘要 */
+  remarkPrompt?: string;
   responsiblePerson: string;
+  /** 屋顶结构 */
+  roofStructure?: null | string;
   siteName: string;
   workOrderAudit: string;
   workOrderName: string;
@@ -898,6 +1344,61 @@ export const AOFEI_WORK_ORDER_TYPES = [
   { type: 'STRING_UPHOLD_ORDER', name: '组串维护单' },
 ];
 
+/** 巡检类型（与原站字典 order_inspection_item 对齐） */
+export const AOFEI_INSPECTION_TYPES = [
+  '电站清洗',
+  '协查',
+  '电站巡检',
+  '漏水',
+  '功率因数',
+  '厂房拆装',
+  '数据补采',
+  '抄表器',
+];
+
+const INSPECTION_CHECK_ITEMS = [
+  '光伏逆变器检查',
+  '光伏组件检查',
+  '桥架外观检查',
+  '光伏并网柜检查',
+  '直/交流电缆检查',
+  'mc4接头检查',
+  'pv组串检查',
+];
+
+/** 按巡检类型生成巡检项目列表（巡检项目 / 检查范围 / 备注 / 检查结果） */
+function buildInspectionItems(
+  inspectionType: string,
+  seq: number,
+): AofeiInspectionItem[] {
+  if (inspectionType === '电站巡检') {
+    return INSPECTION_CHECK_ITEMS.map((checkItem, index) => ({
+      attachmentUrlList: [],
+      checkItem,
+      checkResult: index === 2 ? '异常' : index === 5 ? null : '正常',
+      checkResultCode: index === 2 ? 'exception' : index === 5 ? null : 'normal',
+      checkResultRemark: index === 2 ? '组件表面存在遮挡，已安排清理。' : '',
+      checkType: inspectionType,
+      id: `ii-${pad(seq)}-${index + 1}`,
+      remark: '',
+      showUrlList: [],
+    }));
+  }
+  return [
+    {
+      attachmentUrlList: [],
+      checkItem: inspectionType === '协查' ? '其他' : inspectionType,
+      checkResult: null,
+      checkResultCode: null,
+      checkResultRemark: '',
+      checkType: inspectionType,
+      id: `ii-${pad(seq)}-1`,
+      remark: inspectionType === '协查' ? '具体问题请在摘要中填写' : '',
+      showUrlList: [],
+    },
+  ];
+}
+
 export const aofeiWorkOrders: AofeiWorkOrderRow[] = (() => {
   const rows: AofeiWorkOrderRow[] = [];
   const states = ['Unstarted', 'Processing', 'PendingAudit', 'Complete'];
@@ -905,21 +1406,45 @@ export const aofeiWorkOrders: AofeiWorkOrderRow[] = (() => {
   for (const t of AOFEI_WORK_ORDER_TYPES) {
     for (let i = 1; i <= 6; i++) {
       seq += 1;
+      const station = pick(POWERSTATIONS, i - 1);
+      const inspectionType = pick(AOFEI_INSPECTION_TYPES, seq);
+      const description = `${station.name}${t.name}，请按计划完成现场处理并上传处理结果。`;
       rows.push({
         actualProcessingEndTime: `2026-10-${pad(i)} 16:00:00`,
         actualProcessingStartTime: `2026-10-${pad(i)} 09:00:00`,
+        appointTime: `2026-09-${pad(20 + i)} 10:00:00`,
         createPerson: pick(PERSONS, seq),
         createdDate: `2026-09-${pad(20 + i)} 10:00:00`,
-        description: `${pick(POWERSTATIONS, i - 1).name}${t.name}，请按计划完成现场处理并上传处理结果。`,
+        description,
         id: `wo-${pad(seq, 3)}`,
         operationMan: pick(PERSONS, seq + 1),
         responsiblePerson: pick(PERSONS, seq + 2),
-        siteName: pick(POWERSTATIONS, i - 1).name,
+        siteName: station.name,
         workOrderAudit: i % 3 === 0 ? 'Pass' : 'NotAudit',
         workOrderName: `${t.name}-${pad(seq, 3)}`,
         workOrderState: pick(states, i),
         workOrderStepState: pick(['待处理', '处理中', '已完成'], i),
         workOrderType: t.type,
+        ...(t.type === 'INSPECTION_ORDER'
+          ? {
+              contactOwner: pick(['姜总', '王经理', '李总', '赵总'], i),
+              contactPhone: `1389275483${i}`,
+              inspectionType,
+              itemList: buildInspectionItems(inspectionType, seq),
+              phone: `1570669376${i}`,
+              regionId: 20 + i,
+              remark: '',
+              remarkPrompt: description,
+              roofStructure: i % 2 === 0 ? '彩钢瓦' : null,
+            }
+          : {}),
+        ...(t.type === 'STRING_UPHOLD_ORDER' && i === 2
+          ? {
+              extensionEndTime: '2026-10-20 00:00:00',
+              extensionRemark: '现场天气原因，无法按原计划完成，申请延期。',
+              extensionStartTime: '2026-10-15 00:00:00',
+            }
+          : {}),
       });
     }
   }

@@ -140,8 +140,9 @@ function setupAccessGuard(router: Router) {
       return { path: fallbackPath, replace: true };
     }
 
-    if (resolved.path === to.path) {
-      return true;
+    if (resolved.path === to.path && resolved.matched.length > 0) {
+      // 动态路由刚注册时，首次 to 的 matched 仍是 404 兜底，需要重新解析一次
+      return { ...resolved, replace: true };
     }
 
     return {

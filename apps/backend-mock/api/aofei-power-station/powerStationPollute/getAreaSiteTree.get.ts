@@ -4,7 +4,7 @@ import { verifyAccessToken } from '~/utils/jwt-utils';
 import { unAuthorizedResponse } from '~/utils/response';
 
 import { aofeiSuccess } from '~/utils/aofei-store';
-import { buildAreaSiteTree } from '~/utils/aofei-pages-store';
+import { buildCleaningAreaSiteTree } from '~/utils/aofei-pages-store';
 
 export default eventHandler((event) => {
   const userInfo = verifyAccessToken(event);
@@ -12,5 +12,6 @@ export default eventHandler((event) => {
     return unAuthorizedResponse(event);
   }
 
-  return aofeiSuccess(buildAreaSiteTree());
+  return aofeiSuccess(buildCleaningAreaSiteTree());
 });
+

@@ -79,5 +79,36 @@
       "NotAudit": "Not Audited",
       "NotPass": "Rejected"
     }
+  },
+  "timeline": {
+    "title": "Work Order Timeline",
+    "site": "Power Station",
+    "sitePlaceholder": "Select power station",
+    "dispatchStartTime": "Dispatch start time",
+    "responsiblePerson": "Responsible person",
+    "workOrderType": "Work order type",
+    "inspectionType": "Inspection type",
+    "summary": "Summary",
+    "scrollMore": "Scroll down to load more",
+    "allLoaded": "All loaded",
+    "items": "items",
+    "loadFail": "Failed to get work order timeline",
+    "type": {
+      "ALARM_LOSS_ORDER": "Alarm elimination order",
+      "INSPECTION_ORDER": "Inspection order",
+      "STRING_UPHOLD_ORDER": "String maintenance order"
+    },
+    "state": {
+      "Complete": "Completed",
+      "PendingAudit": "Pending review",
+      "Processing": "Processing",
+      "Unstarted": "Not started"
+    },
+    "audit": {
+      "NotAudit": "Not audited",
+      "NotPass": "Rejected",
+      "Pass": "Approved",
+      "PendingAudit": "Pending review"
+    }
   }
 }

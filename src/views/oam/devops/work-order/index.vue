@@ -2,7 +2,7 @@
 import type { DevOpsApi } from '#/api/oam/devops';
 
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import {
   Button,
@@ -17,6 +17,7 @@ import {
   Input,
   message,
   Modal,
+  RangePicker,
   Select,
   Switch,
   Table,
@@ -25,7 +26,13 @@ import {
 } from 'ant-design-vue';
 
 import {
+  appointWorkOrder,
   auditWorkOrder,
+  cancelWorkOrder,
+  completeWorkOrder,
+  extendWorkOrder,
+  getOperationManList,
+  getResponsiblePersonList,
   getWorkOrderPage,
   saveWorkOrder,
 } from '#/api/oam/devops';
@@ -33,11 +40,17 @@ import { getPowerstationList } from '#/api/oam/powerstation/device';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
+import InspectionEditModal from './components/inspection-edit-modal.vue';
+import InspectionExportModal from './components/inspection-export-modal.vue';
+import InspectionViewModal from './components/inspection-view-modal.vue';
+import { inspectionTypeOptions } from './work-order-meta';
+
 defineOptions({ name: 'DevOpsWorkOrder' });
 
 const tableSize = ref<'middle' | 'small'>('middle');
 
 const route = useRoute();
+const router = useRouter();
 
 /** 固定工单类型：告警消缺单 / 巡检工单 / 组串维护单 */
 const fixedType = computed(() => {
@@ -105,25 +118,76 @@ const inspectionStationKeys = ref<string[]>([]);
 const inspectionRelatedOrder = ref<string>();
 const inspectionRoof = ref<string>();
 const inspectionSummary = ref('');
-const inspectionProjects = ref<string[]>([]);
 const inspectionFiles = ref<any[]>([]);
 
-const inspectionOwnerOptions = ['张伟', '王芳', '李强', '刘洋'].map((name) => ({
-  label: name,
-  value: name,
+/** 新建巡检单：巡检类型（必填） */
+/** 新建巡检单：巡检项目查询关键字 */
+const inspectionProjectKeyword = ref('');
+const inspectionProjects = ref<string[]>([]);
+
+/** 巡检类型 → 巡检项目（与原站字典 order_inspection_item 对齐） */
+const inspectionProjectMap: Record<string, string[]> = {
+  电站清洗: ['需要清洗'],
+  抄表器: ['需要抄表'],
+  协查: [
+    '其他',
+    '漏水',
+    '功率因素',
+    '并网柜跳闸',
+    '逆变器跳闸',
+    '通讯棒更换',
+    '业主拆装厂房',
+    '四可设备安装/调试',
+  ],
+  电站巡检: [
+    '光伏逆变器检查',
+    '光伏组件检查',
+    '桥架外观检查',
+    '光伏并网柜检查',
+    '直/交流电缆检查',
+    'mc4接头检查',
+  ],
+  漏水: ['漏水'],
+  功率因数: ['功率因素'],
+  厂房拆装: ['业主拆装厂房'],
+  数据补采: ['数据补采'],
+};
+
+/** 工作负责人 / 接单人选项（取值用姓名，提交时与原站一致） */
+const inspectionOwnerOptions = computed(() =>
+  responsibleOptions.value.length > 0
+    ? responsibleOptions.value.map((option) => ({
+        label: option.label,
+        value: option.label,
+      }))
+    : fallbackPersonOptions(),
+);
+
+const inspectionOperationManOptions = computed(() =>
+  operationManOptions.value.length > 0
+    ? operationManOptions.value.map((option) => ({
+        label: option.label,
+        value: option.label,
+      }))
+    : fallbackPersonOptions(),
+);
+
+const inspectionRoofOptions = ['彩钢瓦', '混凝土', '其他'].map((value) => ({
+  label: value,
+  value,
 }));
 
-const inspectionRoofOptions = [{ label: '彩钢瓦', value: '彩钢瓦' }];
-
-const inspectionProjectOptions = [
-  '光伏逆变器检查',
-  '光伏组件检查',
-  '桥架外观检查',
-  '光伏并网柜检查',
-  '直/交流电缆检查',
-  'mc4接头检查',
-  '电站清洗',
-];
+const inspectionProjectOptions = computed(() => {
+  const type = editForm.inspectionType;
+  if (!type) {
+    return [];
+  }
+  const list = inspectionProjectMap[type] ?? [type];
+  const keyword = inspectionProjectKeyword.value.trim();
+  return keyword
+    ? list.filter((project) => project.includes(keyword))
+    : list;
+});
 
 const inspectionRelatedOptions = computed(() =>
   rows.value
@@ -175,13 +239,18 @@ const inspectionTree = computed(() => {
     .filter((province: any) => province.children.length > 0);
 });
 
-const allInspectionProjectsSelected = computed(
-  () =>
-    inspectionProjects.value.length === inspectionProjectOptions.length,
-);
+const allInspectionProjectsSelected = computed(() => {
+  const options = inspectionProjectOptions.value;
+  return (
+    options.length > 0 &&
+    options.every((project) => inspectionProjects.value.includes(project))
+  );
+});
 
 function toggleInspectionProjects(checked: boolean) {
-  inspectionProjects.value = checked ? [...inspectionProjectOptions] : [];
+  inspectionProjects.value = checked
+    ? [...inspectionProjectOptions.value]
+    : [];
 }
 
 function handleInspectionSelect(keys: Array<number | string>) {
@@ -206,11 +275,13 @@ function handleInspectionBatchChange(checked: any) {
   }
 }
 const filters = reactive<{
+  inspectionType?: string;
   siteName?: string;
   workOrderAudit?: string;
   workOrderName?: string;
   workOrderState?: string;
 }>({
+  inspectionType: undefined,
   siteName: undefined,
   workOrderAudit: undefined,
   workOrderName: undefined,
@@ -248,16 +319,22 @@ const BASE_COLUMNS = [
     width: 120,
   },
   {
+    dataIndex: 'inspectionType',
+    key: 'inspectionType',
+    title: '巡检类型',
+    width: 110,
+  },
+  {
     dataIndex: 'actualProcessingStartTime',
     key: 'actualProcessingStartTime',
     title: '开始时间',
-    width: 170,
+    width: 120,
   },
   {
     dataIndex: 'actualProcessingEndTime',
     key: 'actualProcessingEndTime',
     title: '完成时间',
-    width: 170,
+    width: 120,
   },
   {
     dataIndex: 'responsiblePerson',
@@ -287,7 +364,7 @@ const BASE_COLUMNS = [
     dataIndex: 'createdDate',
     key: 'createdDate',
     title: '创建时间',
-    width: 170,
+    width: 120,
   },
   {
     dataIndex: 'createPerson',
@@ -299,7 +376,7 @@ const BASE_COLUMNS = [
     fixed: 'right' as const,
     key: 'operation',
     title: '操作',
-    width: 180,
+    width: 280,
   },
 ];
 
@@ -307,6 +384,7 @@ const OPTIONAL_COLUMNS = [
   { key: 'workOrderName', label: '名称' },
   { key: 'siteName', label: '电站' },
   { key: 'workOrderType', label: '工单类型' },
+  { key: 'inspectionType', label: '巡检类型' },
   { key: 'actualProcessingStartTime', label: '开始时间' },
   { key: 'actualProcessingEndTime', label: '完成时间' },
   { key: 'responsiblePerson', label: '工作负责人' },
@@ -322,8 +400,14 @@ const visibleColumnKeys = ref<string[]>(OPTIONAL_COLUMNS.map((c) => c.key));
 const columns = computed(() =>
   BASE_COLUMNS.filter(
     (column) =>
-      column.key === 'operation' ||
-      visibleColumnKeys.value.includes(String(column.key)),
+      (column.key !== 'inspectionType' || isInspection.value) &&
+      (column.key === 'operation' ||
+        visibleColumnKeys.value.includes(String(column.key))),
+  ).map((column) =>
+    column.key === 'operation' &&
+    fixedType.value === 'STRING_UPHOLD_ORDER'
+      ? { ...column, width: 240 }
+      : column,
   ),
 );
 
@@ -349,6 +433,7 @@ async function fetchRows() {
     const body = await getWorkOrderPage({
       current: pagination.current,
       pageSize: pagination.pageSize,
+      inspectionType: filters.inspectionType || undefined,
       siteName: filters.siteName || undefined,
       workOrderAudit: filters.workOrderAudit || undefined,
       workOrderName: filters.workOrderName || undefined,
@@ -370,6 +455,7 @@ function handleQuery() {
 function handleReset() {
   filters.workOrderName = undefined;
   filters.siteName = undefined;
+  filters.inspectionType = undefined;
   filters.workOrderState = undefined;
   filters.workOrderAudit = undefined;
   pagination.current = 1;
@@ -398,28 +484,61 @@ async function loadStations() {
 const viewOpen = ref(false);
 const viewRow = ref<DevOpsApi.WorkOrderRow | null>(null);
 
+/** 巡检单：弹窗展示基础信息 / 巡检项目列表 / 备注 */
+const inspectionViewOpen = ref(false);
+const inspectionViewRow = ref<DevOpsApi.WorkOrderRow | null>(null);
+
 function handleView(row: any) {
+  if (row.workOrderType === 'STRING_UPHOLD_ORDER') {
+    router.push({
+      name: 'DevOpsWorkOrderStringDetail',
+      params: { id: row.id },
+    });
+    return;
+  }
+  if (row.workOrderType === 'INSPECTION_ORDER') {
+    inspectionViewRow.value = row;
+    inspectionViewOpen.value = true;
+    return;
+  }
   viewRow.value = row;
   viewOpen.value = true;
 }
 
 /* ------------------------------------------------------------------ 编辑 / 新建 */
 
+const createOpen = ref(false);
 const editOpen = ref(false);
 const editSaving = ref(false);
 const editRow = ref<DevOpsApi.WorkOrderRow | null>(null);
+
+/** 巡检单编辑弹窗 */
+const inspectionEditOpen = ref(false);
+const inspectionEditRow = ref<DevOpsApi.WorkOrderRow | null>(null);
+
 const formRef = ref();
 const editForm = reactive({
   actualProcessingEndTime: undefined as string | undefined,
   actualProcessingStartTime: undefined as string | undefined,
   description: '',
-  operationMan: '',
+  /** 巡检类型（新建巡检单必填） */
+  inspectionType: undefined as string | undefined,
+  operationMan: undefined as string | undefined,
   responsiblePerson: undefined as string | undefined,
   siteName: undefined as string | undefined,
   workOrderName: '',
   workOrderState: 'Unstarted',
   workOrderType: 'INSPECTION_ORDER',
 });
+
+/** 切换巡检类型时清空已选巡检项目 */
+watch(
+  () => editForm.inspectionType,
+  () => {
+    inspectionProjectKeyword.value = '';
+    inspectionProjects.value = [];
+  },
+);
 
 const editTitle = computed(() =>
   editRow.value ? '编辑工单' : '新建巡检单',
@@ -431,6 +550,12 @@ const editRules: Record<string, any> = {
 };
 
 const inspectionRules: Record<string, any> = {
+  inspectionType: [
+    { message: '请选择巡检类型', required: true, trigger: 'change' },
+  ],
+  operationMan: [
+    { message: '请选择接单人', required: true, trigger: 'change' },
+  ],
   responsiblePerson: [
     { message: '请选择工作负责人', required: true, trigger: 'change' },
   ],
@@ -440,7 +565,7 @@ function resetEditForm() {
   editForm.actualProcessingEndTime = undefined;
   editForm.actualProcessingStartTime = undefined;
   editForm.description = '';
-  editForm.operationMan = '';
+  editForm.operationMan = undefined;
   editForm.responsiblePerson = undefined;
   editForm.siteName = undefined;
   editForm.workOrderName = '';
@@ -448,9 +573,12 @@ function resetEditForm() {
   editForm.workOrderType = fixedType.value || 'INSPECTION_ORDER';
   inspectionBatch.value = false;
   inspectionStationKeyword.value = '';
-  inspectionStationKeys.value = [];  inspectionRelatedOrder.value = undefined;
+  inspectionStationKeys.value = [];
+  inspectionRelatedOrder.value = undefined;
   inspectionRoof.value = undefined;
   inspectionSummary.value = '';
+  editForm.inspectionType = undefined;
+  inspectionProjectKeyword.value = '';
   inspectionProjects.value = [];
   inspectionFiles.value = [];
 }
@@ -458,17 +586,30 @@ function resetEditForm() {
 function handleCreate() {
   editRow.value = null;
   resetEditForm();
-  editOpen.value = true;
+  createOpen.value = true;
+  loadWorkOrderPersons();
 }
 
 function handleEdit(row: any) {
+  if (row.workOrderType === 'STRING_UPHOLD_ORDER') {
+    router.push({
+      name: 'DevOpsWorkOrderStringEdit',
+      params: { id: row.id },
+    });
+    return;
+  }
+  if (row.workOrderType === 'INSPECTION_ORDER') {
+    inspectionEditRow.value = row;
+    inspectionEditOpen.value = true;
+    return;
+  }
   editRow.value = row;
   editForm.actualProcessingEndTime =
     row.actualProcessingEndTime || undefined;
   editForm.actualProcessingStartTime =
     row.actualProcessingStartTime || undefined;
   editForm.description = row.description ?? '';
-  editForm.operationMan = row.operationMan ?? '';
+  editForm.operationMan = row.operationMan ?? undefined;
   editForm.responsiblePerson = row.responsiblePerson ?? undefined;
   editForm.siteName = row.siteName || undefined;
   editForm.workOrderName = row.workOrderName ?? '';
@@ -526,6 +667,7 @@ function exportCsv() {
     row.workOrderName ?? '',
     row.siteName ?? '',
     typeLabel[row.workOrderType] || row.workOrderType || '',
+    row.inspectionType ?? '',
     row.actualProcessingStartTime ?? '',
     row.actualProcessingEndTime ?? '',
     row.responsiblePerson ?? '',
@@ -560,24 +702,42 @@ async function handleSave() {
     message.warning('请选择电站');
     return;
   }
+  if (isInspection.value && inspectionProjects.value.length === 0) {
+    message.warning('请选择巡检项目');
+    return;
+  }
   editSaving.value = true;
   try {
     const selectedStations = stationList.value.filter((station) =>
       inspectionStationKeys.value.includes(`station:${station.uuid}`),
     );
+    const now = new Date();
+    const pad2 = (value: number) => String(value).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(
+      now.getDate(),
+    )}${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
     const payload: any = isInspection.value
       ? {
           description: inspectionSummary.value,
+          remarkPrompt: inspectionSummary.value,
           inspectionProjects: inspectionProjects.value,
+          inspectionType: editForm.inspectionType,
+          itemList: inspectionProjects.value.map((project) => ({
+            checkItem: project,
+            checkResult: null,
+            checkType: editForm.inspectionType,
+            remark: project === '其他' ? '具体问题请在摘要中填写' : '',
+          })),
           relatedWorkOrder: inspectionRelatedOrder.value,
           responsiblePerson: editForm.responsiblePerson,
+          operationMan: editForm.operationMan,
           roofStructure: inspectionRoof.value,
           siteName: selectedStations[0]?.name,
           siteNames: selectedStations.map((station) => station.name),
           siteUuids: selectedStations.map((station) => station.uuid),
           workOrderName:
             editForm.workOrderName ||
-            `巡检单-${new Date().toISOString().slice(0, 10)}`,
+            `巡检单-${selectedStations[0]?.province ?? ''}-${stamp}`,
           workOrderState: 'Unstarted',
           workOrderType: 'INSPECTION_ORDER',
           attachmentIdList: inspectionFiles.value.map((file) => file.uid),
@@ -598,6 +758,7 @@ async function handleSave() {
     }
     await saveWorkOrder(payload);
     message.success('保存成功');
+    createOpen.value = false;
     editOpen.value = false;
     fetchRows();
   } catch {
@@ -633,6 +794,299 @@ async function submitAudit(audit: 'Pass' | 'Reject') {
   }
 }
 
+/* ------------------------------------------------------------------ 完成 */
+
+function handleComplete(row: any) {
+  Modal.confirm({
+    centered: true,
+    content: `请确认是否完成工单「${row.workOrderName}」？完成后工单状态将变为已完成。`,
+    okText: '确 定',
+    cancelText: '取 消',
+    title: '提示',
+    onOk: async () => {
+      await completeWorkOrder(row.id);
+      message.success('工单已完成');
+      fetchRows();
+    },
+  });
+}
+
+/* ------------------------------------------------------------------ 转派 */
+
+const transferOpen = ref(false);
+const transferRow = ref<DevOpsApi.WorkOrderRow | null>(null);
+const transferSaving = ref(false);
+const transferFormRef = ref();
+const transferForm = reactive<{
+  operationManUuid?: string;
+  responsiblePersonUuid?: string;
+}>({
+  operationManUuid: undefined,
+  responsiblePersonUuid: undefined,
+});
+
+const responsibleOptions = ref<Array<{ label: string; value: string }>>([]);
+const operationManOptions = ref<Array<{ label: string; value: string }>>([]);
+let personsLoaded = false;
+
+const transferRules = computed<Record<string, any>>(() => ({
+  operationManUuid: transferRow.value?.operationMan
+    ? [{ message: '请选择接单人', required: true, trigger: 'change' }]
+    : [],
+  responsiblePersonUuid: [
+    { message: '请选择工作负责人', required: true, trigger: 'change' },
+  ],
+}));
+
+function personLabel(person: DevOpsApi.WorkOrderPerson) {
+  return person.fullName || person.name || person.uuid;
+}
+
+function fallbackPersonOptions() {
+  const names = new Set<string>();
+  for (const row of rows.value) {
+    if (row.responsiblePerson) {
+      names.add(row.responsiblePerson);
+    }
+    if (row.operationMan) {
+      names.add(row.operationMan);
+    }
+  }
+  return [...names].map((name) => ({ label: name, value: name }));
+}
+
+function ensurePersonOption(
+  options: Array<{ label: string; value: string }>,
+  name?: string,
+) {
+  if (name && !options.some((option) => option.label === name)) {
+    options.push({ label: name, value: name });
+  }
+}
+
+async function loadWorkOrderPersons() {
+  if (personsLoaded) {
+    return;
+  }
+  try {
+    const [responsible, operationMan] = await Promise.all([
+      getResponsiblePersonList(),
+      getOperationManList(),
+    ]);
+    responsibleOptions.value = (responsible ?? []).map((person) => ({
+      label: personLabel(person),
+      value: person.uuid,
+    }));
+    operationManOptions.value = (operationMan ?? []).map((person) => ({
+      label: personLabel(person),
+      value: person.uuid,
+    }));
+  } catch {
+    // 人员接口不可用时退化为使用列表中的已有人员
+  }
+  if (responsibleOptions.value.length === 0) {
+    responsibleOptions.value = fallbackPersonOptions();
+  }
+  if (operationManOptions.value.length === 0) {
+    operationManOptions.value = fallbackPersonOptions();
+  }
+  personsLoaded = true;
+}
+
+function findPersonValue(
+  options: Array<{ label: string; value: string }>,
+  name?: string,
+) {
+  return options.find((option) => option.label === name)?.value;
+}
+
+async function handleTransfer(row: any) {
+  transferRow.value = row;
+  transferForm.responsiblePersonUuid = undefined;
+  transferForm.operationManUuid = undefined;
+  transferOpen.value = true;
+  await loadWorkOrderPersons();
+  ensurePersonOption(responsibleOptions.value, row.responsiblePerson);
+  ensurePersonOption(operationManOptions.value, row.operationMan);
+  transferForm.responsiblePersonUuid = findPersonValue(
+    responsibleOptions.value,
+    row.responsiblePerson,
+  );
+  transferForm.operationManUuid = findPersonValue(
+    operationManOptions.value,
+    row.operationMan,
+  );
+}
+
+async function submitTransfer() {
+  if (!transferRow.value) {
+    return;
+  }
+  try {
+    await transferFormRef.value?.validate();
+  } catch {
+    return;
+  }
+  transferSaving.value = true;
+  try {
+    await appointWorkOrder({
+      id: transferRow.value.id,
+      operationManUuid: transferForm.operationManUuid,
+      userUuid: transferForm.responsiblePersonUuid,
+    });
+    message.success('转派成功');
+    transferOpen.value = false;
+    fetchRows();
+  } finally {
+    transferSaving.value = false;
+  }
+}
+
+/* ------------------------------------------------------------------ 延期 */
+
+const extendOpen = ref(false);
+const extendRow = ref<DevOpsApi.WorkOrderRow | null>(null);
+const extendSaving = ref(false);
+const extendFormRef = ref();
+const extendForm = reactive<{
+  dateRange?: [string, string];
+  extensionRemark: string;
+}>({
+  dateRange: undefined,
+  extensionRemark: '',
+});
+
+const extendRules: Record<string, any> = {
+  dateRange: [
+    {
+      message: '请选择延期时间',
+      required: true,
+      trigger: 'change',
+      type: 'array',
+    },
+  ],
+  extensionRemark: [
+    { message: '请输入延期原因', required: true, trigger: 'blur' },
+  ],
+};
+
+function handleExtend(row: any) {
+  extendRow.value = row;
+  extendForm.dateRange = undefined;
+  extendForm.extensionRemark = '';
+  extendOpen.value = true;
+}
+
+async function submitExtend() {
+  if (!extendRow.value) {
+    return;
+  }
+  try {
+    await extendFormRef.value?.validate();
+  } catch {
+    return;
+  }
+  const [start, end] = extendForm.dateRange ?? [];
+  if (!start || !end) {
+    message.warning('请选择延期时间');
+    return;
+  }
+  if (start >= end) {
+    message.warning('开始时间不能等于或晚于结束时间');
+    return;
+  }
+  extendSaving.value = true;
+  try {
+    await extendWorkOrder({
+      extensionEndTime: `${end} 00:00:00`,
+      extensionRemark: extendForm.extensionRemark.trim(),
+      extensionStartTime: `${start} 00:00:00`,
+      id: extendRow.value.id,
+    });
+    message.success('延期成功');
+    extendOpen.value = false;
+    fetchRows();
+  } finally {
+    extendSaving.value = false;
+  }
+}
+
+/* ------------------------------------------------------------------ 取消 */
+
+const cancelOpen = ref(false);
+const cancelRow = ref<DevOpsApi.WorkOrderRow | null>(null);
+const cancelSaving = ref(false);
+
+function handleCancel(row: any) {
+  cancelRow.value = row;
+  cancelOpen.value = true;
+}
+
+async function submitCancel() {
+  if (!cancelRow.value) {
+    return;
+  }
+  cancelSaving.value = true;
+  try {
+    await cancelWorkOrder(cancelRow.value.id);
+    message.success('工单已取消');
+    cancelOpen.value = false;
+    fetchRows();
+  } catch {
+    message.error('取消失败');
+  } finally {
+    cancelSaving.value = false;
+  }
+}
+
+/* ------------------------------------------------------------------ 导出 */
+
+const exportOpen = ref(false);
+const exportRow = ref<DevOpsApi.WorkOrderRow | null>(null);
+
+/** 非巡检单直接导出当前行 CSV */
+function exportSingleRowCsv(row: DevOpsApi.WorkOrderRow) {
+  const header = OPTIONAL_COLUMNS.map((column) => column.label);
+  const cells = [
+    row.workOrderName ?? '',
+    row.siteName ?? '',
+    typeLabel[row.workOrderType] || row.workOrderType || '',
+    row.inspectionType ?? '',
+    row.actualProcessingStartTime ?? '',
+    row.actualProcessingEndTime ?? '',
+    row.responsiblePerson ?? '',
+    row.operationMan ?? '',
+    stateLabel[row.workOrderState] || row.workOrderState || '',
+    auditLabel[row.workOrderAudit] || row.workOrderAudit || '',
+    row.createdDate ?? '',
+    row.createPerson ?? '',
+  ];
+  const csv = [header, cells]
+    .map((line) =>
+      line.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
+    )
+    .join('\r\n');
+  const blob = new Blob([`\uFEFF${csv}`], {
+    type: 'text/csv;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${row.workOrderName || '工单'}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  message.success('导出成功');
+}
+
+function handleExport(row: any) {
+  if (row.workOrderType !== 'INSPECTION_ORDER') {
+    exportSingleRowCsv(row);
+    return;
+  }
+  exportRow.value = row;
+  exportOpen.value = true;
+}
+
 /* ------------------------------------------------------------------ 生命周期 */
 
 onMounted(async () => {
@@ -644,7 +1098,12 @@ watch(
   () => route.path,
   () => {
     viewOpen.value = false;
+    createOpen.value = false;
     editOpen.value = false;
+    inspectionViewOpen.value = false;
+    inspectionEditOpen.value = false;
+    cancelOpen.value = false;
+    exportOpen.value = false;
     auditOpen.value = false;
     handleReset();
   },
@@ -670,6 +1129,14 @@ watch(
               allow-clear
               placeholder="请输入"
               @press-enter="handleQuery"
+            />
+          </FormItem>
+          <FormItem v-if="isInspection" class="filter-item" label="巡检类型">
+            <Select
+              v-model:value="filters.inspectionType"
+              allow-clear
+              :options="inspectionTypeOptions"
+              placeholder="请选择"
             />
           </FormItem>
           <FormItem class="filter-item" label="工单状态">
@@ -716,7 +1183,14 @@ watch(
         :loading="loading"
         :locale="tableLocale"
         :pagination="paginationConfig"
-        :scroll="{ x: 1760 }"
+        :scroll="{
+          x:
+            fixedType === 'STRING_UPHOLD_ORDER'
+              ? 1670
+              : isInspection
+                ? 1820
+                : 1710,
+        }"
         row-key="id"
         :size="tableSize"
       >
@@ -724,8 +1198,15 @@ watch(
           <template v-if="column.key === 'workOrderType'">
             {{ typeLabel[record.workOrderType] || record.workOrderType }}
           </template>
+          <template v-else-if="column.key === 'inspectionType'">
+            {{ record.inspectionType || '-' }}
+          </template>
           <template v-else-if="column.key === 'workOrderState'">
-            <span :style="{ color: stateColor[record.workOrderState] }">
+            <span class="status-text">
+              <span
+                class="status-dot"
+                :style="{ background: stateColor[record.workOrderState] }"
+              ></span>
               {{ stateLabel[record.workOrderState] || record.workOrderState }}
             </span>
           </template>
@@ -735,23 +1216,78 @@ watch(
             </span>
           </template>
           <template v-else-if="column.key === 'actualProcessingStartTime'">
-            {{ record.actualProcessingStartTime || '-' }}
+            {{ record.actualProcessingStartTime?.slice(0, 10) || '-' }}
           </template>
           <template v-else-if="column.key === 'actualProcessingEndTime'">
-            {{ record.actualProcessingEndTime || '-' }}
+            {{ record.actualProcessingEndTime?.slice(0, 10) || '-' }}
+          </template>
+          <template v-else-if="column.key === 'createdDate'">
+            {{ record.createdDate?.slice(0, 10) || '-' }}
           </template>
           <template v-else-if="column.key === 'operation'">
             <div class="operation-cell">
               <Button size="small" type="link" @click="handleView(record)">
                 查看
               </Button>
-              <Button size="small" type="link" @click="handleEdit(record)">
+              <Button
+                v-if="record.workOrderState !== 'Complete'"
+                size="small"
+                type="link"
+                @click="handleEdit(record)"
+              >
                 编辑
               </Button>
               <Button
                 v-if="
-                  record.workOrderType === 'STRING_UPHOLD_ORDER' ||
-                  record.workOrderState === 'PendingAudit'
+                  record.workOrderState === 'Processing' && !isInspection
+                "
+                size="small"
+                type="link"
+                @click="handleComplete(record)"
+              >
+                完成
+              </Button>
+              <Button
+                v-if="record.workOrderState !== 'Complete'"
+                size="small"
+                type="link"
+                @click="handleTransfer(record)"
+              >
+                转派
+              </Button>
+              <Button
+                v-if="record.workOrderState !== 'Complete'"
+                size="small"
+                type="link"
+                @click="handleExtend(record)"
+              >
+                延期
+              </Button>
+              <Button
+                v-if="
+                  fixedType !== 'STRING_UPHOLD_ORDER' &&
+                  record.workOrderState !== 'Complete'
+                "
+                danger
+                size="small"
+                type="link"
+                @click="handleCancel(record)"
+              >
+                取消
+              </Button>
+              <Button
+                v-if="fixedType !== 'STRING_UPHOLD_ORDER'"
+                size="small"
+                type="link"
+                @click="handleExport(record)"
+              >
+                导出
+              </Button>
+              <Button
+                v-if="
+                  fixedType !== 'STRING_UPHOLD_ORDER' &&
+                  (record.workOrderType === 'STRING_UPHOLD_ORDER' ||
+                    record.workOrderState === 'PendingAudit')
                 "
                 size="small"
                 type="link"
@@ -764,8 +1300,16 @@ watch(
         </template>
       </Table>
 
-    <!-- 查看工单 -->
+    <!-- 查看巡检单 -->
+    <InspectionViewModal
+      v-if="isInspection"
+      v-model:open="inspectionViewOpen"
+      :order="inspectionViewRow"
+    />
+
+    <!-- 查看其他工单 -->
     <Modal
+      v-else
       v-model:open="viewOpen"
       title="查看工单"
       :footer="null"
@@ -808,15 +1352,34 @@ watch(
         <DescriptionsItem label="工单说明" :span="2">
           {{ viewRow.description || '-' }}
         </DescriptionsItem>
+        <DescriptionsItem
+          v-if="
+            viewRow.extensionStartTime ||
+            viewRow.extensionEndTime ||
+            viewRow.extensionRemark
+          "
+          label="延期时间"
+          :span="2"
+        >
+          {{ viewRow.extensionStartTime || '-' }} 至
+          {{ viewRow.extensionEndTime || '-' }}
+        </DescriptionsItem>
+        <DescriptionsItem
+          v-if="viewRow.extensionRemark"
+          label="延期原因"
+          :span="2"
+        >
+          {{ viewRow.extensionRemark }}
+        </DescriptionsItem>
       </Descriptions>
     </Modal>
 
-    <!-- 新建/编辑巡检单 Drawer -->
+    <!-- 新建巡检单 -->
     <Drawer
       v-if="isInspection"
-      v-model:open="editOpen"
+      v-model:open="createOpen"
       :body-style="{ background: '#f5f7fa', padding: '20px 24px' }"
-      :title="editRow ? '编辑巡检单' : '新建巡检单'"
+      title="新建巡检单"
       :width="'min(1100px, 94vw)'"
       class="inspection-drawer"
       placement="right"
@@ -836,6 +1399,31 @@ watch(
                 :disabled="inspectionStationKeys.length === 0"
                 :options="inspectionOwnerOptions"
                 placeholder="请先选择电站，再选择工作负责人"
+                show-search
+              />
+            </FormItem>
+            <FormItem label="巡检类型" name="inspectionType">
+              <Select
+                v-model:value="editForm.inspectionType"
+                allow-clear
+                :options="inspectionTypeOptions"
+                placeholder="请选择"
+              />
+            </FormItem>
+            <FormItem label="屋顶结构">
+              <Select
+                v-model:value="inspectionRoof"
+                allow-clear
+                :options="inspectionRoofOptions"
+                placeholder="请选择"
+              />
+            </FormItem>
+            <FormItem label="接单人" name="operationMan">
+              <Select
+                v-model:value="editForm.operationMan"
+                :options="inspectionOperationManOptions"
+                placeholder="请选择接单人"
+                show-search
               />
             </FormItem>
             <FormItem label="关联工单">
@@ -845,14 +1433,6 @@ watch(
                 :disabled="inspectionStationKeys.length === 0"
                 :options="inspectionRelatedOptions"
                 placeholder="请先选择电站，再选择关联工单"
-              />
-            </FormItem>
-            <FormItem label="屋顶结构">
-              <Select
-                v-model:value="inspectionRoof"
-                allow-clear
-                :options="inspectionRoofOptions"
-                placeholder="请选择"
               />
             </FormItem>
             <FormItem class="inspection-summary" label="摘要">
@@ -927,37 +1507,62 @@ watch(
             <div class="inspection-panel-head">
               <span class="inspection-section-title">选择巡检项目</span>
             </div>
-            <Checkbox
-              :checked="allInspectionProjectsSelected"
-              class="inspection-check-all"
-              @change="handleInspectionAllProjects"
-            >
-              巡检项目
-            </Checkbox>
-            <CheckboxGroup v-model:value="inspectionProjects">
-              <div class="inspection-project-list">
-                <Checkbox
-                  v-for="project in inspectionProjectOptions"
-                  :key="project"
-                  :value="project"
-                >
-                  {{ project }}
-                </Checkbox>
-              </div>
-            </CheckboxGroup>
+            <div v-if="!editForm.inspectionType" class="inspection-empty">
+              请先选择巡检类型
+            </div>
+            <template v-else>
+              <Input
+                v-model:value="inspectionProjectKeyword"
+                allow-clear
+                class="inspection-search"
+                placeholder="请输入查询"
+              />
+              <Checkbox
+                :checked="allInspectionProjectsSelected"
+                class="inspection-check-all"
+                @change="handleInspectionAllProjects"
+              >
+                {{ editForm.inspectionType }}
+              </Checkbox>
+              <CheckboxGroup v-model:value="inspectionProjects">
+                <div class="inspection-project-list">
+                  <Checkbox
+                    v-for="project in inspectionProjectOptions"
+                    :key="project"
+                    :value="project"
+                  >
+                    {{ project }}
+                  </Checkbox>
+                  <span
+                    v-if="inspectionProjectOptions.length === 0"
+                    class="inspection-empty is-small"
+                  >
+                    暂无匹配的巡检项目
+                  </span>
+                </div>
+              </CheckboxGroup>
+            </template>
           </div>
         </div>
       </Form>
 
       <template #footer>
         <div class="inspection-drawer-footer">
-          <Button @click="editOpen = false">取 消</Button>
+          <Button @click="createOpen = false">取 消</Button>
           <Button :loading="editSaving" type="primary" @click="handleSave">
             提 交
           </Button>
         </div>
       </template>
     </Drawer>
+
+    <!-- 编辑巡检单 -->
+    <InspectionEditModal
+      v-if="isInspection"
+      v-model:open="inspectionEditOpen"
+      :order="inspectionEditRow"
+      @saved="fetchRows"
+    />
 
     <!-- 其他工单编辑 -->
     <Modal
@@ -1072,6 +1677,124 @@ watch(
       </template>
     </Modal>
 
+    <!-- 转派工单 -->
+    <Modal
+      v-model:open="transferOpen"
+      :confirm-loading="transferSaving"
+      cancel-text="取 消"
+      ok-text="确 定"
+      title="转派工单"
+      width="min(620px, 92vw)"
+      @ok="submitTransfer"
+    >
+      <Descriptions
+        v-if="transferRow"
+        bordered
+        class="transfer-summary"
+        :column="2"
+        size="small"
+      >
+        <DescriptionsItem label="工单名称" :span="2">
+          {{ transferRow.workOrderName || '-' }}
+        </DescriptionsItem>
+        <DescriptionsItem label="电站">
+          {{ transferRow.siteName || '-' }}
+        </DescriptionsItem>
+        <DescriptionsItem label="当前负责人">
+          {{ transferRow.responsiblePerson || '-' }}
+        </DescriptionsItem>
+      </Descriptions>
+      <Form
+        ref="transferFormRef"
+        :model="transferForm"
+        :rules="transferRules"
+        layout="vertical"
+      >
+        <FormItem label="工作负责人" name="responsiblePersonUuid">
+          <Select
+            v-model:value="transferForm.responsiblePersonUuid"
+            allow-clear
+            :options="responsibleOptions"
+            placeholder="请选择工作负责人"
+            show-search
+          />
+        </FormItem>
+        <FormItem label="接单人" name="operationManUuid">
+          <Select
+            v-model:value="transferForm.operationManUuid"
+            allow-clear
+            :options="operationManOptions"
+            placeholder="请选择接单人"
+            show-search
+          />
+        </FormItem>
+      </Form>
+    </Modal>
+
+    <!-- 延期 -->
+    <Modal
+      v-model:open="extendOpen"
+      :confirm-loading="extendSaving"
+      cancel-text="取 消"
+      ok-text="确 定"
+      title="延期"
+      width="min(620px, 92vw)"
+      @ok="submitExtend"
+    >
+      <Form
+        ref="extendFormRef"
+        :model="extendForm"
+        :rules="extendRules"
+        layout="vertical"
+      >
+        <FormItem label="延期时间" name="dateRange">
+          <RangePicker
+            v-model:value="extendForm.dateRange"
+            allow-clear
+            class="w-full"
+            format="YYYY-MM-DD"
+            :placeholder="['开始日期', '结束日期']"
+            value-format="YYYY-MM-DD"
+          />
+        </FormItem>
+        <FormItem label="延期原因" name="extensionRemark">
+          <Input.TextArea
+            v-model:value="extendForm.extensionRemark"
+            :maxlength="200"
+            :rows="3"
+            placeholder="请输入延期原因"
+            show-count
+          />
+        </FormItem>
+      </Form>
+    </Modal>
+
+    <!-- 取消 -->
+    <Modal
+      v-model:open="cancelOpen"
+      :confirm-loading="cancelSaving"
+      :ok-button-props="{ danger: true }"
+      :width="'min(460px, 92vw)'"
+      cancel-text="取 消"
+      ok-text="确 认"
+      title="提示"
+      @ok="submitCancel"
+    >
+      <div class="cancel-confirm">
+        <div class="cancel-confirm__title">请确认是否取消！</div>
+        <div v-if="cancelRow" class="cancel-confirm__desc">
+          {{ cancelRow.workOrderName }}（{{ cancelRow.siteName || '-' }}）
+        </div>
+      </div>
+    </Modal>
+
+    <!-- 导出 -->
+    <InspectionExportModal
+      v-if="isInspection"
+      v-model:open="exportOpen"
+      :order="exportRow"
+    />
+
     <Modal v-model:open="columnSettingOpen" :width="420" title="列设置">
       <p class="text-muted-foreground mb-3 text-sm">
         勾选需要在表格中展示的列，操作列为固定列。
@@ -1121,7 +1844,7 @@ watch(
 }
 
 .filter-item {
-  width: 240px;
+  width: 200px;
 }
 
 .filter-actions {
@@ -1142,6 +1865,46 @@ watch(
   display: flex;
   align-items: center;
   margin: 0 -4px;
+  white-space: nowrap;
+}
+
+.operation-cell :deep(.ant-btn) {
+  padding-inline: 3px;
+}
+
+.status-text {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.cancel-confirm {
+  padding: 4px 0 2px;
+}
+
+.cancel-confirm__title {
+  font-size: 14px;
+  line-height: 22px;
+  color: rgb(0 0 0 / 88%);
+}
+
+.cancel-confirm__desc {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(0 0 0 / 55%);
+  word-break: break-all;
+}
+
+.transfer-summary {
+  margin-bottom: 16px;
 }
 
 .edit-grid {
@@ -1218,8 +1981,28 @@ watch(
   margin-bottom: 0;
 }
 
+.inspection-summary {
+  grid-column: span 2;
+}
+
 .inspection-summary :deep(textarea) {
   min-height: 96px;
+}
+
+.inspection-empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 0;
+  font-size: 14px;
+  color: rgb(0 0 0 / 45%);
+}
+
+.inspection-empty.is-small {
+  justify-content: flex-start;
+  padding: 4px 0;
+  font-size: 13px;
 }
 
 .inspection-upload {

@@ -30,7 +30,9 @@ export default eventHandler((event) => {
   const energy: Record<string, number> = {};
   for (const prefix of ['', 'lm']) {
     for (const suffix of ['Plus', 'Minus']) {
-      const groupBase = suffix === 'Plus' ? base : base * 0.15;
+      // 上月数据按约 0.78 折算，与当前月区分；反向电量显著小于正向
+      const groupBase =
+        (suffix === 'Plus' ? base : base * 0.15) * (prefix === 'lm' ? 0.78 : 1);
       for (const [field, ratio] of [
         ['topPh', 0.18],
         ['peakPh', 0.27],
@@ -40,16 +42,21 @@ export default eventHandler((event) => {
       ] as const) {
         const value =
           field === 'ph'
-            ? groupBase
-            : Math.round(groupBase * ratio * (0.95 + rnd(h + field.length) * 0.1) * 10) / 10;
+            ? Math.round(groupBase * 100) / 100
+            : Math.round(
+                groupBase *
+                  ratio *
+                  (0.95 + rnd(h + field.length + prefix.length * 17) * 0.1) *
+                  10,
+              ) / 10;
         energy[`${prefix}${field}${suffix}`] = value;
       }
     }
   }
 
-  const yesterday = new Date(Date.now() - 86_400_000);
+  const now = new Date();
   return aofeiSuccess({
     energy,
-    time: `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())} 00:00:00`,
+    time: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
   });
 });

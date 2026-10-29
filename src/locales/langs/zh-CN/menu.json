@@ -30,7 +30,9 @@
     "StatisticalWorkOrder": "工单统计",
     "StatisticalEarning": "收益统计",
     "StatisticalEmissionReduction": "减排统计",
-    "StatisticalCurve": "发电曲线"
+    "StatisticalCurve": "发电曲线",
+    "StatisticalOperationsObjectivesReport": "运维目标报表",
+    "StatisticalOperationAndMaintenanceTargetPanel": "运维目标看板"
   },
   "Charge": {
     "Charge": "电费管理",
@@ -50,6 +52,7 @@
     "DevOpsWorkOrderAlarm": "告警消缺工单",
     "DevOpsWorkOrdeInspection": "巡检工单",
     "DevOpsWorkOrderString": "组串维护工单",
+    "DevOpsWorkOrderTimeline": "工单时间线",
     "DevOpsWorkOrder": "工单管理",
     "DevOpsMaintenance": "巡检记录",
     "DevOpsWorkOrderEdit": "编辑工单",
@@ -61,6 +64,7 @@
     "DevOpsWorkOrderInspectionDetail": "查看工单",
     "DevOpsWorkOrderAlarmEdit": "编辑工单",
     "DevOpsWorkOrderAlarmDetail": "查看工单",
+    "DevOpsWorkOrderAlarmAudit": "审核工单",
     "DevOpsAddInspection": "新建巡检单"
   },
   "SysConfig": {

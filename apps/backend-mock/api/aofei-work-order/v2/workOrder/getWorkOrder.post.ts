@@ -34,6 +34,9 @@ export default eventHandler(async (event) => {
   if (body.workOrderType) {
     list = list.filter((r) => String(r.workOrderType) === String(body.workOrderType));
   }
+  if (body.inspectionType) {
+    list = list.filter((r) => String(r.inspectionType) === String(body.inspectionType));
+  }
 
   const total = list.length;
   const data = list.slice((current - 1) * pageSize, current * pageSize);

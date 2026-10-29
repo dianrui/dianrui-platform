@@ -1,0 +1,880 @@
+{
+  "status": 200,
+  "body": {
+    "code": 200,
+    "success": true,
+    "msg": "ok",
+    "total": null,
+    "data": {
+      "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+      "workOrderName": "告警消缺单-陕西省-20260918100105",
+      "siteId": "236720464158074796",
+      "siteName": "陕西咸阳市嘉禾药业光伏电站",
+      "siteUuid": "aa73509bdbca47b5a0aba7e099f10286",
+      "responsiblePerson": "吴浩谦",
+      "responsiblePersonUuid": "9f7a3fba-66b3-4282-9851-711c7d549031",
+      "operationMan": "杨昭辉",
+      "operationManUuid": "49d20e98-a177-41d1-b1ed-3c61c2ccc854",
+      "workOrderType": "ALARM_LOSS_ORDER",
+      "workOrderTypeDesc": "告警消缺单",
+      "workOrderState": "Complete",
+      "workOrderStateDesc": "已完成",
+      "workOrderAudit": "PASS",
+      "workOrderAuditDesc": "审核通过",
+      "auditRemark": "",
+      "appointTime": "2026-09-18 10:01:05",
+      "actualProcessingEndTime": "2026-09-18 22:46:38",
+      "provincecitydistrict": "陕西省-咸阳市-杨陵区",
+      "address": "中国陕西省咸阳市杨陵区滨河路7号陕西嘉禾药业有限公司",
+      "longitude": 108.104722,
+      "latitude": 34.238889,
+      "chargeperson": "吴浩谦",
+      "phone": "15706693768",
+      "contactPhone": "13572189284",
+      "contactOwner": "李总",
+      "id": "2100767031347970049",
+      "remark": "",
+      "itemList": [
+        {
+          "id": "27102",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_4e3320bf598a6068416e7144f59e5805a56db7f1f824fe33.jpg",
+            "/workOrder/tmp_0434052cad9eef725afb044949750f4e587290c7e40a23cb.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_4e3320bf598a6068416e7144f59e5805a56db7f1f824fe33.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3Db9cd5fb9253db1acdfe232616de73fa50858fb96",
+            "https://yunwei.aofeine.com/workOrder/tmp_0434052cad9eef725afb044949750f4e587290c7e40a23cb.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3Da62aff0e622f6d3f15826063dc04295110bdeddd"
+          ],
+          "devSn": "1000000034202091",
+          "esnCode": "6T2389025838",
+          "devName": "10号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-13 08:19:23"
+        },
+        {
+          "id": "27700",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_e9451e2b7e8680720f99ac54cc7e3041c2128d49209b0f4d.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_e9451e2b7e8680720f99ac54cc7e3041c2128d49209b0f4d.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D8b95decbc09335e22f26caf7fedc8432fe81af7e"
+          ],
+          "devSn": "1000000034202091",
+          "esnCode": "6T2389025838",
+          "devName": "10号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-21 11:29:04"
+        },
+        {
+          "id": "40441",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_b43ae760982d13595ff71798a9f86ec8ec925b095c4a8ff0.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_b43ae760982d13595ff71798a9f86ec8ec925b095c4a8ff0.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3Dc244257d23a177a78720b3966094dc8f607102a3"
+          ],
+          "devSn": "1000000034202091",
+          "esnCode": "6T2389025838",
+          "devName": "10号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-09-17 13:59:41"
+        },
+        {
+          "id": "19146",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_1f2e22569d019ad0fbb52eacd5f70fc68f6f24d01ac2ad43.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_1f2e22569d019ad0fbb52eacd5f70fc68f6f24d01ac2ad43.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D86ea1e9b3961afbc4a5f94cd7e7f8674fdd09842"
+          ],
+          "devSn": "1000000034202092",
+          "esnCode": "6T2389025825",
+          "devName": "11号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-02-13 13:16:03"
+        },
+        {
+          "id": "27100",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_4cce178e0fa9d180bf65e2bd995cf6e13ef63f05b0c14fd6.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_4cce178e0fa9d180bf65e2bd995cf6e13ef63f05b0c14fd6.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D2ce9cd3a5c185efb7119673e3baf46432e17c7d0"
+          ],
+          "devSn": "1000000034202093",
+          "esnCode": "ES2380049437",
+          "devName": "12号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-13 08:19:26"
+        },
+        {
+          "id": "27696",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_3d969654f37f2ac46be2ee6aa8f5ff231032886e499e1240.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_3d969654f37f2ac46be2ee6aa8f5ff231032886e499e1240.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3De8835cc3df2aad4535c321a23f45435efc0066f2"
+          ],
+          "devSn": "1000000034202093",
+          "esnCode": "ES2380049437",
+          "devName": "12号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-21 11:29:08"
+        },
+        {
+          "id": "27721",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_d43f99a75e59342e3804971714c9bb46b27a9462d1978cda.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_d43f99a75e59342e3804971714c9bb46b27a9462d1978cda.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D78510b18cd9f99396801603bffa13e233feff5c0"
+          ],
+          "devSn": "1000000034202093",
+          "esnCode": "ES2380049437",
+          "devName": "12号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-22 05:57:35"
+        },
+        {
+          "id": "40440",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_80c27ca62582a23fb68c1c967752e8e92f44dcf1b4b43a2f.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_80c27ca62582a23fb68c1c967752e8e92f44dcf1b4b43a2f.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D5c55800a24168c533de71706fc1e026e28abbf5d"
+          ],
+          "devSn": "1000000034202093",
+          "esnCode": "ES2380049437",
+          "devName": "12号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-09-17 13:59:45"
+        },
+        {
+          "id": "40485",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_11975c056694f24723c2b36e73ee89a020ad7187e55b4402.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_11975c056694f24723c2b36e73ee89a020ad7187e55b4402.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3Df55951c3f814b53bb861b3a2d5b962d428a722c0"
+          ],
+          "devSn": "1000000034202093",
+          "esnCode": "ES2380049437",
+          "devName": "12号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-09-18 06:27:01"
+        },
+        {
+          "id": "40494",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_73d57a3d5b01251ab63dbd66b96fd57c87436885179e4deb.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_73d57a3d5b01251ab63dbd66b96fd57c87436885179e4deb.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D5c464275c5b3a0f017d9a9f76d50c3126340ad66"
+          ],
+          "devSn": "1000000034202093",
+          "esnCode": "ES2380049437",
+          "devName": "12号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-09-18 06:37:38"
+        },
+        {
+          "id": "19150",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_3fb28458d174159d72ad57c37436b96b185c7752c293446c.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_3fb28458d174159d72ad57c37436b96b185c7752c293446c.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3Ddaf502068defbd31ec7ba7a7b2b82f34a41e74d5"
+          ],
+          "devSn": "1000000034202084",
+          "esnCode": "6T2379040134",
+          "devName": "1号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-02-13 13:15:51"
+        },
+        {
+          "id": "19152",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_9c6ad8be53763daf138b5134f4881864ad39370701c7c470.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_9c6ad8be53763daf138b5134f4881864ad39370701c7c470.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D37664cca5fb0f045b4aa499c4eeaa7ae38165e15"
+          ],
+          "devSn": "1000000034202085",
+          "esnCode": "6T2379040131",
+          "devName": "2号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-02-13 13:15:51"
+        },
+        {
+          "id": "19151",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_e229436f54fb1c2787c0b214174a160ec1b389144a2f630e.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_e229436f54fb1c2787c0b214174a160ec1b389144a2f630e.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D5ba9ebed9b4695ac4b023fd0b34fc59f61b35292"
+          ],
+          "devSn": "1000000034202086",
+          "esnCode": "6T2379040129",
+          "devName": "3号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-02-13 13:15:51"
+        },
+        {
+          "id": "27101",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_34ea233d7615c508a912c02df8e2afcf39d5747f4002afc2.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_34ea233d7615c508a912c02df8e2afcf39d5747f4002afc2.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D8aceed28ebe99b30131231428dec18540aefca54"
+          ],
+          "devSn": "1000000034202083",
+          "esnCode": "6T2379040102",
+          "devName": "4号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-13 08:19:24"
+        },
+        {
+          "id": "27699",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_67c3db3866fc27d2ad2e090e99432db03bc7a1d22240efee.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_67c3db3866fc27d2ad2e090e99432db03bc7a1d22240efee.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3Dce751e72429dc6e9788821fc2ce0b1e6ed52555c"
+          ],
+          "devSn": "1000000034202083",
+          "esnCode": "6T2379040102",
+          "devName": "4号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-21 11:29:04"
+        },
+        {
+          "id": "40444",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_27702e5b68fd4855c02386d639c5820344bcd8c32c790897.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_27702e5b68fd4855c02386d639c5820344bcd8c32c790897.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D63a4e727a6a162fff25b0a00218cfb120ddced04"
+          ],
+          "devSn": "1000000034202083",
+          "esnCode": "6T2379040102",
+          "devName": "4号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-09-17 13:59:36"
+        },
+        {
+          "id": "27099",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_143da6f1eed0d63b06a9149b0723974fee5accd9b4b3988d.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_143da6f1eed0d63b06a9149b0723974fee5accd9b4b3988d.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D20f4d82c069a5e6cf770cc61f3a87d3224478091"
+          ],
+          "devSn": "1000000034202088",
+          "esnCode": "ES2380006595",
+          "devName": "5号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-13 08:19:28"
+        },
+        {
+          "id": "27131",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_decded048329ee57cd1c1713aef4537000e1d9f6e67d1b71.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_decded048329ee57cd1c1713aef4537000e1d9f6e67d1b71.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D987a50d9a8d384869242ece6ad8a6d22515fec94"
+          ],
+          "devSn": "1000000034202088",
+          "esnCode": "ES2380006595",
+          "devName": "5号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-14 06:12:21"
+        },
+        {
+          "id": "27697",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_d941bd322659a4c1c1b6db4bdfdc929d0b33ca85be23ed5b.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_d941bd322659a4c1c1b6db4bdfdc929d0b33ca85be23ed5b.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D03b268583586d06e15cf92dd01868497c9dae318"
+          ],
+          "devSn": "1000000034202088",
+          "esnCode": "ES2380006595",
+          "devName": "5号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-21 11:29:07"
+        },
+        {
+          "id": "27722",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_2405913bcce25a863592bc857c205ad25c7ed6d01efac668.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_2405913bcce25a863592bc857c205ad25c7ed6d01efac668.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3Dd3e068c0ec5993d2166f514de383c58bc47aac06"
+          ],
+          "devSn": "1000000034202088",
+          "esnCode": "ES2380006595",
+          "devName": "5号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-22 05:55:59"
+        },
+        {
+          "id": "40443",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_67dd7dfd525c9374a745aff825c5cbe7618200079c18e919.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_67dd7dfd525c9374a745aff825c5cbe7618200079c18e919.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D69bc3c102a8430bd7c8c55cd0913265dc77a5ea2"
+          ],
+          "devSn": "1000000034202088",
+          "esnCode": "ES2380006595",
+          "devName": "5号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-09-17 13:59:38"
+        },
+        {
+          "id": "40487",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_1cd0fe7679634e01bd51975c53d8563647a01472f5c204e3.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_1cd0fe7679634e01bd51975c53d8563647a01472f5c204e3.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D0da27106e2e1676ea6222898523f01bd22f72101"
+          ],
+          "devSn": "1000000034202088",
+          "esnCode": "ES2380006595",
+          "devName": "5号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-09-18 06:26:19"
+        },
+        {
+          "id": "27098",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_7c5e89e938a9f61633a1a977d5d3841f83f1481800327773.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_7c5e89e938a9f61633a1a977d5d3841f83f1481800327773.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D8d600df0dc841382afbddbd72df60a3d1518cba0"
+          ],
+          "devSn": "1000000034202089",
+          "esnCode": "ES2380006593",
+          "devName": "6号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-13 08:19:28"
+        },
+        {
+          "id": "27130",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_7b1507679ae8d76126e2e15f49f257aea05446ceef717e02.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_7b1507679ae8d76126e2e15f49f257aea05446ceef717e02.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D5fd35afadec7bbcc6278502a9afe9059342f07a9"
+          ],
+          "devSn": "1000000034202089",
+          "esnCode": "ES2380006593",
+          "devName": "6号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-14 06:13:08"
+        },
+        {
+          "id": "27698",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_5d7ce2d6f29a8de644ba35d72940cc6e973dd6cddfb1553e.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_5d7ce2d6f29a8de644ba35d72940cc6e973dd6cddfb1553e.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D24c6b7e52580bd2fe94c5f0941e1cb28b67a1e61"
+          ],
+          "devSn": "1000000034202089",
+          "esnCode": "ES2380006593",
+          "devName": "6号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-21 11:29:07"
+        },
+        {
+          "id": "27723",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_042fbdae96fda85194974177a6b9b97ed15a36a4f6514930.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_042fbdae96fda85194974177a6b9b97ed15a36a4f6514930.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D4e0eb819a1df203c7f2fe538cade0db594d9b487"
+          ],
+          "devSn": "1000000034202089",
+          "esnCode": "ES2380006593",
+          "devName": "6号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-04-22 05:55:46"
+        },
+        {
+          "id": "40442",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_9552ddc3bcf740e846c786c2459186c199f65088c41a360c.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_9552ddc3bcf740e846c786c2459186c199f65088c41a360c.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3Dabe15f04ff1cef07700522f97755cba167cdfc2b"
+          ],
+          "devSn": "1000000034202089",
+          "esnCode": "ES2380006593",
+          "devName": "6号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-09-17 13:59:39"
+        },
+        {
+          "id": "40486",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_06aa56fdefdef58a1a3f85dcd47aef65f7a2838b4a2bd0dd.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_06aa56fdefdef58a1a3f85dcd47aef65f7a2838b4a2bd0dd.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3De2e223bc91e0b2c0973d326cda878dd1de1c7dc3"
+          ],
+          "devSn": "1000000034202089",
+          "esnCode": "ES2380006593",
+          "devName": "6号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-09-18 06:26:40"
+        },
+        {
+          "id": "19149",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_a7c3772bd95dfa4391de0cf5e62630e8024959a931e9424c.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_a7c3772bd95dfa4391de0cf5e62630e8024959a931e9424c.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3D44bc2bcbcf436d399bf8b3ebcc69667d98e117f3"
+          ],
+          "devSn": "1000000034202087",
+          "esnCode": "ES2380049434",
+          "devName": "7号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-02-13 13:15:53"
+        },
+        {
+          "id": "19147",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_0ace127d4c375d4ac3e1aefceff2d48b0f5a6f076828b079.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_0ace127d4c375d4ac3e1aefceff2d48b0f5a6f076828b079.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3De4718f9346ecbe929eb482182a42a98cd8f2a51b"
+          ],
+          "devSn": "1000000034202043",
+          "esnCode": "ES2380056173",
+          "devName": "8号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-02-13 13:16:02"
+        },
+        {
+          "id": "19148",
+          "tenantUuid": "901dcdc530764c528a8d0d1631c68d30",
+          "workOrderId": "2100767031347970049",
+          "checkResultId": "53",
+          "checkResultCode": "normal",
+          "checkResult": "正常",
+          "checkResultRemark": "",
+          "attachmentUrlList": [
+            "/workOrder/tmp_2657fc60f77b65598708d8408df194a9827842af7301e732.jpg"
+          ],
+          "showUrlList": [
+            "https://yunwei.aofeine.com/workOrder/tmp_2657fc60f77b65598708d8408df194a9827842af7301e732.jpg?sign=q-sign-algorithm%3Dsha1%26q-ak%3DAKIDDjIpDRSZp23sobFi9RYXSIzXu8B6pPo2%26q-sign-time%3D1793192080%3B1793199280%26q-key-time%3D1793192080%3B1793199280%26q-header-list%3Dhost%26q-url-param-list%3D%26q-signature%3Dbd3dc3e2d28bd2a37409dd3f32a524aafcd50497"
+          ],
+          "devSn": "1000000034202044",
+          "esnCode": "6T2389017578",
+          "devName": "9号逆变器",
+          "alarmLevel": "URGENT",
+          "alarmLevelDesc": "紧急",
+          "status": "RECOVERED",
+          "statusDesc": "已消除",
+          "inventoryObject": "逆变器",
+          "category": "交流故障",
+          "name": "电网掉电",
+          "alarmCause": "电网掉电",
+          "raiseTime": "2026-02-13 13:16:02"
+        }
+      ]
+    }
+  }
+}

@@ -359,20 +359,23 @@ async function renderChart() {
   }
 
   const series: any[] = stations.map((name, index) => ({
-    barMaxWidth: 24,
     data: labels.map((_, i) => Number(valueAt(name, i).toFixed(2))),
     itemStyle: { color: palette[index % palette.length] },
+    lineStyle: { width: 1.6 },
     name,
-    type: 'bar',
+    showSymbol: false,
+    smooth: true,
+    type: 'line',
   }));
   series.push({
     data: labels.map((_, i) => Number(totalAt(i).toFixed(2))),
     itemStyle: { color: '#ff4d4f' },
-    lineStyle: { width: 2 },
+    lineStyle: { width: 2.5 },
     name: '合计趋势',
+    showSymbol: true,
     smooth: true,
     symbol: 'circle',
-    symbolSize: 5,
+    symbolSize: 6,
     type: 'line',
   });
 
@@ -384,9 +387,10 @@ async function renderChart() {
       type: 'scroll',
     },
     series,
-    tooltip: { trigger: 'axis' },
+    tooltip: { axisPointer: { type: 'line' }, trigger: 'axis' },
     xAxis: {
       axisLine: { lineStyle: { color: '#d9d9d9' } },
+      boundaryGap: false,
       data: labels,
       type: 'category',
     },
@@ -543,7 +547,7 @@ onMounted(async () => {
         <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <div class="text-sm font-semibold">所选电站发电量</div>
           <div class="text-xs text-muted-foreground">
-            柱状图：各电站发电量；曲线：所选电站合计趋势
+            曲线：各电站发电量；红线：所选电站合计趋势
           </div>
         </div>
         <EchartsUI v-if="scopedRows.length > 0" ref="chartRef" height="340px" />

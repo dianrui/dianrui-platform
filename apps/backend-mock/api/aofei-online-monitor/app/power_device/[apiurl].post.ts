@@ -44,17 +44,27 @@ export default eventHandler(async (event) => {
     h = (h * 31 + c.charCodeAt(0)) % 99_731;
   }
 
-  const points: Array<{ time: string; value: number }> = [];
+  const points: Array<{
+    daily?: number;
+    time: string;
+    total?: number;
+    value: number;
+  }> = [];
   const maxPoints = 24 * 32;
   const cursor = new Date(start);
   cursor.setMinutes(0, 0, 0);
   let cumulative = 0;
   let count = 0;
+  // 发电量指标额外返回「累计发电量 / 当日发电量」，与原站历史表格两列一致
+  const lifetimeBase = 300_000 + (h % 120_000);
+  let daily = 0;
+  let currentDay = '';
   while (cursor <= end && count < maxPoints) {
     const hour = cursor.getHours();
     const dayBell = hour >= 6 && hour <= 18 ? Math.sin(((hour - 6) / 12) * Math.PI) : 0;
     const jitter = 0.92 + (((h + count * 7) % 99) / 99) * 0.16;
     let value = 0;
+    const beforeCumulative = cumulative;
 
     if (isGauge) {
       // 电量类参数：按小时递增累计
@@ -121,10 +131,24 @@ export default eventHandler(async (event) => {
       }
     }
 
-    points.push({
-      time: `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}-${pad(cursor.getDate())} ${pad(hour)}:${pad(cursor.getMinutes())}:${pad(cursor.getSeconds())}`,
-      value,
-    });
+    const stamp = `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}-${pad(cursor.getDate())} ${pad(hour)}:${pad(cursor.getMinutes())}:${pad(cursor.getSeconds())}`;
+
+    if (param === 'GENERATION' && !isGauge) {
+      const dayKey = `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}-${pad(cursor.getDate())}`;
+      if (dayKey !== currentDay) {
+        currentDay = dayKey;
+        daily = 0;
+      }
+      daily += cumulative - beforeCumulative;
+      points.push({
+        daily: Math.round(daily * 100) / 100,
+        time: stamp,
+        total: Math.round((lifetimeBase + cumulative) * 100) / 100,
+        value,
+      });
+    } else {
+      points.push({ time: stamp, value });
+    }
     cursor.setMinutes(
       cursor.getMinutes() + (param === 'GENERATION' ? 5 : 60),
     );

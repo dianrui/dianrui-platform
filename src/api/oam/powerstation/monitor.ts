@@ -7,6 +7,7 @@ import { requestClient } from '#/api/request';
 const BASE = '/aofei-online-monitor/onLine_monitor/Device';
 const POWER_DEVICE_BASE = '/aofei-online-monitor/app/power_device';
 const PV_DEVICE_BASE = '/aofei-online-monitor/onLine_monitor/PhotovoltaicDevice';
+const STATION_BASE = '/aofei-power-station/PowerStation/power_station';
 
 export namespace MonitorApi {
   /** 实时监测列表行 */
@@ -104,7 +105,11 @@ export namespace MonitorApi {
 
   /** 历史监控数据点 */
   export interface HistoryPoint {
+    /** 当日发电量（发电量指标返回） */
+    daily?: number;
     time: string;
+    /** 累计发电量（发电量指标返回） */
+    total?: number;
     value: number;
   }
 
@@ -259,3 +264,70 @@ export async function cleanRobotControl(sn: string) {
     { responseReturn: 'body' },
   );
 }
+
+// ------------------------------------------------ 实时监测设备树
+
+/** 省 / 市 / 电站 三级树节点 */
+export interface StationTreeNode {
+  children: null | StationTreeNode[];
+  id: string;
+  parentuuid: string;
+  path: null | string;
+  pathDesc: string;
+  regionname: string;
+  uuid: string;
+}
+
+/** 设备叶子节点 */
+export interface StationDeviceLeaf {
+  alarmState: string;
+  children: null;
+  effective?: number;
+  id: string;
+  isLeaf: boolean;
+  model?: string;
+  parentuuid: string;
+  path: string;
+  pathDesc: string;
+  ratedPower?: number;
+  regionname: string;
+  sn: string;
+  typeName: string;
+  uuid: string;
+}
+
+/** 设备类型分组（计量表 / 逆变器） */
+export interface StationDeviceGroup {
+  alarmDeviceCount: number;
+  alarmState: null | string;
+  children: StationDeviceLeaf[];
+  deviceCount: number;
+  id: string;
+  normalDeviceCount: number;
+  offlineDeviceCount: number;
+  parentuuid: string;
+  path: string;
+  pathDesc: string;
+  regionname: string;
+  uuid: string;
+}
+
+/** 查询省 / 市 / 电站树（query 支持电站名、市名、省名） */
+export async function getPowerStationDeviceTree(params?: {
+  areaLevel?: number;
+  query?: string;
+}) {
+  return requestClient.get<StationTreeNode[]>(
+    `${STATION_BASE}/getPowerStationDeviceTree`,
+    { params: { areaLevel: params?.areaLevel ?? 2, query: params?.query ?? '' } },
+  );
+}
+
+/** 查询电站下的设备类型分组 */
+export async function getSiteTreeDeviceList(siteUuid: string) {
+  return requestClient.get<StationDeviceGroup[]>(
+    `${STATION_BASE}/getSiteTreeDeviceList`,
+    { params: { siteUuid } },
+  );
+}
+

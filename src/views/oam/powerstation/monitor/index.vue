@@ -1,1038 +1,510 @@
 <script lang="ts" setup>
-import type { MonitorApi } from '#/api/oam/powerstation/monitor';
-
-import type { EchartsUIType } from '@vben/plugins/echarts';
+import type {
+  StationDeviceLeaf,
+  StationTreeNode,
+} from '#/api/oam/powerstation/monitor';
 
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
-import { IconifyIcon, RotateCw } from '@vben/icons';
-import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
+import { RotateCw, Search } from '@vben/icons';
+
+import { useMediaQuery } from '@vueuse/core';
 
 import {
   Button,
-  DatePicker,
+  Descriptions,
+  DescriptionsItem,
   Empty,
   Input,
-  Table,
   TabPane,
   Tabs,
   Tag,
   Tree,
 } from 'ant-design-vue';
-import dayjs from 'dayjs';
 
-import { getPowerstationList } from '#/api/oam/powerstation/device';
 import {
-  getHistoryDev,
-  getMonitorDeviceBySn,
-  getMonitorDevicesByStation,
-  getRealTimeDev,
+  getPowerStationDeviceTree,
+  getSiteTreeDeviceList,
 } from '#/api/oam/powerstation/monitor';
-import { $t } from '#/locales';
+
+import GaugeRealtime from './modules/gauge-realtime.vue';
+import InverterRealtime from './modules/inverter-realtime.vue';
+import HistoryPanel from './modules/history.vue';
+import { alarmStateMeta } from './modules/constants';
 
 defineOptions({ name: 'PowerStationRealTimeMonitoring' });
 
-const DM = 'monitor.deviceMonitor';
-const DEFAULT_STATION_UUID = 'ps-0006';
-
-const CITY_BY_STATION: Record<string, string> = {
-  乌兰察布不冻河净水厂光伏: '乌兰察布市',
-  不冻河净水厂光伏: '乌兰察布市',
-  商都三大倾污水厂光伏: '乌兰察布市',
-  杭州滨江屋顶分布式电站: '杭州市',
-  宁波慈溪渔光互补电站: '宁波市',
-  苏州工业园区地面电站: '苏州市',
-  合肥肥东山丘电站: '合肥市',
-  上海临港屋顶电站: '上海市',
-  大同云冈区山地电站: '大同市',
-  渭南大荔农光互补电站: '渭南市',
-  潍坊寒亭分布式电站: '潍坊市',
-};
-
-function stationLabel(name: string) {
-  if (name.includes('不冻河')) {
-    return '不冻河净水厂光伏';
-  }
-  if (name.includes('三大倾')) {
-    return '三大倾污水厂';
-  }
-  return name;
-}
-
-interface TreeNode {
-  children?: TreeNode[];
+interface TreeItem {
+  children?: TreeItem[];
+  device?: StationDeviceLeaf;
   isLeaf?: boolean;
   key: string;
   selectable?: boolean;
   sn?: string;
+  stationUuid?: string;
   title: string;
+  typeName?: string;
+  uuid?: string;
 }
 
-const treeData = ref<TreeNode[]>([]);
+const treeData = ref<TreeItem[]>([]);
 const expandedKeys = ref<string[]>([]);
 const selectedKeys = ref<string[]>([]);
-const currentSn = ref('');
-const info = ref<MonitorApi.MonitorDevice | null>(null);
-const dev = ref<MonitorApi.RealtimeDev | null>(null);
-const activeTab = ref('real');
 const keyword = ref('');
-const loading = ref(false);
+const treeLoading = ref(false);
+const currentLeaf = ref<null | StationDeviceLeaf>(null);
+const activeTab = ref('real');
+const isMobile = useMediaQuery('(max-width: 767px)');
+const isCompact = useMediaQuery('(max-width: 1199px)');
 
-function collectExpandable(nodes: TreeNode[]): string[] {
-  const keys: string[] = [];
-  const walk = (list: TreeNode[]) => {
-    for (const node of list) {
-      if (node.children?.length) {
-        keys.push(node.key);
-        walk(node.children);
+const descColumns = computed(() => {
+  if (isMobile.value) {
+    return 1;
+  }
+  return isCompact.value ? 2 : 4;
+});
+
+const groupCache = new Map<string, TreeItem[]>();
+
+const deviceType = computed<'gauge' | 'inverter'>(() =>
+  currentLeaf.value?.typeName === '逆变器' ? 'inverter' : 'gauge',
+);
+
+const modelSpan = computed(() => {
+  if (descColumns.value < 4) {
+    return 1;
+  }
+  return deviceType.value === 'inverter' ? 1 : 3;
+});
+
+const supportsHistory = computed(() =>
+  ['计量表', '逆变器'].includes(currentLeaf.value?.typeName ?? ''),
+);
+
+const status = computed(() => alarmStateMeta(currentLeaf.value?.alarmState));
+
+function mapTree(nodes: StationTreeNode[], level = 0): TreeItem[] {
+  return nodes.map((node) => {
+    const isStation = level === 2;
+    return {
+      children: node.children ? mapTree(node.children, level + 1) : undefined,
+      isLeaf: false,
+      key: isStation ? `st:${node.uuid}` : `${level}:${node.uuid}`,
+      stationUuid: isStation ? node.uuid : undefined,
+      title: node.regionname,
+      uuid: node.uuid,
+    };
+  });
+}
+
+async function loadStationDevices(uuid: string) {
+  const cached = groupCache.get(uuid);
+  if (cached) {
+    return cached;
+  }
+  const groups = (await getSiteTreeDeviceList(uuid)) ?? [];
+  const items = groups.map<TreeItem>((group) => ({
+    children: group.children.map<TreeItem>((leaf) => ({
+      device: leaf,
+      isLeaf: true,
+      key: `d:${leaf.sn}`,
+      sn: leaf.sn,
+      title: leaf.regionname,
+      typeName: leaf.typeName,
+    })),
+    isLeaf: false,
+    key: `g:${group.uuid}`,
+    title: group.regionname,
+  }));
+  groupCache.set(uuid, items);
+  return items;
+}
+
+function findNode(nodes: TreeItem[], key: string): null | TreeItem {
+  for (const node of nodes) {
+    if (node.key === key) {
+      return node;
+    }
+    const hit = node.children ? findNode(node.children, key) : null;
+    if (hit) {
+      return hit;
+    }
+  }
+  return null;
+}
+
+/** 返回从根到目标节点的 key 路径，用于展开选中设备所在分支 */
+function findPath(nodes: TreeItem[], key: string, trail: string[] = []): string[] {
+  for (const node of nodes) {
+    const next = [...trail, node.key];
+    if (node.key === key) {
+      return next;
+    }
+    if (node.children) {
+      const hit = findPath(node.children, key, next);
+      if (hit.length > 0) {
+        return hit;
       }
     }
-  };
-  walk(nodes);
+  }
+  return [];
+}
+
+function collectExpandable(nodes: TreeItem[], depth = 2): string[] {
+  const keys: string[] = [];
+  for (const node of nodes) {
+    if (depth > 0 && node.children?.length) {
+      keys.push(node.key, ...collectExpandable(node.children, depth - 1));
+    }
+  }
   return keys;
 }
 
-function filterTree(nodes: TreeNode[], kw: string): TreeNode[] {
-  if (!kw) {
-    return nodes;
+function selectLeaf(leaf: StationDeviceLeaf) {
+  const changed = currentLeaf.value?.sn !== leaf.sn;
+  currentLeaf.value = leaf;
+  selectedKeys.value = [`d:${leaf.sn}`];
+  if (changed || !['计量表', '逆变器'].includes(leaf.typeName)) {
+    activeTab.value = 'real';
   }
-  const result: TreeNode[] = [];
-  for (const node of nodes) {
-    if (node.children?.length) {
-      const children = filterTree(node.children, kw);
-      if (children.length || node.title.toLowerCase().includes(kw)) {
-        result.push({ ...node, children });
-      }
-    } else {
-      const hit =
-        node.title.toLowerCase().includes(kw) ||
-        (node.sn ?? '').toLowerCase().includes(kw);
-      if (hit) {
-        result.push(node);
-      }
-    }
-  }
-  return result;
 }
 
-const filteredTree = computed(() =>
-  filterTree(treeData.value, keyword.value.trim().toLowerCase()),
-);
-
-const deviceStatus = computed(() => {
-  const state = info.value?.alarmstate;
-  if (state === 'Offline') {
-    return {
-      color: 'default',
-      label: $t(`${DM}.header.offline`),
-      online: false,
-    };
-  }
-  return {
-    color: state === 'Alarm' ? 'warning' : 'success',
-    label:
-      state === 'Alarm'
-        ? $t('powerstation.enum.alarmstate.Alarm')
-        : $t(`${DM}.header.normal`),
-    online: true,
-  };
-});
-
-const dcColumns = [
-  { dataIndex: 'name', key: 'name', title: $t(`${DM}.inverter.dc`), width: 74 },
-  { dataIndex: 'u', key: 'u', title: $t('monitor.list.voltage'), width: 84 },
-  { dataIndex: 'i', key: 'i', title: $t('monitor.list.current'), width: 84 },
-];
-
-const acColumns = [
-  { dataIndex: 'name', key: 'name', title: $t(`${DM}.inverter.ac`), width: 74 },
-  { dataIndex: 'u', key: 'u', title: $t('monitor.list.voltage'), width: 84 },
-  { dataIndex: 'i', key: 'i', title: $t('monitor.list.current'), width: 84 },
-];
-
-const dcRows = computed(() =>
-  Array.from({ length: 30 }, (_, i) => {
-    const index = i + 1;
-    return {
-      i: dev.value?.dcCurrent?.[index] ?? '-',
-      key: `PV${index}`,
-      name: `PV${index}`,
-      u: dev.value?.dcVoltage?.[index] ?? '-',
-    };
-  }),
-);
-
-const acRows = computed(() => {
-  const voltage = dev.value?.voltage;
-  const current = dev.value?.current;
-  return [
-    { i: '-', key: 'AB', name: 'AB', u: '-' },
-    { i: '-', key: 'BC', name: 'BC', u: '-' },
-    { i: '-', key: 'CA', name: 'CA', u: '-' },
-    { i: current?.ia ?? '-', key: 'A', name: 'A', u: voltage?.ua ?? '-' },
-    { i: current?.ib ?? '-', key: 'B', name: 'B', u: voltage?.ub ?? '-' },
-    { i: current?.ic ?? '-', key: 'C', name: 'C', u: voltage?.uc ?? '-' },
-  ];
-});
-
-const statsList = computed(() => [
-  {
-    label: '直流总功率',
-    value: `${dev.value?.dcPower?.pdc ?? 0}W`,
-  },
-  {
-    label: '总有功功率',
-    value: `${((dev.value?.power?.p ?? 0) * 1000).toFixed(0)}W`,
-  },
-  {
-    label: '总无功功率',
-    value: `${dev.value?.power?.q ?? 0}kvar`,
-  },
-  {
-    label: '输出功率因数',
-    value: `${dev.value?.powerFactor?.pf ?? 0}`,
-  },
-  {
-    label: '电网频率',
-    value: `${dev.value?.frequency?.pgf ?? 0}Hz`,
-  },
-  {
-    label: '累计发电量',
-    value: `${dev.value?.energy?.tph ?? 0}kWh`,
-  },
-  {
-    label: '当日发电量',
-    value: `${dev.value?.energy?.dph ?? 0}kWh`,
-  },
-]);
-
-const historyParam = ref('GENERATION');
-const historyLoading = ref(false);
-const historyChartRef = ref<EchartsUIType>();
-const { renderEcharts: renderHistoryChart } = useEcharts(historyChartRef);
-
-const historyParamOptions = [
-  'GENERATION',
-  'VOLTAGE_DC',
-  'CURRENT_DC',
-  'POWER_DC',
-  'VOLTAGE_AC',
-  'CURRENT_AC',
-  'POWER_ACTIVE',
-  'POWER_REACTIVE',
-  'POWER_FACTOR',
-  'FREQUENCY',
-  'EFFICIENCY',
-  'TEMPERATURE',
-  'STATUS',
-].map((value) => ({
-  label: $t(`${DM}.history.inverter.${value}`),
-  value,
-}));
-
-const historyPoints = ref<MonitorApi.HistoryPoint[]>([]);
-const historyRange = ref<[string, string]>([
-  dayjs().subtract(1, 'day').format('YYYY-MM-DD'),
-  dayjs().format('YYYY-MM-DD'),
-]);
-const historyTablePage = ref(1);
-const historyTablePageSize = 10;
-const historyTableColumns = [
-  { dataIndex: 'time', key: 'time', title: '时间' },
-  { dataIndex: 'total', key: 'total', title: '累计发电量' },
-  { dataIndex: 'daily', key: 'daily', title: '当日发电量' },
-];
-
-const historyTableRows = computed(() =>
-  historyPoints.value.map((point, index) => ({
-    daily: '252.6',
-    key: `${point.time}-${index}`,
-    time: point.time,
-    total: (228_000 + Number(point.value ?? 0)).toFixed(2),
-  })),
-);
-
-const historyPreviewRows = computed(() => {
-  const start = (historyTablePage.value - 1) * historyTablePageSize;
-  return historyTableRows.value.slice(start, start + historyTablePageSize);
-});
-
-const historyTablePagination = computed(() => ({
-  current: historyTablePage.value,
-  pageSize: historyTablePageSize,
-  showSizeChanger: false,
-  showTotal: (total: number, range: [number, number]) =>
-    `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`,
-  total: historyTableRows.value.length,
-  onChange: (page: number) => {
-    historyTablePage.value = page;
-  },
-}));
-async function loadHistory() {
-  if (!currentSn.value) {
+async function onLoadData(treeNode: any) {
+  const dataRef: TreeItem | undefined = treeNode?.dataRef ?? treeNode;
+  const uuid = dataRef?.stationUuid;
+  if (!uuid || dataRef?.children?.length) {
     return;
   }
-  historyLoading.value = true;
+  const children = await loadStationDevices(uuid);
+  dataRef.children = children;
+  treeData.value = [...treeData.value];
+}
+
+async function loadTree(query: string) {
+  treeLoading.value = true;
   try {
-    const start = historyRange.value?.[0]
-      ? `${historyRange.value[0]} 00:00:00`
-      : dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm:ss');
-    const end = historyRange.value?.[1]
-      ? `${historyRange.value[1]} 23:59:59`
-      : dayjs().format('YYYY-MM-DD HH:mm:ss');
-    const points =
-      (await getHistoryDev({
-        deviceParameterEnum: historyParam.value,
-        endTime: end,
-        sn: currentSn.value,
-        startTime: start,
-      })) ?? [];
-    historyPoints.value = points;
-    historyTablePage.value = 1;
-
-    const isGeneration = historyParam.value === 'GENERATION';
-    const cumulative = points.map((p) => 228_000 + Number(p.value ?? 0));
-    const daily = points.map(() => 252.6);
-    renderHistoryChart({
-      dataZoom: [
-        { type: 'inside' },
-        {
-          bottom: 10,
-          borderColor: 'transparent',
-          height: 18,
-          type: 'slider',
-        },
-      ],
-      grid: { bottom: 66, containLabel: true, left: 56, right: 24, top: 38 },
-      legend: {
-        data: isGeneration
-          ? ['累计发电量', '当日发电量']
-          : [
-              historyParamOptions.find((o) => o.value === historyParam.value)
-                ?.label ?? '',
-            ],
-        left: 8,
-        top: 0,
-      },
-      series: isGeneration
-        ? [
-            {
-              data: cumulative,
-              itemStyle: { color: '#1677ff' },
-              lineStyle: { width: 2 },
-              name: '累计发电量',
-              showSymbol: false,
-              type: 'line',
-            },
-            {
-              data: daily,
-              itemStyle: { color: '#52c41a' },
-              lineStyle: { width: 2 },
-              name: '当日发电量',
-              showSymbol: false,
-              type: 'line',
-            },
-          ]
-        : [
-            {
-              data: points.map((p) => p.value),
-              itemStyle: { color: '#1677ff' },
-              lineStyle: { width: 2 },
-              name:
-                historyParamOptions.find((o) => o.value === historyParam.value)
-                  ?.label ?? '',
-              showSymbol: false,
-              type: 'line',
-            },
-          ],
-      tooltip: { trigger: 'axis' },
-      xAxis: {
-        axisLabel: { hideOverlap: true },
-        data: points.map((p) => p.time),
-        type: 'category',
-      },
-      yAxis: { type: 'value' },
-    });
+    const tree = (await getPowerStationDeviceTree({ areaLevel: 2, query })) ?? [];
+    treeData.value = mapTree(tree);
+    return treeData.value;
   } finally {
-    historyLoading.value = false;
+    treeLoading.value = false;
   }
 }
 
-async function selectDevice(sn: string) {
-  currentSn.value = sn;
-  selectedKeys.value = [sn];
-  loading.value = true;
-  try {
-    const [deviceInfo, realtime] = await Promise.all([
-      getMonitorDeviceBySn(sn),
-      getRealTimeDev(sn),
-    ]);
-    info.value = deviceInfo;
-    dev.value = realtime;
-  } finally {
-    loading.value = false;
+async function selectFirstDevice() {
+  const province = treeData.value[0];
+  const city = province?.children?.[0];
+  const station = city?.children?.[0];
+  if (!province || !city || !station?.stationUuid) {
+    return;
   }
-  if (activeTab.value === 'history') {
-    await loadHistory();
-  }
-}
-
-async function buildTree() {
-  const stations = (await getPowerstationList()) ?? [];
-  const provinces = new Map<string, TreeNode>();
-  const leaves: Array<{ sn: string; stationUuid: string }> = [];
-
-  for (const station of stations) {
-    const devices = (await getMonitorDevicesByStation(station.uuid)) ?? [];
-    const inverters = devices.filter((d) => d.deviceType === 'inverter');
-    if (inverters.length === 0) {
-      continue;
-    }
-    const provinceName = station.province ?? '其他';
-    const cityName = CITY_BY_STATION[station.name] ?? '其他';
-    const provinceKey = `prov-${provinceName}`;
-    let province = provinces.get(provinceKey);
-    if (!province) {
-      province = {
-        children: [],
-        key: provinceKey,
-        selectable: false,
-        title: provinceName,
-      };
-      provinces.set(provinceKey, province);
-    }
-    const cityKey = `city-${provinceName}-${cityName}`;
-    let cityNode = province.children?.find((node) => node.key === cityKey);
-    if (!cityNode) {
-      cityNode = {
-        children: [],
-        key: cityKey,
-        selectable: false,
-        title: cityName,
-      };
-      province.children?.push(cityNode);
-    }
-    const deviceNodes = inverters.map((d) => {
-      leaves.push({ sn: d.sn, stationUuid: station.uuid });
-      return {
-        isLeaf: true,
-        key: d.sn,
-        sn: d.sn,
-        title: d.name,
-      };
-    });
-    cityNode.children?.push({
-      children: [
-        {
-          children: deviceNodes,
-          key: `inverter-${station.uuid}`,
-          selectable: false,
-          title: '逆变器',
-        },
-      ],
-      key: `st-${station.uuid}`,
-      selectable: false,
-      title: stationLabel(station.name),
-    });
-  }
-
-  treeData.value = [...provinces.values()];
-  expandedKeys.value = collectExpandable(treeData.value);
-
-  const preferred =
-    leaves.find((l) => l.stationUuid === DEFAULT_STATION_UUID) ?? leaves[0];
-  if (preferred) {
-    await selectDevice(preferred.sn);
+  const groups = await loadStationDevices(station.stationUuid);
+  station.children = groups;
+  treeData.value = [...treeData.value];
+  expandedKeys.value = [province.key, city.key, station.key, groups[0]?.key ?? '']
+    .filter(Boolean);
+  const leaf = groups[0]?.children?.[0]?.device;
+  if (leaf) {
+    selectLeaf(leaf);
   }
 }
 
-function handleSelect(_keys: any[], event: any) {
-  const node = event?.node as TreeNode | undefined;
-  if (node?.isLeaf && node.sn) {
-    selectDevice(node.sn);
+async function restoreSelection(leaf: StationDeviceLeaf) {
+  const stationUuid = leaf.path?.split('/')[0] ?? '';
+  const groups = stationUuid ? await loadStationDevices(stationUuid) : [];
+  const node = findNode(treeData.value, `st:${stationUuid}`);
+  if (node) {
+    node.children = groups;
+    treeData.value = [...treeData.value];
+  }
+  const path = findPath(treeData.value, `d:${leaf.sn}`);
+  if (path.length > 0) {
+    expandedKeys.value = [...new Set([...expandedKeys.value, ...path])];
+    selectLeaf(leaf);
   }
 }
 
-function handleRefresh() {
-  if (currentSn.value) {
-    selectDevice(currentSn.value);
+async function bootstrap() {
+  await loadTree('');
+  await selectFirstDevice();
+}
+
+async function handleRefresh() {
+  groupCache.clear();
+  const previous = currentLeaf.value;
+  await loadTree(keyword.value);
+  if (keyword.value) {
+    expandedKeys.value = collectExpandable(treeData.value);
+    return;
+  }
+  if (previous) {
+    await restoreSelection(previous);
+    return;
+  }
+  await selectFirstDevice();
+}
+
+function handleSelect(_keys: any[], info: any) {
+  const node = info?.node;
+  const leaf = node?.device as StationDeviceLeaf | undefined;
+  if (leaf) {
+    selectLeaf(leaf);
+    return;
+  }
+  // 原站点击电站 / 设备类型节点即展开或收起
+  const key = node?.key as string | undefined;
+  if (key) {
+    expandedKeys.value = expandedKeys.value.includes(key)
+      ? expandedKeys.value.filter((item) => item !== key)
+      : [...expandedKeys.value, key];
   }
 }
 
-watch(keyword, () => {
-  expandedKeys.value = collectExpandable(filteredTree.value);
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+watch(keyword, (value) => {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+  }
+  searchTimer = setTimeout(async () => {
+    await loadTree(value.trim());
+    expandedKeys.value = collectExpandable(treeData.value);
+  }, 300);
 });
 
-watch(activeTab, (value) => {
-  if (value === 'history') {
-    loadHistory();
-  }
-});
-
-watch(historyParam, () => {
-  if (activeTab.value === 'history') {
-    loadHistory();
-  }
-});
-
-onMounted(buildTree);
+onMounted(bootstrap);
 </script>
 
 <template>
-  <Page auto-content-height content-class="!p-2">
-    <div class="monitor-page">
-      <aside class="monitor-tree-card">
-        <div class="monitor-tree-head">
-          <span class="monitor-tree-title">选择设备</span>
-          <Button size="small" type="text" @click="handleRefresh">
+  <Page auto-content-height content-class="!p-0">
+    <div class="realtime-page">
+      <aside class="realtime-tree">
+        <div class="realtime-tree__head">
+          <span class="realtime-tree__title">选择设备</span>
+          <Button class="realtime-tree__refresh" type="text" @click="handleRefresh">
             <RotateCw class="size-4" />
           </Button>
         </div>
+
         <Input
           v-model:value="keyword"
           allow-clear
-          class="monitor-search"
+          class="realtime-tree__search"
           placeholder="请输入电站名称或设备SN"
         >
-          <template #prefix>
-            <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
+          <template #suffix>
+            <Search class="text-muted-foreground size-4" />
           </template>
         </Input>
-        <div class="monitor-tree-body">
+
+        <div class="realtime-tree__body">
           <Tree
             v-model:expanded-keys="expandedKeys"
+            :load-data="onLoadData"
             :selected-keys="selectedKeys"
-            :tree-data="filteredTree as any"
+            :tree-data="treeData"
             block-node
             show-line
             @select="handleSelect"
-          >
-            <template #title="{ title, dataRef }">
-              <span
-                class="monitor-tree-node"
-                :class="{ 'monitor-tree-node--active': dataRef?.key === currentSn }"
-              >
-                {{ title }}
-              </span>
-            </template>
-          </Tree>
+          />
+          <div v-if="treeLoading" class="realtime-tree__loading">加载中...</div>
         </div>
       </aside>
 
-      <main class="monitor-main">
-        <template v-if="info">
-          <section class="monitor-header">
-            <div class="monitor-header-title">
-              <span class="monitor-device-name">{{ info.name }}</span>
-              <Tag :color="deviceStatus.color">{{ deviceStatus.label }}</Tag>
-            </div>
-            <div class="monitor-header-meta">
-              <div class="monitor-meta-item">
-                <span>设备SN：</span>
-                <strong>{{ info.sn }}</strong>
-              </div>
-              <div class="monitor-meta-item">
-                <span>设备型号：</span>
-                <strong>{{ info.model }}</strong>
-              </div>
-              <div class="monitor-meta-item">
-                <span>额定输出功率：</span>
-                <strong>{{ info.value ?? 0 }}W</strong>
-              </div>
-              <div class="monitor-meta-item">
-                <span>当日有效利用时长：</span>
-                <strong>{{ info.effective ?? 0 }}</strong>
-              </div>
-            </div>
-          </section>
+      <main class="realtime-main">
+        <section class="realtime-card realtime-device">
+          <template v-if="currentLeaf">
+            <Descriptions :column="descColumns" :colon="false" size="middle">
+              <template #title>
+                <span class="realtime-device__name">{{ currentLeaf.regionname }}</span>
+                <Tag :color="status.color">{{ status.label }}</Tag>
+              </template>
+              <DescriptionsItem label="设备SN">{{ currentLeaf.sn }}</DescriptionsItem>
+              <DescriptionsItem :span="modelSpan" label="设备型号">
+                {{ currentLeaf.model || '-' }}
+              </DescriptionsItem>
+              <template v-if="deviceType === 'inverter'">
+                <DescriptionsItem label="额定输出功率">
+                  {{ currentLeaf.ratedPower ?? 0 }}W
+                </DescriptionsItem>
+                <DescriptionsItem label="当日有效利用时长">
+                  {{ currentLeaf.effective ?? 0 }}
+                </DescriptionsItem>
+              </template>
+            </Descriptions>
+          </template>
+          <Empty v-else description="请选择设备" />
+        </section>
 
-          <section class="monitor-detail-card">
-            <Tabs v-model:active-key="activeTab" class="monitor-tabs">
-              <TabPane key="real" tab="实时数据">
-                <div class="monitor-summary">
-                  <span>转换效率：<strong>{{ dev?.tf ?? 0 }}%</strong></span>
-                  <span>机身温度：<strong>{{ dev?.temp?.tcin ?? '-' }}°C</strong></span>
-                  <span>设备状态：<strong>{{ dev?.status?.inverterStatus ?? '-' }}</strong></span>
-                </div>
-
-                <div class="realtime-grid">
-                  <Table
-                    :columns="dcColumns"
-                    :data-source="dcRows"
-                    :loading="loading"
-                    :pagination="false"
-                    class="monitor-data-table"
-                    row-key="key"
-                    size="small"
-                  />
-
-                  <div class="realtime-center">
-                    <div class="dcac-flow">
-                      <span class="dcac-track">
-                        <span class="dcac-track__fill"></span>
-                      </span>
-                      <div class="dcac-box">
-                        <span>DC/AC</span>
-                        <IconifyIcon icon="lucide:activity" />
-                      </div>
-                    </div>
-                    <div class="realtime-stats">
-                      <div
-                        v-for="item in statsList"
-                        :key="item.label"
-                        class="realtime-stat"
-                      >
-                        <span>{{ item.label }}：</span>
-                        <strong>{{ item.value }}</strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  <Table
-                    :columns="acColumns"
-                    :data-source="acRows"
-                    :loading="loading"
-                    :pagination="false"
-                    class="monitor-data-table"
-                    row-key="key"
-                    size="small"
-                  />
-                </div>
-              </TabPane>
-
-              <TabPane key="history" tab="历史监控">
-                <Tabs
-                  v-model:active-key="historyParam"
-                  class="history-param-tabs"
-                  size="small"
-                >
-                  <TabPane
-                    v-for="option in historyParamOptions"
-                    :key="option.value"
-                    :tab="option.label"
-                  />
-                </Tabs>
-                <div class="history-toolbar">
-                  <DatePicker.RangePicker
-                    v-model:value="historyRange"
-                    :allow-clear="false"
-                    class="history-range"
-                    format="YYYY-MM-DD"
-                    :placeholder="['开始日期', '结束日期']"
-                    value-format="YYYY-MM-DD"
-                  />
-                  <Button
-                    :loading="historyLoading"
-                    type="primary"
-                    @click="loadHistory"
-                  >
-                    查 询
-                  </Button>
-                </div>
-                <Table
-                  :columns="historyTableColumns"
-                  :data-source="historyPreviewRows"
-                  :loading="historyLoading"
-                  :pagination="historyTablePagination"
-                  class="history-data-table"
-                  row-key="key"
-                  size="middle"
-                >
-                  <template #bodyCell="{ column, record }">
-                    <template v-if="column.key === 'time'">
-                      {{ record.time }}
-                    </template>
-                    <template v-else-if="column.key === 'total'">
-                      {{ record.total }}
-                    </template>
-                    <template v-else-if="column.key === 'daily'">
-                      {{ record.daily }}
-                    </template>
-                  </template>
-                </Table>
-                <div class="history-chart-wrap">
-                  <EchartsUI ref="historyChartRef" height="340px" />
-                </div>
-              </TabPane>
-            </Tabs>
-          </section>
-        </template>
-        <Empty v-else description="请选择设备" />
+        <section v-if="currentLeaf" class="realtime-card realtime-monitor">
+          <Tabs v-model:active-key="activeTab" class="realtime-tabs">
+            <TabPane key="real" tab="实时数据">
+              <GaugeRealtime
+                v-if="deviceType === 'gauge'"
+                :key="currentLeaf.sn"
+                :sn="currentLeaf.sn"
+              />
+              <InverterRealtime v-else :key="currentLeaf.sn" :sn="currentLeaf.sn" />
+            </TabPane>
+            <TabPane v-if="supportsHistory" key="history" tab="历史监控">
+              <HistoryPanel
+                :key="`${currentLeaf.sn}-${deviceType}`"
+                :device-type="deviceType"
+                :sn="currentLeaf.sn"
+              />
+            </TabPane>
+          </Tabs>
+        </section>
       </main>
     </div>
   </Page>
 </template>
+
 <style scoped>
-.monitor-page {
+.realtime-page {
   display: flex;
   gap: 16px;
-  height: calc(100vh - 168px);
-  min-height: 680px;
+  height: 100%;
+  padding: 16px 8px 16px 16px;
 }
 
-.monitor-tree-card {
+.realtime-tree {
   display: flex;
   flex: 0 0 330px;
   flex-direction: column;
   width: 330px;
-  padding: 20px;
+  padding: 24px;
   background: #fff;
   border-radius: 8px;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+  box-shadow: 0 4px 8px rgb(0 0 0 / 10%);
 }
 
-.monitor-tree-head {
+.realtime-tree__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 14px;
 }
 
-.monitor-tree-title {
+.realtime-tree__title {
   font-size: 18px;
   font-weight: 600;
-  color: #1f1f1f;
+  color: #000;
 }
 
-.monitor-search {
-  margin-bottom: 14px;
+.realtime-tree__refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: #1677ff;
 }
 
-.monitor-tree-body {
+.realtime-tree__search {
+  margin-bottom: 8px;
+}
+
+.realtime-tree__body {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
 
-.monitor-tree-body :deep(.ant-tree) {
-  background: transparent;
+.realtime-tree__loading {
+  padding: 8px 0;
+  font-size: 12px;
+  color: rgb(0 0 0 / 45%);
 }
 
-.monitor-tree-body :deep(.ant-tree-node-content-wrapper.ant-tree-node-selected) {
+.realtime-tree :deep(.ant-tree) {
+  background: transparent;
+  font-size: 14px;
+}
+
+.realtime-tree :deep(.ant-tree-treenode) {
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.realtime-tree :deep(.ant-tree-node-content-wrapper) {
+  line-height: 24px;
+}
+
+.realtime-tree :deep(.ant-tree-node-content-wrapper.ant-tree-node-selected) {
   background: #e6f4ff;
 }
 
-.monitor-tree-node {
-  font-size: 14px;
-}
-
-.monitor-tree-node--active {
-  color: #1677ff;
-}
-
-.monitor-main {
+.realtime-main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
   min-width: 0;
-  padding-right: 6px;
-  overflow-y: auto;
+  overflow: auto;
 }
 
-.monitor-header,
-.monitor-detail-card {
+.realtime-card {
   background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+  border-radius: 6px;
 }
 
-.monitor-header {
-  padding: 18px 24px;
+.realtime-device {
+  padding: 16px;
 }
 
-.monitor-header-title {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.monitor-device-name {
-  font-size: 20px;
+.realtime-device__name {
+  margin-right: 10px;
+  font-size: 18px;
   font-weight: 600;
-  color: #1f1f1f;
+  color: rgb(0 0 0 / 88%);
 }
 
-.monitor-header-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px 56px;
-  margin-top: 20px;
-  font-size: 14px;
-  color: #595959;
+.realtime-monitor {
+  min-height: calc(100vh - 312px);
+  padding: 0 16px 16px;
+  margin-top: 16px;
+  box-shadow: 0 4px 8px rgb(0 0 0 / 10%);
 }
 
-.monitor-meta-item strong {
-  font-weight: 500;
-  color: #1f1f1f;
-}
-
-.monitor-detail-card {
-  flex: 1;
-  padding: 8px 20px 24px;
-}
-
-.monitor-tabs :deep(.ant-tabs-nav) {
-  margin-bottom: 10px;
-}
-
-.monitor-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 40px;
-  font-size: 14px;
-  color: #595959;
-}
-
-.monitor-summary strong {
-  color: #1f1f1f;
-  font-weight: 500;
-}
-
-.realtime-grid {
-  display: grid;
-  grid-template-columns: 300px minmax(240px, 280px) 300px;
-  gap: 16px;
-  align-items: start;
-  justify-content: space-between;
-  margin-top: 26px;
-}
-
-.monitor-data-table {
-  width: 100%;
-}
-
-.monitor-data-table :deep(.ant-table-thead > tr > th) {
-  padding: 10px 8px;
-  font-weight: 600;
-  color: #1f1f1f;
-  text-align: center;
-  background: #d7e8ff;
-  border-bottom: 1px solid #eff3fa;
-}
-
-.monitor-data-table :deep(.ant-table-thead > tr > th::before) {
-  display: none;
-}
-
-.monitor-data-table :deep(.ant-table-tbody > tr > td) {
-  padding: 9px 8px;
-  color: #1677ff;
-  text-align: center;
-  border-bottom: 1px solid #f0f4fa;
-}
-
-.monitor-data-table :deep(.ant-table-placeholder) {
-  display: none;
-}
-
-.realtime-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding-top: 10px;
-}
-
-.dcac-flow {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 58px;
-  margin-bottom: 24px;
-}
-
-.dcac-track {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  left: 0;
-  height: 8px;
-  overflow: hidden;
-  background: #d6e9ff;
-  border-radius: 4px;
-  transform: translateY(-50%);
-}
-
-.dcac-track__fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 0;
-  background: linear-gradient(90deg, #91caff 0%, #1677ff 65%, #13c2c2 100%);
-  border-radius: inherit;
-  animation: dcac-flow 3.2s ease-in-out infinite;
-}
-
-@keyframes dcac-flow {
-  0% {
-    width: 0;
-    opacity: 0.35;
-  }
-
-  15% {
-    opacity: 1;
-  }
-
-  80% {
-    width: 100%;
-    opacity: 1;
-  }
-
-  100% {
-    width: 100%;
-    opacity: 0;
-  }
-}
-
-.dcac-box {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 58px;
-  height: 58px;
-  color: #fff;
-  background: #1677ff;
-  border-radius: 10px;
-  box-shadow: 0 4px 10px rgb(22 119 255 / 28%);
-}
-
-.dcac-box span {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.1;
-}
-
-.dcac-box :deep(svg) {
-  width: 28px;
-  height: 18px;
-}
-
-.realtime-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  padding: 0 4px;
-  font-size: 13px;
-  color: #8c8c8c;
-}
-
-.realtime-stat {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.realtime-stat strong {
-  font-weight: 500;
-  color: #595959;
-}
-
-.history-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+.realtime-tabs :deep(.ant-tabs-nav) {
   margin-bottom: 12px;
 }
 
-@media (max-width: 1200px) {
-  .monitor-page {
-    height: auto;
-    min-height: 0;
-  }
+.realtime-tabs :deep(.ant-tabs-tab) {
+  padding: 16px 16px;
+  font-size: 14px;
+}
 
-  .monitor-tree-card {
+@media (max-width: 1200px) {
+  .realtime-tree {
     flex-basis: 280px;
     width: 280px;
-  }
-
-  .realtime-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .realtime-center {
-    padding: 20px 0;
+    padding: 16px;
   }
 }
 
 @media (max-width: 767px) {
-  .monitor-page {
+  .realtime-page {
     flex-direction: column;
+    height: auto;
+    padding: 12px;
   }
 
-  .monitor-tree-card {
+  .realtime-tree {
     flex: none;
     width: 100%;
     height: 320px;
+    padding: 16px;
   }
 
-  .monitor-header-meta {
-    gap: 10px 24px;
+  .realtime-main {
+    overflow: visible;
   }
 
-  .monitor-summary {
-    gap: 10px 24px;
-  }
-
-  .realtime-grid {
-    gap: 16px;
+  .realtime-monitor {
+    min-height: 0;
   }
 }
-
-.history-param-tabs :deep(.ant-tabs-nav) {
-  margin: 0 0 12px;
-}
-
-.history-param-tabs :deep(.ant-tabs-tab) {
-  padding: 6px 0;
-  font-size: 13px;
-}
-
-.history-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 14px;
-}
-
-.history-range {
-  width: 280px;
-}
-
-.history-data-table :deep(.ant-table-thead > tr > th) {
-  padding: 12px 8px;
-  font-weight: 600;
-  color: #1f1f1f;
-  text-align: center;
-  background: #d7e8ff;
-}
-
-.history-data-table :deep(.ant-table-thead > tr > th::before) {
-  display: none;
-}
-
-.history-data-table :deep(.ant-table-tbody > tr > td) {
-  padding: 12px 8px;
-  color: #595959;
-  text-align: center;
-}
-
-.history-chart-wrap {
-  margin-top: 18px;
-}
-
-@media (max-width: 767px) {
-  .history-range {
-    width: 100%;
-  }
-}</style>
+</style>

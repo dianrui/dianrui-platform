@@ -18,7 +18,7 @@ const routes: RouteRecordRaw[] = [
       {
         name: 'DevOpsWorkOrderAlarm',
         path: '/DevOps/workOrder/ALARM_LOSS_ORDER',
-        component: () => import('#/views/oam/devops/work-order/index.vue'),
+        component: () => import('#/views/oam/devops/work-order/alarm/list.vue'),
         meta: {
           title: $t('menu.DevOps.DevOpsWorkOrderAlarm'),
         },
@@ -37,6 +37,14 @@ const routes: RouteRecordRaw[] = [
         component: () => import('#/views/oam/devops/work-order/index.vue'),
         meta: {
           title: $t('menu.DevOps.DevOpsWorkOrderString'),
+        },
+      },
+      {
+        name: 'DevOpsWorkOrderTimeline',
+        path: '/DevOps/workOrderTimeline',
+        component: () => import('#/views/oam/devops/work-order-timeline/index.vue'),
+        meta: {
+          title: $t('menu.DevOps.DevOpsWorkOrderTimeline'),
         },
       },
       {
@@ -78,7 +86,7 @@ const routes: RouteRecordRaw[] = [
       {
         name: 'DevOpsWorkOrderStringEdit',
         path: '/DevOps/workOrderNew/stringEdit/:id',
-        component: () => import('#/views/oam/devops/work-order/edit.vue'),
+        component: () => import('#/views/oam/devops/work-order/string-order.vue'),
         meta: {
           hideInMenu: true,
           title: $t('menu.DevOps.DevOpsWorkOrderStringEdit'),
@@ -87,7 +95,7 @@ const routes: RouteRecordRaw[] = [
       {
         name: 'DevOpsWorkOrderStringDetail',
         path: '/DevOps/workOrderNew/stringDetail/:id',
-        component: () => import('#/views/oam/devops/work-order/detail.vue'),
+        component: () => import('#/views/oam/devops/work-order/string-order.vue'),
         meta: {
           hideInMenu: true,
           title: $t('menu.DevOps.DevOpsWorkOrderStringDetail'),
@@ -132,10 +140,21 @@ const routes: RouteRecordRaw[] = [
       {
         name: 'DevOpsWorkOrderAlarmDetail',
         path: '/DevOps/workOrderNew/alarmDetail/:id',
-        component: () => import('#/views/oam/devops/work-order/detail.vue'),
+        component: () => import('#/views/oam/devops/work-order/alarm/detail.vue'),
+        props: { mode: 'view' },
         meta: {
           hideInMenu: true,
           title: $t('menu.DevOps.DevOpsWorkOrderAlarmDetail'),
+        },
+      },
+      {
+        name: 'DevOpsWorkOrderAlarmAudit',
+        path: '/DevOps/workOrderNew/alarmAudit/:id',
+        component: () => import('#/views/oam/devops/work-order/alarm/detail.vue'),
+        props: { mode: 'audit' },
+        meta: {
+          hideInMenu: true,
+          title: $t('menu.DevOps.DevOpsWorkOrderAlarmAudit'),
         },
       },
       {

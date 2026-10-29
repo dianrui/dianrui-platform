@@ -23,16 +23,74 @@ export namespace AnalysisApi {
 
   /** 电站清洗分析行 */
   export interface CleaningRow {
-    siteName: string;
-    provincecitydistrict: string;
+    countEndTime: string;
+    id: string;
     installcapacity: number;
+    lastCleanTime: string;
     lossEnergyTotal: number;
-    priceEnergy: number;
     lossIncomeTotal: number;
     pollute: number;
-    DoYouRecommendCleaning: string;
-    countEndTime: string;
+    priceEnergy: number;
+    priceTotalClean: number;
+    provincecitydistrict: string;
+    recommendCleaning: boolean;
+    siteName: string;
+    siteUuid: string;
+    suggestCleaned: string;
     [key: string]: any;
+  }
+
+  /** 清洗分析汇总卡 */
+  export interface CleaningSummary {
+    installCapacity: number;
+    lossEnergyTotal: number;
+    pollute: number;
+    recommendedCount: number;
+  }
+
+  /** 清洗分析-逐日数据 */
+  export interface CleaningDailyRow {
+    countEndTime: string;
+    dateCleaned: boolean;
+    energyKwh: number;
+    id: string;
+    installcapacity: number;
+    lastCleanTime: string;
+    lossEnergy: number;
+    lossEnergyTotal: number;
+    lossIncome: number;
+    lossIncomeTotal: number;
+    pollute: number;
+    priceEnergy: number;
+    priceTotalClean: number;
+    siteName: string;
+    siteUuid: string;
+    suggestCleaned: string;
+    [key: string]: any;
+  }
+
+  /** 清洗分析-价格配置 */
+  export interface CleaningSetting {
+    installCapacity: number;
+    lossEnergy: number;
+    lossEnergyTotal: number;
+    month: string;
+    priceEnergy: number;
+    priceTotalClean: number;
+    siteUuid: string;
+  }
+
+  /** 清洗分析-组串污染度分组 */
+  export interface CleaningStringGroup {
+    itemList: Array<{
+      id: string;
+      pollute: number;
+      pvIndex: string;
+      stringHealthScore: number;
+      stringPolluteLevel: number;
+    }>;
+    name: string;
+    sn: string;
   }
 
   /** 异常组串分析行 */
@@ -97,22 +155,30 @@ export namespace AnalysisApi {
     path: string;
     pathDesc: string;
     regionname: string;
+    suggestCleaned?: string;
     uuid: string;
     [key: string]: any;
   }
 
   /** 分页参数 */
   export interface PageParams {
-    current: number;
-    pageSize: number;
+    current?: number;
+    pageSize?: number;
     devName?: string;
     month?: string;
     siteName?: string;
+    siteUuid?: string;
+    startTime?: string;
+    endTime?: string;
+    regionName?: string;
+    keyword?: string;
+    date?: string;
     stringHealthLevel?: string;
     area?: string;
     areaLevel?: string;
     dateRange?: string[];
     unit?: string;
+    [key: string]: any;
   }
 
   /** 分页响应（原始 envelope） */
@@ -141,12 +207,79 @@ export async function getAreaSiteTree() {
   );
 }
 
-/** 电站清洗分析分页查询（返回原始 body，保留 total） */
-export async function getCleaningPage(params: AnalysisApi.PageParams) {
-  return requestClient.post<AnalysisApi.PageBody<AnalysisApi.CleaningRow>>(
+/** 清洗分析-地区汇总（装机容量、损失电量、平均污染度） */
+export async function getCleaningSummary(params?: {
+  keyword?: string;
+  date?: string;
+  regionName?: string;
+}) {
+  return requestClient.get<AnalysisApi.CleaningSummary>(
+    '/aofei-power-station/powerStationPollute/count',
+    { params },
+  );
+}
+
+/** 清洗分析-地区/电站列表分页（返回原始 body，保留 total） */
+export async function getCleaningAreaPage(params: AnalysisApi.PageParams) {
+  return requestClient.get<AnalysisApi.PageBody<AnalysisApi.CleaningRow>>(
+    '/aofei-power-station/powerStationPollute/page/area',
+    { params, responseReturn: 'body' },
+  );
+}
+
+/** 清洗分析-单个电站逐日数据（返回原始 body，保留 total） */
+export async function getCleaningSitePage(params: AnalysisApi.PageParams) {
+  return requestClient.get<AnalysisApi.PageBody<AnalysisApi.CleaningDailyRow>>(
     '/aofei-power-station/powerStationPollute/page/site',
+    { params, responseReturn: 'body' },
+  );
+}
+
+/** 清洗分析-度电单价/清洗成本配置 */
+export async function getCleaningSetting(params: {
+  month?: string;
+  siteUuid: string;
+}) {
+  return requestClient.get<AnalysisApi.CleaningSetting | null>(
+    '/aofei-power-station/powerStationPollute/getSetting',
+    { params },
+  );
+}
+
+/** 清洗分析-保存度电单价/清洗成本 */
+export async function updateCleaningSetting(data: {
+  itemList: Array<{
+    priceEnergy: number;
+    priceTotalClean: number;
+    siteUuid: string;
+  }>;
+  month: string;
+}) {
+  return requestClient.post('/aofei-power-station/powerStationPollute/updateSetting', data);
+}
+
+/** 清洗分析-组串污染度（返回原始 body，保留 total） */
+export async function getCleaningStringPage(params: AnalysisApi.PageParams) {
+  return requestClient.get<
+    AnalysisApi.PageBody<AnalysisApi.CleaningStringGroup>
+  >('/aofei-power-station/powerStationPollute/page/site/string', {
     params,
-    { responseReturn: 'body' },
+    responseReturn: 'body',
+  });
+}
+
+/** 清洗分析-导出 Excel 列表 */
+export async function downloadCleaningExcel(params?: {
+  regionName?: string;
+  suggestOnly?: string;
+}) {
+  return requestClient.get<Blob>(
+    '/aofei-power-station/powerStationPollute/download/excel',
+    {
+      params,
+      responseReturn: 'body',
+      responseType: 'blob',
+    },
   );
 }
 

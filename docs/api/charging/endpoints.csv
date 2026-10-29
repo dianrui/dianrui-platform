@@ -1,0 +1,268 @@
+﻿平台,服务,服务中文,模块,方法,路径,说明,传参,路径参数,主要页面
+营帐,aofei-power-station,电站与设备,华为设备,POST,/api/aofei-power-station/PowerStation/huawei_device/addDevices,华为设备 · 新增,query,,华为电站 / 华为设备
+营帐,aofei-power-station,电站与设备,华为设备,POST,/api/aofei-power-station/PowerStation/huawei_device/addStations,华为设备 · 新增,query,,华为电站 / 华为设备
+营帐,aofei-power-station,电站与设备,华为设备,GET,/api/aofei-power-station/PowerStation/huawei_device/getAllStation,华为设备 · 获取,query,,华为电站 / 华为设备
+营帐,aofei-power-station,电站与设备,华为设备,GET,/api/aofei-power-station/PowerStation/huawei_device/getHuaWeiDevice,华为设备 · 获取,query,,华为电站 / 华为设备
+营帐,aofei-power-station,电站与设备,华为设备,GET,/api/aofei-power-station/PowerStation/huawei_device/getHuaWeiStation,华为设备 · 获取,query,,华为电站 / 华为设备
+营帐,aofei-power-station,电站与设备,华为设备,POST,/api/aofei-power-station/PowerStation/huawei_device/syncDeviceSn,华为设备 · 同步设备SN,query,,华为电站 / 华为设备
+营帐,aofei-power-station,电站与设备,清洁分析,GET,/api/aofei-power-station/powerStationPollute/getAreaSiteTree,清洁分析 · 获取,query,,电站清洁分析（运维）
+营帐,aofei-power-station,电站与设备,清洗记录,GET,/api/aofei-power-station/PowerStation/cleanHistory/page,清洗记录 · 分页列表,query,,设备监控 · 清洗记录
+营帐,aofei-power-station,电站与设备,清洗记录,POST,/api/aofei-power-station/PowerStation/cleanHistory/update,清洗记录 · 更新,query,,设备监控 · 清洗记录
+营帐,aofei-power-station,电站与设备,电站管理,POST,/api/aofei-power-station/PowerStation/power_station/Add,电站管理 · 新增,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,POST,/api/aofei-power-station/PowerStation/power_station/deleteById/,电站管理 · 删除,path,id,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/getAreaTreePowerStationList,电站管理 · 获取,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/getPowerStationDeviceTree,电站管理 · 获取,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/getPowerStationTree,电站管理 · 获取,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/getSiteTreeDeviceList,电站管理 · 获取,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/listQueryByProvince/,电站管理 · 按省份查询,path,province,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/page,电站管理 · 分页列表,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/powerstationcategory,电站管理 · 电站分类,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/selectById/,电站管理 · 按ID查询详情,path,id,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/selectPowerStationByOrganization,电站管理 · 按组织查询电站,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,POST,/api/aofei-power-station/PowerStation/power_station/selectPowerStationByOrganizations,电站管理 · 按组织查询电站,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,POST,/api/aofei-power-station/PowerStation/power_station/update,电站管理 · 更新,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/v2/getAreaTreePowerStationList,电站管理 · 获取,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,电站管理,GET,/api/aofei-power-station/PowerStation/power_station/v3/getAreaTreePowerStationList,电站管理 · 获取,query,,电站列表 / 电站新建·编辑
+营帐,aofei-power-station,电站与设备,组串管理,POST,/api/aofei-power-station/PowerStation/string_management/batchSetInverterStringConfig,组串管理 · 批量设置组串配置,body,,组串管理（运维）
+营帐,aofei-power-station,电站与设备,组串管理,POST,/api/aofei-power-station/PowerStation/string_management/getBatchStringConfigByFunsionSolar,组串管理 · 获取,query,,组串管理（运维）
+营帐,aofei-power-station,电站与设备,组串管理,GET,/api/aofei-power-station/PowerStation/string_management/v2/getStringConfig,组串管理 · 获取,query,,组串管理（运维）
+营帐,aofei-power-station,电站与设备,组串管理,POST,/api/aofei-power-station/PowerStation/string_management/v2/setStringConfig,组串管理 · 设置,body,,组串管理（运维）
+营帐,aofei-power-station,电站与设备,设备管理,POST,/api/aofei-power-station/PowerStation/device_management/Add,设备管理 · 新增,body,,设备列表 / 设备新建·编辑
+营帐,aofei-power-station,电站与设备,设备管理,POST,/api/aofei-power-station/PowerStation/device_management/add/value,设备管理 · 新增属性值,body,,设备列表 / 设备新建·编辑
+营帐,aofei-power-station,电站与设备,设备管理,POST,/api/aofei-power-station/PowerStation/device_management/deleteById/,设备管理 · 删除,path,id,设备列表 / 设备新建·编辑
+营帐,aofei-power-station,电站与设备,设备管理,GET,/api/aofei-power-station/PowerStation/device_management/dynamictype,设备管理 · 动态类型,query,,设备列表 / 设备新建·编辑
+营帐,aofei-power-station,电站与设备,设备管理,GET,/api/aofei-power-station/PowerStation/device_management/hardwaremodel/,设备管理 · 硬件型号,path,name,设备列表 / 设备新建·编辑
+营帐,aofei-power-station,电站与设备,设备管理,GET,/api/aofei-power-station/PowerStation/device_management/page,设备管理 · 分页列表,query,,设备列表 / 设备新建·编辑
+营帐,aofei-power-station,电站与设备,设备管理,GET,/api/aofei-power-station/PowerStation/device_management/selectById/,设备管理 · 按ID查询详情,path,id,设备列表 / 设备新建·编辑
+营帐,aofei-power-station,电站与设备,设备管理,POST,/api/aofei-power-station/PowerStation/device_management/syncHistoryData,设备管理 · 同步历史数据,query,,设备列表 / 设备新建·编辑
+营帐,aofei-power-station,电站与设备,设备管理,POST,/api/aofei-power-station/PowerStation/device_management/update,设备管理 · 更新,body,,设备列表 / 设备新建·编辑
+营帐,aofei-power-station,电站与设备,设备管理,POST,/api/aofei-power-station/PowerStation/device_management/update/value,设备管理 · 更新属性值,body,,设备列表 / 设备新建·编辑
+营帐,aofei-energy-benefits,电量与账单,并网管理,POST,/api/aofei-energy-benefits/gridConnection/deleteGridConnection/,并网管理 · 删除,path,id,计费 · 并网管理
+营帐,aofei-energy-benefits,电量与账单,并网管理,GET,/api/aofei-energy-benefits/gridConnection/getOrganizaionName/,并网管理 · 获取,path,uuid,计费 · 并网管理
+营帐,aofei-energy-benefits,电量与账单,并网管理,POST,/api/aofei-energy-benefits/gridConnection/insertGridConnection,并网管理 · 新增,body,,计费 · 并网管理
+营帐,aofei-energy-benefits,电量与账单,并网管理,GET,/api/aofei-energy-benefits/gridConnection/selectGridConnection,并网管理 · 查询并网信息,query,,计费 · 并网管理
+营帐,aofei-energy-benefits,电量与账单,并网管理,POST,/api/aofei-energy-benefits/gridConnection/updateGridConnection,并网管理 · 更新,body,,计费 · 并网管理
+营帐,aofei-energy-benefits,电量与账单,并网结算单,POST,/api/aofei-energy-benefits/gridConnectionStatement/SaveGridConnectionStatement,并网结算单 · 保存并网结算单,body,,计费 · 并网管理（结算单）
+营帐,aofei-energy-benefits,电量与账单,并网结算单,GET,/api/aofei-energy-benefits/gridConnectionStatement/calculateElectricityCharge,并网结算单 · 计算,query,,计费 · 并网管理（结算单）
+营帐,aofei-energy-benefits,电量与账单,并网结算单,POST,/api/aofei-energy-benefits/gridConnectionStatement/confirmedStatus/,并网结算单 · 确认状态,path,id,计费 · 并网管理（结算单）
+营帐,aofei-energy-benefits,电量与账单,并网结算单,POST,/api/aofei-energy-benefits/gridConnectionStatement/deleteGridConnectionStatement/,并网结算单 · 删除,path,id,计费 · 并网管理（结算单）
+营帐,aofei-energy-benefits,电量与账单,并网结算单,GET,/api/aofei-energy-benefits/gridConnectionStatement/generateGridConnectionStatement,并网结算单 · 生成并网结算单,query,,计费 · 并网管理（结算单）
+营帐,aofei-energy-benefits,电量与账单,并网结算单,GET,/api/aofei-energy-benefits/gridConnectionStatement/selectGridConnectionStatement,并网结算单 · 查询并网信息,query,,计费 · 并网管理（结算单）
+营帐,aofei-energy-benefits,电量与账单,并网结算单,POST,/api/aofei-energy-benefits/gridConnectionStatement/updateBatchConfirmedStatus,并网结算单 · 批量确认状态,query,,计费 · 并网管理（结算单）
+营帐,aofei-energy-benefits,电量与账单,并网结算单,POST,/api/aofei-energy-benefits/gridConnectionStatement/updateGridConnectionStatement,并网结算单 · 更新,body,,计费 · 并网管理（结算单）
+营帐,aofei-energy-benefits,电量与账单,开票管理,POST,/api/aofei-energy-benefits/exportInvoice/exportInvoiceExcel,开票管理 · 导出开票Excel,body,,计费 · 账龄统计（收票）
+营帐,aofei-energy-benefits,电量与账单,开票管理,POST,/api/aofei-energy-benefits/exportInvoice/insert,开票管理 · 新增,body,,计费 · 账龄统计（收票）
+营帐,aofei-energy-benefits,电量与账单,开票管理,POST,/api/aofei-energy-benefits/exportInvoice/listQuery,开票管理 · 列表查询,body,,计费 · 账龄统计（收票）
+营帐,aofei-energy-benefits,电量与账单,电量确认,POST,/api/aofei-energy-benefits/energyConfirmation/checkingEnergy/,电量确认 · 电量核算,path,id,计费 · 电量确认
+营帐,aofei-energy-benefits,电量与账单,电量确认,POST,/api/aofei-energy-benefits/energyConfirmation/deleteEnergy/,电量确认 · 删除,path,id,计费 · 电量确认
+营帐,aofei-energy-benefits,电量与账单,电量确认,POST,/api/aofei-energy-benefits/energyConfirmation/generatingEnergy,电量确认 · 生成电量,body,,计费 · 电量确认
+营帐,aofei-energy-benefits,电量与账单,电量确认,GET,/api/aofei-energy-benefits/energyConfirmation/getBillsPdf/,电量确认 · 下载账单PDF,path,id,计费 · 电量确认
+营帐,aofei-energy-benefits,电量与账单,电量确认,GET,/api/aofei-energy-benefits/energyConfirmation/selectEnergyById/,电量确认 · 按ID查询电量,query,id,计费 · 电量确认
+营帐,aofei-energy-benefits,电量与账单,电量确认,POST,/api/aofei-energy-benefits/energyConfirmation/selectEnergyConfirmation,电量确认 · 查询电量确认,body,,计费 · 电量确认
+营帐,aofei-energy-benefits,电量与账单,电量确认,GET,/api/aofei-energy-benefits/energyConfirmation/showGaugeEnergy,电量确认 · 展示,query,,计费 · 电量确认
+营帐,aofei-energy-benefits,电量与账单,电量确认,POST,/api/aofei-energy-benefits/energyConfirmation/updateGaugeEnergy,电量确认 · 更新,body,,计费 · 电量确认
+营帐,aofei-energy-benefits,电量与账单,结算管理,POST,/api/aofei-energy-benefits/energyBenefits/liquidated/insert,结算管理 · 新增,body,,计费 · 结算管理
+营帐,aofei-energy-benefits,电量与账单,结算管理,GET,/api/aofei-energy-benefits/energyBenefits/liquidated/listQuery,结算管理 · 列表查询,query,,计费 · 结算管理
+营帐,aofei-energy-benefits,电量与账单,结算管理,POST,/api/aofei-energy-benefits/energyBenefits/liquidated/update,结算管理 · 更新,body,,计费 · 结算管理
+营帐,aofei-energy-benefits,电量与账单,结算管理,POST,/api/aofei-energy-benefits/energyBenefits/liquidated/update_clearLiquidated/,结算管理 · 更新,path,id,计费 · 结算管理
+营帐,aofei-energy-benefits,电量与账单,结算设置,GET,/api/aofei-energy-benefits/energyBenefits/liquidatedSetting/listQuery,结算设置 · 列表查询,query,,计费 · 结算管理（设置）
+营帐,aofei-energy-benefits,电量与账单,结算设置,POST,/api/aofei-energy-benefits/energyBenefits/liquidatedSetting/update_list,结算设置 · 更新,body,,计费 · 结算管理（设置）
+营帐,aofei-energy-benefits,电量与账单,账单管理,POST,/api/aofei-energy-benefits/billing/billPush,账单管理 · 账单推送,body,,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,POST,/api/aofei-energy-benefits/billing/billReSign,账单管理 · 账单重签,body,,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,POST,/api/aofei-energy-benefits/billing/deleteBillsById/,账单管理 · 删除,path,id,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,POST,/api/aofei-energy-benefits/billing/energySaving,账单管理 · 节能收益,body,,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,POST,/api/aofei-energy-benefits/billing/generateBills,账单管理 · 生成账单,body,,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,GET,/api/aofei-energy-benefits/billing/getBillsPdf/,账单管理 · 下载账单PDF,path,id,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,POST,/api/aofei-energy-benefits/billing/getPriceConfiguration,账单管理 · 获取电价配置,body,,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,GET,/api/aofei-energy-benefits/billing/listQuery/,账单管理 · 列表查询,path,uuid,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,POST,/api/aofei-energy-benefits/billing/selectBilling,账单管理 · 查询账单列表,body,,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,GET,/api/aofei-energy-benefits/billing/selectBillingById/,账单管理 · 按ID查询账单,path,id,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,POST,/api/aofei-energy-benefits/billing/selectRejectBillVO,账单管理 · 查询驳回账单,query,,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,GET,/api/aofei-energy-benefits/billing/selectSite,账单管理 · 查询电站列表,query,,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账单管理,POST,/api/aofei-energy-benefits/billing/systemConfirmBill,账单管理 · 系统确认账单,body,,计费 · 账单管理
+营帐,aofei-energy-benefits,电量与账单,账龄统计,POST,/api/aofei-energy-benefits/energyBenefits/aging_statistics/delete,账龄统计 · 删除,body,,计费 · 账龄统计
+营帐,aofei-energy-benefits,电量与账单,账龄统计,POST,/api/aofei-energy-benefits/energyBenefits/aging_statistics/exportAgingExcel,账龄统计 · 导出账龄Excel,body,,计费 · 账龄统计
+营帐,aofei-energy-benefits,电量与账单,账龄统计,GET,/api/aofei-energy-benefits/energyBenefits/aging_statistics/page,账龄统计 · 分页列表,query,,计费 · 账龄统计
+营帐,aofei-energy-benefits,电量与账单,账龄统计,GET,/api/aofei-energy-benefits/energyBenefits/aging_statistics/queryById/,账龄统计 · 按ID查询详情,path,id,计费 · 账龄统计
+营帐,aofei-energy-benefits,电量与账单,账龄统计,POST,/api/aofei-energy-benefits/energyBenefits/aging_statistics/update,账龄统计 · 更新,body,,计费 · 账龄统计
+营帐,aofei-energy-benefits,电量与账单,账龄统计,POST,/api/aofei-energy-benefits/energyBenefits/aging_statistics/updateBatch,账龄统计 · 更新,body,,计费 · 账龄统计
+营帐,aofei-energy-benefits,电量与账单,账龄统计,POST,/api/aofei-energy-benefits/energyBenefits/aging_statistics/updateBatchInvoice,账龄统计 · 更新,body,,计费 · 账龄统计
+营帐,aofei-energy-benefits,电量与账单,账龄统计,POST,/api/aofei-energy-benefits/energyBenefits/aging_statistics/updateInvoice,账龄统计 · 更新,body,,计费 · 账龄统计
+营帐,aofei-system-setting,系统设置,上网电价,POST,/api/aofei-system-setting/onlinePrice/deleteOnlineprice/,上网电价 · 删除,path,id,系统配置 · 上网电价
+营帐,aofei-system-setting,系统设置,上网电价,GET,/api/aofei-system-setting/onlinePrice/getAllProvince,上网电价 · 获取,query,,系统配置 · 上网电价
+营帐,aofei-system-setting,系统设置,上网电价,GET,/api/aofei-system-setting/onlinePrice/selectOnlineprice,上网电价 · 查询上网电价,query,,系统配置 · 上网电价
+营帐,aofei-system-setting,系统设置,上网电价,POST,/api/aofei-system-setting/onlinePrice/setOnlinePrice,上网电价 · 设置,body,,系统配置 · 上网电价
+营帐,aofei-system-setting,系统设置,上网电价,POST,/api/aofei-system-setting/onlinePrice/updateOnlinePrice,上网电价 · 更新,body,,系统配置 · 上网电价
+营帐,aofei-system-setting,系统设置,用电类型,POST,/api/aofei-system-setting/electricityType/delete/,用电类型 · 删除,path,id,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,用电类型,POST,/api/aofei-system-setting/electricityType/insert,用电类型 · 新增,body,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,用电类型,GET,/api/aofei-system-setting/electricityType/listQueryAll,用电类型 · 全量列表,query,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,用电类型,POST,/api/aofei-system-setting/electricityType/update,用电类型 · 更新,body,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电价配置,POST,/api/aofei-system-setting/electricityPrice/deleteByIds,电价配置 · 删除,body,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电价配置,GET,/api/aofei-system-setting/electricityPrice/getAllCity,电价配置 · 获取,query,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电价配置,POST,/api/aofei-system-setting/electricityPrice/insertElectricityPrice,电价配置 · 新增,body,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电价配置,POST,/api/aofei-system-setting/electricityPrice/insertElectricityPriceUnique,电价配置 · 新增,body,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电价配置,GET,/api/aofei-system-setting/electricityPrice/queryElectricityPriceUniqueBySiteUuidAndMonth,电价配置 · 查询,query,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电价配置,GET,/api/aofei-system-setting/electricityPrice/selectElectricityPrice,电价配置 · 查询电价,query,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电价配置,GET,/api/aofei-system-setting/electricityPrice/selectElectricityPriceById/,电价配置 · 按ID查询电价,path,id,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电价配置,POST,/api/aofei-system-setting/electricityPrice/updateElectricityPriceById,电价配置 · 更新,body,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电价配置,POST,/api/aofei-system-setting/electricityPrice/updateElectricityPriceUniqueById,电价配置 · 更新,body,,系统配置 · 电价配置
+营帐,aofei-system-setting,系统设置,电站渠道,POST,/api/aofei-system-setting/PowerStationChannel/delete/,电站渠道 · 删除,path,ids,计费设置 · 渠道
+营帐,aofei-system-setting,系统设置,电站渠道,POST,/api/aofei-system-setting/PowerStationChannel/insert,电站渠道 · 新增,query,,计费设置 · 渠道
+营帐,aofei-system-setting,系统设置,电站渠道,GET,/api/aofei-system-setting/PowerStationChannel/listQuery,电站渠道 · 列表查询,query,,计费设置 · 渠道
+营帐,aofei-system-setting,系统设置,电站渠道,POST,/api/aofei-system-setting/PowerStationChannel/update,电站渠道 · 更新,query,,计费设置 · 渠道
+营帐,aofei-system-setting,系统设置,计费设置,GET,/api/aofei-system-setting/charging/selectAllSettlementOrgan,计费设置 · 查询全部结算组织,query,,计费设置
+营帐,aofei-system-setting,系统设置,计费设置,GET,/api/aofei-system-setting/charging/selectCharging,计费设置 · 查询计费设置,query,,计费设置
+营帐,aofei-system-setting,系统设置,计费设置,GET,/api/aofei-system-setting/charging/selectChargingById/,计费设置 · 按ID查询计费设置,path,id,计费设置
+营帐,aofei-system-setting,系统设置,计费设置,POST,/api/aofei-system-setting/charging/updateCharging,计费设置 · 更新,body,,计费设置
+营帐,aofei-system,系统管理,操作日志,GET,/api/aofei-system/log/selectLog,操作日志 · 查询操作日志,query,,系统管理 · 操作日志
+营帐,aofei-system,系统管理,数据字典,GET,/api/aofei-system/dict/selectDictInfoByCatKey,数据字典 · 按分类查询字典,query,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,POST,/api/aofei-system/system/dict/createKey,数据字典 · 新增,body,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,POST,/api/aofei-system/system/dict/createValue,数据字典 · 新增,body,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,POST,/api/aofei-system/system/dict/deleteKey,数据字典 · 删除,body,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,POST,/api/aofei-system/system/dict/deleteValue,数据字典 · 删除,body,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,GET,/api/aofei-system/system/dict/getKey,数据字典 · 获取,query,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,GET,/api/aofei-system/system/dict/getKey/,数据字典 · 获取,path,code,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,GET,/api/aofei-system/system/dict/getKeyTree/,数据字典 · 获取,path,code,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,GET,/api/aofei-system/system/dict/getValue,数据字典 · 获取,query,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,POST,/api/aofei-system/system/dict/updateKey,数据字典 · 更新,body,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,POST,/api/aofei-system/system/dict/updateValue,数据字典 · 更新,body,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,数据字典,POST,/api/aofei-system/system/dict/updateValue/default,数据字典 · 更新,body,,系统管理 · 数据字典
+营帐,aofei-system,系统管理,登录日志,GET,/api/aofei-system/loginLog/selectLoginLog,登录日志 · 查询操作日志,query,,系统管理 · 登录日志
+营帐,aofei-system,系统管理,组织/租户,GET,/api/aofei-system//organization/getRegionTree,组织/租户 · 获取,query,,系统管理 · 组织
+营帐,aofei-system,系统管理,组织/租户,POST,/api/aofei-system/organization/disabledTenant/,组织/租户 · 停用,path,id,系统管理 · 组织
+营帐,aofei-system,系统管理,组织/租户,GET,/api/aofei-system/organization/getAllCity,组织/租户 · 获取,query,,系统管理 · 组织
+营帐,aofei-system,系统管理,组织/租户,GET,/api/aofei-system/organization/getPackage,组织/租户 · 获取套餐,query,,系统管理 · 组织
+营帐,aofei-system,系统管理,组织/租户,POST,/api/aofei-system/organization/insertOrganization,组织/租户 · 新增,body,,系统管理 · 组织
+营帐,aofei-system,系统管理,组织/租户,GET,/api/aofei-system/organization/selectOrganization,组织/租户 · 查询结算组织,query,,系统管理 · 组织
+营帐,aofei-system,系统管理,组织/租户,GET,/api/aofei-system/organization/selectTenantById/,组织/租户 · 按ID查询租户详情,path,id,系统管理 · 组织
+营帐,aofei-system,系统管理,组织/租户,POST,/api/aofei-system/organization/updateTenant,组织/租户 · 更新,body,,系统管理 · 组织
+营帐,aofei-system,系统管理,结算组织,POST,/api/aofei-system/SettlementOrgan/deleteByIds/,结算组织 · 删除,path,ids,系统管理 · 结算组织
+营帐,aofei-system,系统管理,结算组织,POST,/api/aofei-system/SettlementOrgan/insertOrgan,结算组织 · 新增,query,,系统管理 · 结算组织
+营帐,aofei-system,系统管理,结算组织,GET,/api/aofei-system/SettlementOrgan/selectOrgan,结算组织 · 查询结算组织,query,,系统管理 · 结算组织
+营帐,aofei-system,系统管理,结算组织,POST,/api/aofei-system/SettlementOrgan/updateOrganName,结算组织 · 更新,query,,系统管理 · 结算组织
+营帐,aofei-system,系统管理,菜单权限,GET,/api/aofei-system/menu/getMenuForTree,菜单权限 · 获取,query,,全局 · 菜单
+营帐,aofei-system,系统管理,角色管理,POST,/api/aofei-system/role/deleteRole/,角色管理 · 删除,path,ids,系统管理 · 角色
+营帐,aofei-system,系统管理,角色管理,GET,/api/aofei-system/role/getCurrentUserAllRoleNameList/,角色管理 · 获取当前用户角色名,query,,系统管理 · 角色
+营帐,aofei-system,系统管理,角色管理,POST,/api/aofei-system/role/insertRole,角色管理 · 新增,query,,系统管理 · 角色
+营帐,aofei-system,系统管理,角色管理,GET,/api/aofei-system/role/selectRole,角色管理 · 查询角色列表,query,,系统管理 · 角色
+营帐,aofei-system,系统管理,角色管理,GET,/api/aofei-system/role/selectRoleInfoById/,角色管理 · 按ID查询角色详情,path,id,系统管理 · 角色
+营帐,aofei-system,系统管理,角色管理,POST,/api/aofei-system/role/updateRole,角色管理 · 更新,query,,系统管理 · 角色
+营帐,aofei-system,系统管理,账号管理,GET,/api/aofei-system/accountManager/dataEcho/,账号管理 · 数据分析,path,id,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,POST,/api/aofei-system/accountManager/deleteById/,账号管理 · 删除,path,id,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,GET,/api/aofei-system/accountManager/duplicateQuery,账号管理 · 重复校验,query,,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,POST,/api/aofei-system/accountManager/initAccount,账号管理 · 初始化账号,body,,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,POST,/api/aofei-system/accountManager/insertAccount,账号管理 · 新增,body,,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,POST,/api/aofei-system/accountManager/resetPassword/,账号管理 · 重置密码,path,id,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,GET,/api/aofei-system/accountManager/selectAccount,账号管理 · 查询账号列表,query,,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,GET,/api/aofei-system/accountManager/selectAllRole,账号管理 · 查询全部角色,query,,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,GET,/api/aofei-system/accountManager/selectAllSite,账号管理 · 查询全部电站,query,,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,POST,/api/aofei-system/accountManager/updateAccount,账号管理 · 更新,body,,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,POST,/api/aofei-system/accountManager/updatePassword,账号管理 · 更新,body,,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,POST,/api/aofei-system/accountManager/v2/insertAccount,账号管理 · 新增,body,,系统管理 · 账号
+营帐,aofei-system,系统管理,账号管理,POST,/api/aofei-system/accountManager/v2/updateAccount,账号管理 · 更新,body,,系统管理 · 账号
+营帐,aofei-online-monitor,在线监控,在线监控,POST,/api/aofei-online-monitor/onLine_monitor/PowerStation/getForecastForApi,在线监控 · 获取,body,,监控 · 设备实时数据
+营帐,aofei-online-monitor,在线监控,在线监控,GET,/api/aofei-online-monitor/onLine_monitor/PowerStation/getPowerStationList,在线监控 · 获取,query,,监控 · 设备实时数据
+营帐,aofei-online-monitor,在线监控,在线监控,GET,/api/aofei-online-monitor/onLine_monitor/PowerStation/getPowerStationPage,在线监控 · 获取,query,,监控 · 设备实时数据
+营帐,aofei-online-monitor,在线监控,在线监控,GET,/api/aofei-online-monitor/onLine_monitor/PowerStation/getSiteDetailInfo,在线监控 · 获取,query,,监控 · 设备实时数据
+营帐,aofei-online-monitor,在线监控,在线监控,GET,/api/aofei-online-monitor/onLine_monitor/PowerStation/getStationByUuid/,在线监控 · 获取,path,uuid,监控 · 设备实时数据
+营帐,aofei-online-monitor,在线监控,在线监控,GET,/api/aofei-online-monitor/onLine_monitor/PowerStation/getStationNumberByProvince,在线监控 · 获取,query,,监控 · 设备实时数据
+营帐,aofei-online-monitor,在线监控,移动端接口,GET,/api/aofei-online-monitor/app/power_device/getDeviceByIot/,移动端接口 · 获取,path,id,监控 · 移动端
+营帐,aofei-online-monitor,在线监控,移动端接口,POST,/api/aofei-online-monitor/app/power_station/getEnergyFlowData,移动端接口 · 获取,body,,监控 · 移动端
+营帐,aofei-statistic,统计报表,发电统计,GET,/api/aofei-statistic/Statistic/PowerGeneration/getPowerGenerationHistory,发电统计 · 获取,query,,统计 · 发电统计
+营帐,aofei-bank,银行流水,银行流水,POST,/api/aofei-bank/bankTrade/exportBankTradeExcel,银行流水 · 导出银行流水Excel,body,,计费 · 账龄统计（银行流水）
+营帐,aofei-bank,银行流水,银行流水,POST,/api/aofei-bank/bankTrade/insert,银行流水 · 新增,body,,计费 · 账龄统计（银行流水）
+营帐,aofei-bank,银行流水,银行流水,POST,/api/aofei-bank/bankTrade/listQuery,银行流水 · 列表查询,body,,计费 · 账龄统计（银行流水）
+营帐,aofei-diagnostic-analysis,诊断分析,区域分析,GET,/api/aofei-diagnostic-analysis/areaAnalysis/data,区域分析 · 数据分析,query,,分析 · 区域（运维）
+营帐,aofei-diagnostic-analysis,诊断分析,逆变器分析,GET,/api/aofei-diagnostic-analysis/InverterAnalysis/data_GeneratedPowerOfInverter,逆变器分析 · 数据分析,query,,分析 · 逆变器（运维）
+营帐,aofei-diagnostic-analysis,诊断分析,逆变器分析,GET,/api/aofei-diagnostic-analysis/InverterAnalysis/data_GeneratedPowerOfPowerStation,逆变器分析 · 数据分析,query,,分析 · 逆变器（运维）
+公共,aofei-manager,登录与菜单,登录用户,GET,/api/aofei-manager/loginUser/getAllMenuList,登录用户 · 获取全部菜单,query,,登录 / 全局
+公共,aofei-manager,登录与菜单,登录用户,GET,/api/aofei-manager/loginUser/getLoginDetail,登录用户 · 获取登录用户信息,query,,登录 / 全局
+公共,auth-server,认证,认证,POST,/auth-server/VerificationCode/sendCodeForResetPassword,发送重置密码验证码,body,,登录 / 找回密码
+公共,auth-server,认证,认证,POST,/auth-server/doLogin,账号密码登录,body,,登录 / 找回密码
+公共,auth-server,认证,认证,POST,/auth-server/doLogout,退出登录,body,,登录 / 找回密码
+公共,auth-server,认证,认证,POST,/auth-server/resetpassword,重置密码,body,,登录 / 找回密码
+公共,auth-server,认证,认证,POST,/auth-server/weXinLogin,微信登录,body,,登录 / 找回密码
+公共,auth-server,认证,认证,POST,/auth-server/weXinPlatform/getAccessToken/,微信平台换取 accessToken,body,code,登录 / 找回密码
+运维,aofei-power-station,电站与设备,健康度,GET,/api/aofei-power-station/PowerStation/health/area/countByRegion,健康度 · 统计,query,,区域分析（运维）
+运维,aofei-power-station,电站与设备,健康度,GET,/api/aofei-power-station/PowerStation/health/area/getTreeByPowerStation,健康度 · 获取,query,,区域分析（运维）
+运维,aofei-power-station,电站与设备,健康度,GET,/api/aofei-power-station/PowerStation/health/area/page,健康度 · 分页列表,query,,区域分析（运维）
+运维,aofei-power-station,电站与设备,清洁分析,GET,/api/aofei-power-station/powerStationPollute/count,清洁分析 · 统计,query,,电站清洁分析（运维）
+运维,aofei-power-station,电站与设备,清洁分析,GET,/api/aofei-power-station/powerStationPollute/download/excel,清洁分析 · 导出Excel,query,,电站清洁分析（运维）
+运维,aofei-power-station,电站与设备,清洁分析,GET,/api/aofei-power-station/powerStationPollute/getSetting,清洁分析 · 获取设置,query,,电站清洁分析（运维）
+运维,aofei-power-station,电站与设备,清洁分析,GET,/api/aofei-power-station/powerStationPollute/page/area,清洁分析 · 区域分页,query,,电站清洁分析（运维）
+运维,aofei-power-station,电站与设备,清洁分析,GET,/api/aofei-power-station/powerStationPollute/page/site,清洁分析 · 电站分页,query,,电站清洁分析（运维）
+运维,aofei-power-station,电站与设备,清洁分析,GET,/api/aofei-power-station/powerStationPollute/page/site/string,清洁分析 · 组串,query,,电站清洁分析（运维）
+运维,aofei-power-station,电站与设备,清洁分析,POST,/api/aofei-power-station/powerStationPollute/updateSetting,清洁分析 · 更新,body,,电站清洁分析（运维）
+运维,aofei-power-station,电站与设备,生产计划,GET,/api/aofei-power-station/powerStationProductionPlanning/list/responsiblePerson,生产计划 · 负责人列表,query,,统计 · 生产计划
+运维,aofei-power-station,电站与设备,生产计划,GET,/api/aofei-power-station/powerStationProductionPlanning/pageTarget,生产计划 · 目标分页查询,query,,统计 · 生产计划
+运维,aofei-power-station,电站与设备,生产计划,GET,/api/aofei-power-station/powerStationProductionPlanning/pageTarget/export,生产计划 · 导出,query,,统计 · 生产计划
+运维,aofei-power-station,电站与设备,组串明细,GET,/api/aofei-power-station/PowerStation/StringDetail/getDeviceList,组串明细 · 获取,query,,设备详情 · 组串明细
+运维,aofei-power-station,电站与设备,组串明细,GET,/api/aofei-power-station/PowerStation/StringDetail/getStringDetail,组串明细 · 获取,query,,设备详情 · 组串明细
+运维,aofei-power-station,电站与设备,组串明细,POST,/api/aofei-power-station/PowerStation/StringDetail/updateStringDetail,组串明细 · 更新,query,,设备详情 · 组串明细
+运维,aofei-power-station,电站与设备,组串明细,POST,/api/aofei-power-station/PowerStation/StringDetail/v2/deleteStringDetail/,组串明细 · 删除,path,id,设备详情 · 组串明细
+运维,aofei-power-station,电站与设备,组串明细,GET,/api/aofei-power-station/PowerStation/StringDetail/v2/getStringDetailList,组串明细 · 获取,query,,设备详情 · 组串明细
+运维,aofei-power-station,电站与设备,组串管理,GET,/api/aofei-power-station/PowerStation/string_management/configError,组串管理 · 配置错误,query,,组串管理（运维）
+运维,aofei-power-station,电站与设备,组串管理,GET,/api/aofei-power-station/PowerStation/string_management/configError/export,组串管理 · 导出,query,,组串管理（运维）
+运维,aofei-power-station,电站与设备,组串管理,GET,/api/aofei-power-station/PowerStation/string_management/getGlobalStringAnalysisCount,组串管理 · 获取,query,,组串管理（运维）
+运维,aofei-power-station,电站与设备,组串管理,GET,/api/aofei-power-station/PowerStation/string_management/v2/getPowerStationStringAnalysisList,组串管理 · 获取,query,,组串管理（运维）
+运维,aofei-energy-benefits,电量与账单,文件管理,POST,/api/aofei-energy-benefits/file_manager/batchUploadWorkOrder,文件管理 · 批量创建,body,,计费 · 账单附件
+运维,aofei-energy-benefits,电量与账单,文件管理,POST,/api/aofei-energy-benefits/file_manager/previewFile,文件管理 · 预览文件,body,,计费 · 账单附件
+运维,aofei-statistic,统计报表,减排统计,GET,/api/aofei-statistic/Statistic/EmissionReduction/getEmissionReduction,减排统计 · 获取,query,,统计 · 减排（运维）
+运维,aofei-statistic,统计报表,发电统计,POST,/api/aofei-statistic/Statistic/PowerGeneration/curve,发电统计 · 曲线数据,body,,统计 · 发电统计
+运维,aofei-statistic,统计报表,告警统计,GET,/api/aofei-statistic/Statistic/Alarm/GetAlarmInfo,告警统计 · 查询告警信息,query,,统计 · 告警（运维）
+运维,aofei-statistic,统计报表,工单统计,GET,/api/aofei-statistic/Statistic/WorkOrder/GetWorkOrderStatistic,工单统计 · 查询工单统计,query,,统计 · 工单（运维）
+运维,aofei-statistic,统计报表,收益统计,GET,/api/aofei-statistic/Statistic/Earning/getEarning,收益统计 · 获取,query,,统计 · 收益（运维）
+运维,aofei-diagnostic-analysis,诊断分析,电站分析,GET,/api/aofei-diagnostic-analysis/PowerStationAnalysis/data_Inverter,电站分析 · 数据分析,query,,分析 · 电站（运维）
+运维,aofei-diagnostic-analysis,诊断分析,电站分析,GET,/api/aofei-diagnostic-analysis/PowerStationAnalysis/data_powerStation,电站分析 · 数据分析,query,,分析 · 电站（运维）
+运维,aofei-diagnostic-analysis,诊断分析,电站分析,GET,/api/aofei-diagnostic-analysis/PowerStationAnalysis/v2/getUnusualString,电站分析 · 获取,query,,分析 · 电站（运维）
+运维,aofei-diagnostic-analysis,诊断分析,组串分析,GET,/api/aofei-diagnostic-analysis//StringAnalysis/getFullServiceHours,组串分析 · 获取,query,,分析 · 组串（运维）
+运维,aofei-diagnostic-analysis,诊断分析,组串异常报告,POST,/api/aofei-diagnostic-analysis/stringAnomalyReport/downloadReport,组串异常报告 · 下载报告,body,,分析 · 组串异常报告（运维）
+运维,aofei-diagnostic-analysis,诊断分析,组串异常报告,GET,/api/aofei-diagnostic-analysis/stringAnomalyReport/getRegularReport,组串异常报告 · 获取,query,,分析 · 组串异常报告（运维）
+运维,aofei-diagnostic-analysis,诊断分析,组串异常报告,GET,/api/aofei-diagnostic-analysis/stringAnomalyReport/getStringAnomalyPage,组串异常报告 · 获取,query,,分析 · 组串异常报告（运维）
+运维,aofei-diagnostic-analysis,诊断分析,组串异常报告,GET,/api/aofei-diagnostic-analysis/stringAnomalyReport/getStringAnomalyPageByRegularId/,组串异常报告 · 获取,query,id,分析 · 组串异常报告（运维）
+运维,aofei-diagnostic-analysis,诊断分析,组串异常报告,GET,/api/aofei-diagnostic-analysis/stringAnomalyReport/selectExceptionStringDetail,组串异常报告 · 查询异常组串详情,query,,分析 · 组串异常报告（运维）
+运维,aofei-diagnostic-analysis,诊断分析,逆变器分析,GET,/api/aofei-diagnostic-analysis/InverterAnalysis/data_GeneratedPower,逆变器分析 · 数据分析,query,,分析 · 逆变器（运维）
+运维,aofei-diagnostic-analysis,诊断分析,逆变器分析,GET,/api/aofei-diagnostic-analysis/InverterAnalysis/data_PowerRatio,逆变器分析 · 数据分析,query,,分析 · 逆变器（运维）
+运维,aofei-diagnostic-analysis,诊断分析,逆变器分析,GET,/api/aofei-diagnostic-analysis/InverterAnalysis/data_StringCurrentDispersion,逆变器分析 · 数据分析,query,,分析 · 逆变器（运维）
+运维,aofei-diagnostic-analysis,诊断分析,逆变器分析,GET,/api/aofei-diagnostic-analysis/InverterAnalysis/data_TransferEfficiency,逆变器分析 · 数据分析,query,,分析 · 逆变器（运维）
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/appointWorkOrder,工单 · 指派,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/deleteWorkOrder,工单 · 删除,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/extension,工单 · 延期,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,GET,/api/aofei-work-order/v2/workOrder/getOperationMan,工单 · 获取,query,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,GET,/api/aofei-work-order/v2/workOrder/getResponsiblePerson,工单 · 获取,query,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,GET,/api/aofei-work-order/v2/workOrder/getWorkOrder,工单 · 获取,query,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/orderInspection/,工单 · 按ID操作,path,id,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/orderInspection/audit,工单 · 审核,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/orderInspection/create,工单 · 新增,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/orderInspection/create/batch,工单 · 批量创建,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/orderInspection/update,工单 · 更新,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/orderInverterAlarm/audit,工单 · 审核,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/orderInverterAlarm/update,工单 · 更新,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,GET,/api/aofei-work-order/v2/workOrder/orderStringUphold/,工单 · 按ID操作,path,id,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/orderStringUphold/audit,工单 · 审核,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/orderStringUphold/update,工单 · 更新,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/updateWorkOrderState/complete,工单 · 完成,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单,POST,/api/aofei-work-order/v2/workOrder/uploadFile,工单 · 上传文件,body,,运维 · 工单
+运维,aofei-work-order,工单管理,工单统计,POST,/api/aofei-work-order/WorkOrder/workOrder/add,工单统计 · 新增,query,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,POST,/api/aofei-work-order/WorkOrder/workOrder/add_diagnostic,工单统计 · 新增,body,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,POST,/api/aofei-work-order/WorkOrder/workOrder/delete,工单统计 · 删除,body,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,POST,/api/aofei-work-order/WorkOrder/workOrder/endWorkOrder,工单统计 · 结束,body,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,GET,/api/aofei-work-order/WorkOrder/workOrder/list,工单统计 · 列表查询,query,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,GET,/api/aofei-work-order/WorkOrder/workOrder/listRecord,工单统计 · 记录列表,query,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,GET,/api/aofei-work-order/WorkOrder/workOrder/list_UserId,工单统计 · 当前用户列表,query,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,GET,/api/aofei-work-order/WorkOrder/workOrder/list_workOrderRecord,工单统计 · 工单记录列表,query,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,GET,/api/aofei-work-order/WorkOrder/workOrder/queryByIdWithFile,工单统计 · 按ID查询详情(含附件),query,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,GET,/api/aofei-work-order/WorkOrder/workOrder/query_circulation,工单统计 · 查询,query,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,GET,/api/aofei-work-order/WorkOrder/workOrder/query_permission,工单统计 · 查询,query,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,POST,/api/aofei-work-order/WorkOrder/workOrder/update,工单统计 · 更新,query,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,POST,/api/aofei-work-order/WorkOrder/workOrder/update_acceptance,工单统计 · 更新,body,,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,POST,/api/aofei-work-order/WorkOrder/workOrder/update_cancel/,工单统计 · 更新,path,id,统计 · 工单（运维）
+运维,aofei-work-order,工单管理,工单统计,POST,/api/aofei-work-order/WorkOrder/workOrder/update_circulation,工单统计 · 更新,body,,统计 · 工单（运维）
+运维,aofei-alarm,告警管理,告警统计,POST,/api/aofei-alarm/Alarm/page,告警统计 · 分页列表,body,,统计 · 告警（运维）
+运维,aofei-alarm,告警管理,故障分类,POST,/api/aofei-alarm/fault/type/delete,故障分类 · 删除,body,,告警分类（运维）
+运维,aofei-alarm,告警管理,故障分类,POST,/api/aofei-alarm/fault/type/mapping/delete,故障分类 · 删除,body,,告警分类（运维）
+运维,aofei-alarm,告警管理,故障分类,GET,/api/aofei-alarm/fault/type/mapping/page,故障分类 · 分页列表,query,,告警分类（运维）
+运维,aofei-alarm,告警管理,故障分类,POST,/api/aofei-alarm/fault/type/mapping/parse/csv,故障分类 · CSV导入,body,,告警分类（运维）
+运维,aofei-alarm,告警管理,故障分类,POST,/api/aofei-alarm/fault/type/mapping/update,故障分类 · 更新,body,,告警分类（运维）
+运维,aofei-alarm,告警管理,故障分类,GET,/api/aofei-alarm/fault/type/page,故障分类 · 分页列表,query,,告警分类（运维）
+运维,aofei-alarm,告警管理,故障分类,POST,/api/aofei-alarm/fault/type/update,故障分类 · 更新,body,,告警分类（运维）

@@ -1,0 +1,1090 @@
+[
+  {
+    "section": "aofei-alarm",
+    "method": "POST",
+    "path": "/api/aofei-alarm/Alarm/countAlarmFault",
+    "params": "—",
+    "pages": "/Extend/Overview/photovoltaics3",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-alarm",
+    "method": "POST",
+    "path": "/api/aofei-alarm/app/fault/message/alarmClear",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-alarm",
+    "method": "POST",
+    "path": "/api/aofei-alarm/app/fault/message/alarmClearBySite",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-alarm",
+    "method": "GET",
+    "path": "/api/aofei-alarm/fault/message/orderPage",
+    "params": "current `query`<br>pageSize `query`<br>status `query`<br>ordered `query`",
+    "pages": "/DevOps/workOrderNew/alarmDispatch",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "POST",
+    "path": "/api/aofei-charg/rent/checkRent/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "POST",
+    "path": "/api/aofei-charg/rent/deleteRentById/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "POST",
+    "path": "/api/aofei-charg/rent/generateRentDocument",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "POST",
+    "path": "/api/aofei-charg/rent/getRentFile/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "POST",
+    "path": "/api/aofei-charg/rent/miniProgramPush/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "GET",
+    "path": "/api/aofei-charg/rent/selectAllConfig",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "GET",
+    "path": "/api/aofei-charg/rent/selectNextMonthRentList",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "GET",
+    "path": "/api/aofei-charg/rent/selectRentList",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "GET",
+    "path": "/api/aofei-charg/rentConfiguration/getExecutionTime",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "POST",
+    "path": "/api/aofei-charg/rentConfiguration/insertRentConfig",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "POST",
+    "path": "/api/aofei-charg/rentConfiguration/rentDisable/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "GET",
+    "path": "/api/aofei-charg/rentConfiguration/selectAllWxUser",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "GET",
+    "path": "/api/aofei-charg/rentConfiguration/selectRentConfig",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "GET",
+    "path": "/api/aofei-charg/rentConfiguration/selectRentConfigById/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "GET",
+    "path": "/api/aofei-charg/rentConfiguration/selectRentDict",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-charg",
+    "method": "POST",
+    "path": "/api/aofei-charg/rentConfiguration/updateRentConfigById",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "POST",
+    "path": "/api/aofei-clean-drone/clean_drone_site_air_line/bindWayLine",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "POST",
+    "path": "/api/aofei-clean-drone/clean_drone_site_air_line/delete/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "GET",
+    "path": "/api/aofei-clean-drone/clean_drone_site_air_line/listQuery",
+    "params": "current `query`<br>pageSize `query`",
+    "pages": "/DevOps/drone/airLine",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "GET",
+    "path": "/api/aofei-clean-drone/clean_drone_site_air_line/wayLineControl",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "GET",
+    "path": "/api/aofei-clean-drone/clean_drone_video_record/listQuery",
+    "params": "current `query`<br>pageSize `query`",
+    "pages": "/DevOps/drone/videoPlayback",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "GET",
+    "path": "/api/aofei-clean-drone/clean_drone_video_record/video_record",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "GET",
+    "path": "/api/aofei-clean-drone/clean_drone_video_record/video_record_data",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "GET",
+    "path": "/api/aofei-clean-drone/clean_drone/course_reversal/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "POST",
+    "path": "/api/aofei-clean-drone/clean_drone/delete/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "POST",
+    "path": "/api/aofei-clean-drone/clean_drone/insert",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "GET",
+    "path": "/api/aofei-clean-drone/clean_drone/listQuery",
+    "params": "current `query`<br>pageSize `query`",
+    "pages": "/DevOps/drone",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "GET",
+    "path": "/api/aofei-clean-drone/clean_drone/query/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-clean-drone",
+    "method": "POST",
+    "path": "/api/aofei-clean-drone/clean_drone/update",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-diagnostic-analysis",
+    "method": "GET",
+    "path": "/api/aofei-diagnostic-analysis/InverterAnalysis/data_GeneratedPowerOfPowerStationList",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-diagnostic-analysis",
+    "method": "GET",
+    "path": "/api/aofei-diagnostic-analysis/InverterAnalysis/data_SortOfPowerStationList",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-diagnostic-analysis",
+    "method": "GET",
+    "path": "/api/aofei-diagnostic-analysis/StringAnalysis/getFullServiceHours",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/billing/checkBillStatusById/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/billing/selectReSignBill",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/billing/selectSystemConfirmBill",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/energyAudit/batchCheck",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/energyAudit/batchDelete",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/energyAudit/selectEnergyDetail",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/energyAudit/selectEnergyList",
+    "params": "current `query`<br>pageSize `query`<br>energyStatue `query`",
+    "pages": "/EnergyManger/energyExamine",
+    "verified": "🚫425"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/energyBenefits/aging_statistics/powerStationMatching",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/energyBenefits/aging_statistics/previewInvoice",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/energyBenefits/aging_statistics/uploadInvoice",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/energyConfirmation/selectSite",
+    "params": "—",
+    "pages": "/EnergyManger/energy<br>/EnergyManger/energyExamine<br>/EnergyManger/ongrid",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/energyConfirmation/showGaugeEnergyHistory",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/gridConnectionStatement/exportGridConnectionStatementOneMonth",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/overseasConfirmation/generatingEnergy",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/overseasConfirmation/getGaugeEnergy/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/overseasConfirmation/selectEnergyConfirmation",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/overseasConfirmation/selectSite",
+    "params": "current `query`<br>pageSize `query`",
+    "pages": "/EnergyManger/energy",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/overseasConfirmation/updateGaugeEnergy",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/revenueStatistic/getRevenueByInverterPower",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/revenueStatistic/selectSnapshotTRevenueStatisticsReportList",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "GET",
+    "path": "/api/aofei-energy-benefits/revenueStatistic/selectTRevenueStatisticsReportList",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/revenueStatistic/snapshotEarningsReport",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/revenueStatistic/updateBatchTrevenueStatisticsReport/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-energy-benefits",
+    "method": "POST",
+    "path": "/api/aofei-energy-benefits/revenueStatistic/updateTrevenueStatisticsReport",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-online-monitor",
+    "method": "GET",
+    "path": "/api/aofei-online-monitor/app/informations/getTotalData",
+    "params": "—",
+    "pages": "/Extend/Overview/photovoltaics<br>/Extend/Overview/photovoltaics2<br>/Extend/Overview/photovoltaics3<br>/Extend/Overview/photovoltaics5",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-online-monitor",
+    "method": "GET",
+    "path": "/api/aofei-online-monitor/app/power_device/getDeviceBySn/{id}",
+    "params": "—",
+    "pages": "电站管理/实时监测<br>/PowerStation/device",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-online-monitor",
+    "method": "GET",
+    "path": "/api/aofei-online-monitor/app/power_device/getDeviceByStation",
+    "params": "StationUuid `query`",
+    "pages": "/Analysis/inverter<br>/PowerStation/device",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-online-monitor",
+    "method": "POST",
+    "path": "/api/aofei-online-monitor/app/power_device/getRealTimeDev",
+    "params": "devSN `body`",
+    "pages": "/PowerStation/device",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-online-monitor",
+    "method": "GET",
+    "path": "/api/aofei-online-monitor/app/power_device/getRealTimeGaugeTable",
+    "params": "devSN `query`",
+    "pages": "电站管理/实时监测",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-online-monitor",
+    "method": "GET",
+    "path": "/api/aofei-online-monitor/onLine_monitor/PhotovoltaicDevice/getRealTimeStatus/{id}",
+    "params": "sn `query`",
+    "pages": "电站管理/实时监测<br>/PowerStation/device",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-online-monitor",
+    "method": "GET",
+    "path": "/api/aofei-online-monitor/onLine_monitor/PowerStation/getStationByUuid/{uuid}",
+    "params": "—",
+    "pages": "电站管理/电站列表",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/dayMppt/getAreaSiteTree",
+    "params": "endDate `query`",
+    "pages": "/Analysis/newPowerPlantCleaningAnalysis<br>诊断分析/电站清洗分析",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/dayMppt/pv/detail",
+    "params": "siteUuid `query`<br>startDate `query`<br>endDate `query`",
+    "pages": "/Analysis/newPowerPlantCleaningAnalysis<br>诊断分析/电站清洗分析",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/dayMppt/site/page",
+    "params": "siteUuid `query`<br>current `query`<br>pageSize `query`<br>startDate `query`<br>endDate `query`",
+    "pages": "/Analysis/newPowerPlantCleaningAnalysis<br>诊断分析/电站清洗分析",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/powerIndex/getPowerIndexBillDetail",
+    "params": "queryTime `body`<br>billStatus `body`<br>energyStatus `body`",
+    "pages": "/PowerStation/home",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/powerIndex/getPowerIndexDetail",
+    "params": "—",
+    "pages": "/PowerStation/home",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/powerIndex/getPowerIndexElectricityStatisticDetail",
+    "params": "queryYearMonth `body`<br>timeType `body`",
+    "pages": "/PowerStation/home",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/powerIndex/getPowerIndexGaugeTableDetail",
+    "params": "—",
+    "pages": "/PowerStation/home",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/powerIndex/getPowerIndexUnNotedDetail",
+    "params": "current `body`<br>pageSize `body`",
+    "pages": "/PowerStation/home",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/PowerStation/power_station/deleteGenerationComparison/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/PowerStation/power_station/download",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/PowerStation/power_station/generationComparison",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/PowerStation/power_station/getGaugeInfo",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/PowerStation/power_station/manualGenerationComparison",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/PowerStation/power_station/selectComparison",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/PowerStation/power_station/showUpdateGenerationComparison",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/PowerStation/power_station/updateGenerationComparison",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/PowerStation/string_management/createWorkOrderStringHealth",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/PowerStation/string_management/getStringHealthBatchList",
+    "params": "—",
+    "pages": "诊断分析/电站组串分析<br>/PowerStation/visualDisplay",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/PowerStation/string_management/getStringHealthList",
+    "params": "current `query`<br>pageSize `query`<br>siteUuid `query`<br>stringHealthLevelList `query`<br>stringHealthBatchId `query`",
+    "pages": "/PowerStation/visualDisplay",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/PowerStation/string_management/isLastStringHealthBatch",
+    "params": "stringHealthBatchId `query`",
+    "pages": "/PowerStation/visualDisplay",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/powerStationProductionPlanning/operationManager/statistic",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/powerStationProductionPlanning/progress",
+    "params": "accuracy `query`<br>month `query`",
+    "pages": "/PowerStation/platformHomepage",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/powerStationProductionPlanning/progress/operationManager",
+    "params": "accuracy `query`<br>month `query`",
+    "pages": "/PowerStation/platformHomepage",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/powerStationProductionPlanning/progress/site",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/powerStationProductionPlanning/progress/site/export",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/powerStationProductionPlanning/progress/site/pv",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/powerStationProductionPlanning/statistics",
+    "params": "—",
+    "pages": "/PowerStation/platformHomepage",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "GET",
+    "path": "/api/aofei-power-station/siteExceptionFactor/list/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-power-station",
+    "method": "POST",
+    "path": "/api/aofei-power-station/siteExceptionFactor/save",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "POST",
+    "path": "/api/aofei-statistic/operationStatistics/downloadExcel",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "GET",
+    "path": "/api/aofei-statistic/operationStatistics/generateStatistical",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "POST",
+    "path": "/api/aofei-statistic/operationStatistics/refreshData",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "POST",
+    "path": "/api/aofei-statistic/operationStatistics/updateRemark",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "GET",
+    "path": "/api/aofei-statistic/PowerStationAssetsStatistics/listQueryAssetsStatistic",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "POST",
+    "path": "/api/aofei-statistic/report/download",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "POST",
+    "path": "/api/aofei-statistic/report/getReportData",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "GET",
+    "path": "/api/aofei-statistic/Statistic/EmissionReduction/getDistrict",
+    "params": "—",
+    "pages": "/Analysis/report<br>/Analysis/string<br>/Statistical/emissionReduction",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "GET",
+    "path": "/api/aofei-statistic/Statistic/PowerGeneration/getAllPowerGenerationHistory",
+    "params": "dateTime `query`<br>granularity `query`",
+    "pages": "/Extend/Overview/photovoltaics<br>/Extend/Overview/photovoltaics3<br>/Extend/Overview/photovoltaics5<br>/PowerStation/visualDisplay",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "GET",
+    "path": "/api/aofei-statistic/Statistic/PowerGeneration/getEnergyMonth",
+    "params": "date `query`",
+    "pages": "/Extend/Overview/photovoltaics2",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "GET",
+    "path": "/api/aofei-statistic/Statistic/PowerGeneration/getPowerGeneration",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-statistic",
+    "method": "GET",
+    "path": "/api/aofei-statistic/Statistic/PowerGeneration/v2/getRealTimePower",
+    "params": "—",
+    "pages": "/Extend/Overview/photovoltaics<br>/Extend/Overview/photovoltaics2<br>/Extend/Overview/photovoltaics3",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-system",
+    "method": "GET",
+    "path": "/api/aofei-system/download/{ym}/image/1782287512827_%E6%9E%97%E6%9D%B0%E5%9D%87.jpg",
+    "params": "token `query`",
+    "pages": "/PowerStation/platformHomepage",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-system",
+    "method": "GET",
+    "path": "/api/aofei-system/organization/getRegionTree",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system",
+    "method": "GET",
+    "path": "/api/aofei-system/system/dict/getKey/alarm_level",
+    "params": "—",
+    "pages": "/AlarmManagement/alarmClassification",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-system",
+    "method": "GET",
+    "path": "/api/aofei-system/system/dict/getKey/pv_type",
+    "params": "—",
+    "pages": "诊断分析/电站组串分析<br>电站管理/组串信息",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-system",
+    "method": "GET",
+    "path": "/api/aofei-system/system/dict/getKey/roof_structure",
+    "params": "—",
+    "pages": "/DevOps/workOrderNew/addInspection",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-system",
+    "method": "GET",
+    "path": "/api/aofei-system/system/dict/getKeyTreeByLevel",
+    "params": "level `query`<br>needValue `query`<br>needChildren `query`<br>code `query`",
+    "pages": "运维管理/巡检工单<br>/DevOps/workOrderNew/addInspection<br>运维管理/工单时间线",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "GET",
+    "path": "/api/aofei-system-setting/electrovalencyEitherRecord/downloadFile",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "POST",
+    "path": "/api/aofei-system-setting/electrovalencyEitherRecord/editAuditInfo",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "GET",
+    "path": "/api/aofei-system-setting/electrovalencyEitherRecord/electrovalencyEitherDict",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "GET",
+    "path": "/api/aofei-system-setting/electrovalencyEitherRecord/selectAuditInfo",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "POST",
+    "path": "/api/aofei-system-setting/electrovalencyEitherRecord/selectAuditList",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "GET",
+    "path": "/api/aofei-system-setting/electrovalencyEitherRecord/selectCountWaitAudit",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "POST",
+    "path": "/api/aofei-system-setting/electrovalencyEitherRecord/uploadFile",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "GET",
+    "path": "/api/aofei-system-setting/overseasCharging/selectCharging",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "GET",
+    "path": "/api/aofei-system-setting/overseasCharging/selectChargingById/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "POST",
+    "path": "/api/aofei-system-setting/overseasCharging/updateCharging",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "POST",
+    "path": "/api/aofei-system-setting/timeInterval/deleteTimeinterval/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "POST",
+    "path": "/api/aofei-system-setting/timeInterval/insertTimeinterval",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "GET",
+    "path": "/api/aofei-system-setting/timeInterval/selectTimeinterval",
+    "params": "pageSize `query`<br>current `query`",
+    "pages": "/EnergyManger/period",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "GET",
+    "path": "/api/aofei-system-setting/timeInterval/showInsertTimeinterval",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-system-setting",
+    "method": "POST",
+    "path": "/api/aofei-system-setting/timeInterval/updateTimeinterval",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-weather",
+    "method": "GET",
+    "path": "/api/aofei-weather/ai/getRecommendationsGroup",
+    "params": "date `query`",
+    "pages": "/Analysis/newPowerPlantCleaningAnalysis<br>诊断分析/电站清洗分析",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-weather",
+    "method": "GET",
+    "path": "/api/aofei-weather/ai/getReport",
+    "params": "siteUuid `query`<br>date `query`",
+    "pages": "/Analysis/newPowerPlantCleaningAnalysis<br>诊断分析/电站清洗分析",
+    "verified": "✅"
+  },
+  {
+    "section": "aofei-weather",
+    "method": "GET",
+    "path": "/api/aofei-weather/ai/getReport/region",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-work-order",
+    "method": "GET",
+    "path": "/api/aofei-work-order/v2/workOrder/getOrderPdf/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-work-order",
+    "method": "POST",
+    "path": "/api/aofei-work-order/v2/workOrder/orderInverterAlarm/{id}",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-work-order",
+    "method": "POST",
+    "path": "/api/aofei-work-order/v2/workOrder/orderInverterAlarm/create",
+    "params": "—",
+    "pages": "—",
+    "verified": "—"
+  },
+  {
+    "section": "aofei-work-order",
+    "method": "GET",
+    "path": "/api/aofei-work-order/v2/workOrder/timeLine/site",
+    "params": "siteUuid `query`<br>date `query`<br>current `query`<br>pageSize `query`",
+    "pages": "运维管理/工单时间线",
+    "verified": "✅"
+  }
+]

@@ -30,7 +30,9 @@
     "StatisticalWorkOrder": "Work Order Statistics",
     "StatisticalEarning": "Revenue Statistics",
     "StatisticalEmissionReduction": "Emission Reduction Statistics",
-    "StatisticalCurve": "Power Generation Curve"
+    "StatisticalCurve": "Power Generation Curve",
+    "StatisticalOperationsObjectivesReport": "O&M Target Report",
+    "StatisticalOperationAndMaintenanceTargetPanel": "O&M Target Dashboard"
   },
   "Charge": {
     "Charge": "Charging Management",
@@ -50,6 +52,7 @@
     "DevOpsWorkOrderAlarm": "Alarm Defect Elimination Work Order",
     "DevOpsWorkOrdeInspection": "Inspection Work Order",
     "DevOpsWorkOrderString": "String Maintenance Work Order",
+    "DevOpsWorkOrderTimeline": "Work Order Timeline",
     "DevOpsWorkOrder": "Work Order Management",
     "DevOpsMaintenance": "Maintenance Records",
     "DevOpsWorkOrderEdit": "Edit Work Order",
@@ -61,6 +64,7 @@
     "DevOpsWorkOrderInspectionDetail": "View Work Orders",
     "DevOpsWorkOrderAlarmEdit": "Edit Work Order",
     "DevOpsWorkOrderAlarmDetail": "View Work Orders",
+    "DevOpsWorkOrderAlarmAudit": "Audit Work Order",
     "DevOpsAddInspection": "Add Inspection Form"
   },
   "SysConfig": {

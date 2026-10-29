@@ -1,0 +1,237 @@
+{
+  "card": {
+    "sel": "ant-pro-card formCard css-q2dtwb",
+    "text": "基础信息电站名称广东肇庆市华盛再生资源二期光伏电",
+    "size": "14px",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0.88)",
+    "bg": "rgb(255, 255, 255)",
+    "bgImage": "none",
+    "pad": "0px",
+    "margin": "0px",
+    "border": "0px none rgba(0, 0, 0, 0.88)",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.88)",
+    "radius": "6px",
+    "lh": "22px",
+    "shadow": "none",
+    "rect": [
+      224,
+      112,
+      1360,
+      161
+    ]
+  },
+  "cardBody": {
+    "sel": "ant-pro-card-body css-q2dtwb",
+    "text": "名称电站工单类型开始时间完成时间工作负责人接单人",
+    "size": "14px",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0.88)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "bgImage": "none",
+    "pad": "0px 16px 16px",
+    "margin": "0px",
+    "border": "0px none rgba(0, 0, 0, 0.88)",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.88)",
+    "radius": "0px",
+    "lh": "22px",
+    "shadow": "none",
+    "rect": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "title": {
+    "sel": "ant-descriptions-title",
+    "text": "基础信息",
+    "size": "16px",
+    "weight": "600",
+    "color": "rgba(0, 0, 0, 0.88)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "bgImage": "none",
+    "pad": "0px 0px 8px",
+    "margin": "0px",
+    "border": "",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.88)",
+    "radius": "0px",
+    "lh": "24px",
+    "shadow": "none",
+    "rect": [
+      240,
+      128,
+      1328,
+      33
+    ]
+  },
+  "titleBefore": {
+    "sel": "ant-descriptions-title",
+    "text": "基础信息",
+    "size": "16px",
+    "weight": "600",
+    "color": "rgba(0, 0, 0, 0.88)",
+    "bg": "rgb(24, 144, 255)",
+    "bgImage": "none",
+    "pad": "0px",
+    "margin": "0px 8px 0px 0px",
+    "border": "0px none rgba(0, 0, 0, 0.88)",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.88)",
+    "radius": "2px",
+    "lh": "24px",
+    "shadow": "none",
+    "rect": [
+      240,
+      128,
+      1328,
+      33
+    ]
+  },
+  "label": {
+    "sel": "ant-descriptions-item-label",
+    "text": "电站名称",
+    "size": "14px",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0.45)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "bgImage": "none",
+    "pad": "0px",
+    "margin": "0px",
+    "border": "0px none rgba(0, 0, 0, 0.45)",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.45)",
+    "radius": "0px",
+    "lh": "22px",
+    "shadow": "none",
+    "rect": [
+      241,
+      178,
+      69,
+      22
+    ]
+  },
+  "content": {
+    "sel": "ant-descriptions-item-content",
+    "text": "广东肇庆市华盛再生资源二期光伏电站",
+    "size": "14px",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0.88)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "bgImage": "none",
+    "pad": "0px",
+    "margin": "0px",
+    "border": "0px none rgba(0, 0, 0, 0.88)",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.88)",
+    "radius": "0px",
+    "lh": "22px",
+    "shadow": "none",
+    "rect": [
+      310,
+      178,
+      356,
+      22
+    ]
+  },
+  "descHeader": {
+    "sel": "ant-descriptions-header",
+    "text": "基础信息",
+    "size": "14px",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0.88)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "bgImage": "none",
+    "pad": "0px",
+    "margin": "0px 0px 16px",
+    "border": "0px none rgba(0, 0, 0, 0.88)",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.88)",
+    "radius": "0px",
+    "lh": "22px",
+    "shadow": "none",
+    "rect": [
+      240,
+      128,
+      1328,
+      33
+    ]
+  },
+  "detailTh": {
+    "sel": "ant-table-cell ant-table-cell-ellipsis",
+    "text": "名称",
+    "size": "14px",
+    "weight": "600",
+    "color": "rgba(0, 0, 0, 0.88)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "bgImage": "url(\"https://gfgj.aofeine.com/static/searchBg.93928744.png\")",
+    "pad": "12px 8px",
+    "margin": "0px",
+    "border": "",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.88)",
+    "radius": "8px 0px 0px",
+    "lh": "22px",
+    "shadow": "none",
+    "rect": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "tag": {
+    "sel": "undefined",
+    "missing": true
+  },
+  "nextLabel": {
+    "sel": "",
+    "text": "审核状态",
+    "size": "14px",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0.88)",
+    "bg": "rgba(0, 0, 0, 0)",
+    "bgImage": "none",
+    "pad": "0px",
+    "margin": "0px",
+    "border": "0px none rgba(0, 0, 0, 0.88)",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.88)",
+    "radius": "0px",
+    "lh": "22px",
+    "shadow": "none",
+    "rect": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "submitBar": {
+    "sel": "null",
+    "missing": true
+  },
+  "main": {
+    "sel": "ant-layout-content ant-pro-layout-content css-mgrif2 ant-pro-layout-has-header css-mgrif2",
+    "text": "告警消缺工单审核工单（告警消缺单-广东省-202",
+    "size": "14px",
+    "weight": "400",
+    "color": "rgba(0, 0, 0, 0.88)",
+    "bg": "rgb(240, 242, 245)",
+    "bgImage": "none",
+    "pad": "0px",
+    "margin": "0px",
+    "border": "0px none rgba(0, 0, 0, 0.88)",
+    "borderLeft": "0px none rgba(0, 0, 0, 0.88)",
+    "radius": "0px",
+    "lh": "16.1px",
+    "shadow": "none",
+    "rect": [
+      208,
+      56,
+      1392,
+      908
+    ]
+  },
+  "rows": [
+    49,
+    23,
+    98,
+    121,
+    157
+  ]
+}

@@ -19,6 +19,7 @@ const routes: RouteRecordRaw[] = [
         path: '/Statistical/powerGeneration',
         component: () => import('#/views/oam/statistical/power-generation/index.vue'),
         meta: {
+          order: 1,
           title: $t('menu.Statistical.StatisticalPowerGeneration'),
         },
       },
@@ -68,8 +69,28 @@ const routes: RouteRecordRaw[] = [
         component: () => import('#/views/oam/statistical/curve/index.vue'),
         meta: {
           authority: ['oam'],
-          hideInMenu: true,
+          order: 2,
           title: $t('menu.Statistical.StatisticalCurve'),
+        },
+      },
+      {
+        name: 'StatisticalOperationsObjectivesReport',
+        path: '/Statistical/operationsObjectivesReport/:defaultFullName?',
+        component: () => import('#/views/oam/statistical/objectives-report/index.vue'),
+        meta: {
+          authority: ['oam'],
+          order: 3,
+          title: $t('menu.Statistical.StatisticalOperationsObjectivesReport'),
+        },
+      },
+      {
+        name: 'StatisticalOperationAndMaintenanceTargetPanel',
+        path: '/Statistical/operationAndMaintenanceTargetPanel/:defaultFullName?',
+        component: () => import('#/views/oam/statistical/objectives-panel/index.vue'),
+        meta: {
+          authority: ['oam'],
+          order: 4,
+          title: $t('menu.Statistical.StatisticalOperationAndMaintenanceTargetPanel'),
         },
       },
     ],

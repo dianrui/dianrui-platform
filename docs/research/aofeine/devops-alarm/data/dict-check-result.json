@@ -1,0 +1,26 @@
+{
+  "status": 200,
+  "body": {
+    "code": 200,
+    "success": true,
+    "msg": "ok",
+    "total": null,
+    "data": {
+      "id": 27,
+      "parentId": 26,
+      "path": "0/1/26",
+      "code": "order_inverter_alarm_check_result",
+      "desc": "检查结果",
+      "valueList": [
+        {
+          "id": 53,
+          "keyId": 27,
+          "desc": "正常",
+          "code": "normal",
+          "defaulted": false,
+          "remark": null
+        }
+      ]
+    }
+  }
+}

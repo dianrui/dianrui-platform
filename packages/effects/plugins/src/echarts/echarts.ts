@@ -1,9 +1,18 @@
-import { BarChart, FunnelChart, LineChart, PieChart, RadarChart } from 'echarts/charts';
+import {
+  BarChart,
+  FunnelChart,
+  LineChart,
+  PieChart,
+  RadarChart,
+  ScatterChart,
+} from 'echarts/charts';
 import {
   DataZoomComponent,
   DatasetComponent,
   GridComponent,
   LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
   TitleComponent,
   ToolboxComponent,
   TooltipComponent,
@@ -29,11 +38,14 @@ echarts.use([
   BarChart,
   FunnelChart,
   LineChart,
+  ScatterChart,
   LabelLayout,
   LegacyGridContainLabel,
   UniversalTransition,
   CanvasRenderer,
   LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
   ToolboxComponent,
 ]);
 export type { ECOption } from './types';

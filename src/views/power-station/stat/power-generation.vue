@@ -251,8 +251,6 @@ const chartOption = computed<ECOption>(() => {
   const axisMax = maxValue > 0 ? Math.ceil(maxValue / 10) * 10 : 10;
   const axisInterval = niceStep(axisMax / 5);
   const seriesName = `总发电量: ${totalText.value}`;
-  // 双系列图例文案相同，用零宽字符区分系列名，再由 formatter 去掉
-  const lineName = `${seriesName}\u200B`;
   const axisLine = { lineStyle: { color: '#d9d9d9' }, show: true };
   const axisLabel = {
     color: '#8c8c8c',
@@ -269,11 +267,7 @@ const chartOption = computed<ECOption>(() => {
       top: 46,
     },
     legend: {
-      data: [
-        { icon: 'rect', name: seriesName },
-        { icon: 'path://M0,6L24,6L24,8L0,8Z', name: lineName },
-      ],
-      formatter: (name: string) => name.replaceAll('\u200B', ''),
+      data: [seriesName],
       itemGap: 12,
       itemHeight: 10,
       itemWidth: 12,
@@ -283,36 +277,23 @@ const chartOption = computed<ECOption>(() => {
     },
     series: [
       {
-        barMaxWidth: 40,
-        barWidth: '72%',
         data: values,
         itemStyle: { color: '#6395fa' },
-        label: {
-          color: '#595959',
-          fontSize: 11,
-          position: 'top',
-          show: values.length > 0,
-        },
+        lineStyle: { color: '#6395fa', width: 2 },
         name: seriesName,
-        type: 'bar',
-      },
-      {
-        data: values,
-        itemStyle: { color: '#5ad8a6' },
-        lineStyle: { color: '#5ad8a6', width: 1 },
-        name: lineName,
+        showSymbol: true,
         smooth: true,
-        symbol: 'none',
+        symbol: 'circle',
+        symbolSize: 6,
         type: 'line',
-        yAxisIndex: 1,
       },
     ],
-    tooltip: { axisPointer: { type: 'shadow' }, trigger: 'axis' },
+    tooltip: { axisPointer: { type: 'line' }, trigger: 'axis' },
     xAxis: {
       axisLabel: { color: '#8c8c8c', fontSize: 11, interval: 'auto' },
       axisLine,
       axisTick: { show: false },
-      boundaryGap: true,
+      boundaryGap: false,
       data: categories,
       type: 'category',
     },

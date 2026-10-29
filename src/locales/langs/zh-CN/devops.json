@@ -80,5 +80,36 @@
       "NotAudit": "未审核",
       "NotPass": "已驳回"
     }
+  },
+  "timeline": {
+    "title": "工单时间线",
+    "site": "电站",
+    "sitePlaceholder": "请选择电站",
+    "dispatchStartTime": "派单开始时间",
+    "responsiblePerson": "负责人",
+    "workOrderType": "工单类型",
+    "inspectionType": "巡检类型",
+    "summary": "摘要",
+    "scrollMore": "向下滚动加载更多",
+    "allLoaded": "已加载全部",
+    "items": "条",
+    "loadFail": "获取工单时间线失败",
+    "type": {
+      "ALARM_LOSS_ORDER": "告警消缺单",
+      "INSPECTION_ORDER": "巡检单",
+      "STRING_UPHOLD_ORDER": "组串维护单"
+    },
+    "state": {
+      "Complete": "已完成",
+      "PendingAudit": "待审核",
+      "Processing": "处理中",
+      "Unstarted": "未开始"
+    },
+    "audit": {
+      "NotAudit": "未审核",
+      "NotPass": "审核不通过",
+      "Pass": "审核通过",
+      "PendingAudit": "待审核"
+    }
   }
 }

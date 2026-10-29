@@ -45,6 +45,33 @@ export namespace StatisticApi {
     series: Array<{ name: string; data: number[] }>;
   }
 
+  /** 省份电站数量（发电曲线左侧树） */
+  export interface ProvinceStationStatistic {
+    inverterNum: number;
+    province: string;
+    stationNumber: number;
+    totalInstallcapacity: number;
+  }
+
+  /** 省份下的电站（发电曲线左侧树第二层） */
+  export interface ProvinceSite {
+    address: string;
+    id: string;
+    name: string;
+    powerstationalarmstate: string;
+    provincecitydistrict: string;
+    siteno: string;
+    uuid: string;
+  }
+
+  /** 发电曲线数据点 */
+  export interface CurvePoint {
+    powerStationName: string;
+    /** yyyyMMdd */
+    time: number;
+    value: number;
+  }
+
   /** 告警统计行 */
   export interface AlarmStatRow {
     powerstationname: string;
@@ -155,6 +182,33 @@ export async function getCurve(siteNames: string[]) {
   return requestClient.post<StatisticApi.CurveData>(
     `${BASE}/PowerGeneration/curve`,
     { siteNames },
+  );
+}
+
+/** 发电曲线：按电站 uuid 与基准日期查询（运维平台） */
+export async function getGenerationCurve(params: {
+  date?: string;
+  powerStationUuids: string[];
+}) {
+  return requestClient.post<StatisticApi.CurvePoint[][]>(
+    `${BASE}/PowerGeneration/curve`,
+    params,
+  );
+}
+
+/** 发电曲线左侧树：各省电站数量 */
+export async function getStationNumberByProvince() {
+  return requestClient.get<StatisticApi.ProvinceStationStatistic[]>(
+    '/aofei-online-monitor/onLine_monitor/PowerStation/getStationNumberByProvince',
+  );
+}
+
+/** 发电曲线左侧树：按省份查询电站 */
+export async function getSitesByProvince(province: string) {
+  return requestClient.get<StatisticApi.ProvinceSite[]>(
+    `/aofei-power-station/PowerStation/power_station/listQueryByProvince/${encodeURIComponent(
+      province,
+    )}`,
   );
 }
 

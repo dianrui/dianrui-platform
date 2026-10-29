@@ -1,0 +1,173 @@
+{
+  "tag": "MAIN",
+  "cls": "ant-layout-content ant-pro-layout-content css-mgrif2 ant-pro-layout-has-header css-mgrif2",
+  "text": "",
+  "bg": "rgb(240, 242, 245)",
+  "pad": "0px",
+  "margin": "0px",
+  "radius": "0px",
+  "border": "0px none rgba(0, 0, 0, 0.88)",
+  "shadow": "none",
+  "size": "14px",
+  "weight": "400",
+  "color": "rgba(0, 0, 0, 0.88)",
+  "rect": [
+    208,
+    56,
+    1392,
+    908
+  ],
+  "children": [
+    {
+      "tag": "DIV",
+      "cls": "",
+      "text": "",
+      "bg": "rgba(0, 0, 0, 0)",
+      "pad": "0px",
+      "margin": "0px",
+      "radius": "0px",
+      "border": "0px none rgba(0, 0, 0, 0.88)",
+      "shadow": "none",
+      "size": "14px",
+      "weight": "400",
+      "color": "rgba(0, 0, 0, 0.88)",
+      "rect": [
+        208,
+        56,
+        1392,
+        908
+      ],
+      "children": [
+        {
+          "tag": "DIV",
+          "cls": "ant-tabs ant-tabs-top ant-tabs-editable ant-tabs-card ant-tabs-editable-card keep-alive-tabs css-q2d",
+          "text": "",
+          "bg": "rgba(0, 0, 0, 0)",
+          "pad": "0px",
+          "margin": "0px",
+          "radius": "0px",
+          "border": "0px none rgba(0, 0, 0, 0.88)",
+          "shadow": "none",
+          "size": "14px",
+          "weight": "400",
+          "color": "rgba(0, 0, 0, 0.88)",
+          "rect": [
+            208,
+            56,
+            1392,
+            908
+          ],
+          "children": [
+            {
+              "tag": "DIV",
+              "cls": "ant-tabs-nav",
+              "text": "",
+              "bg": "rgb(255, 255, 255)",
+              "pad": "0px",
+              "margin": "0px",
+              "radius": "0px",
+              "border": "0px none rgba(0, 0, 0, 0.88)",
+              "shadow": "none",
+              "size": "14px",
+              "weight": "400",
+              "color": "rgba(0, 0, 0, 0.88)",
+              "rect": [
+                208,
+                56,
+                1600,
+                40
+              ],
+              "children": [
+                {
+                  "tag": "DIV",
+                  "cls": "ant-tabs-nav-wrap",
+                  "text": "",
+                  "bg": "rgba(0, 0, 0, 0)",
+                  "pad": "0px",
+                  "margin": "0px",
+                  "radius": "0px",
+                  "border": "0px none rgba(0, 0, 0, 0.88)",
+                  "shadow": "none",
+                  "size": "14px",
+                  "weight": "400",
+                  "color": "rgba(0, 0, 0, 0.88)",
+                  "rect": [
+                    208,
+                    56,
+                    1600,
+                    40
+                  ],
+                  "children": []
+                },
+                {
+                  "tag": "DIV",
+                  "cls": "ant-tabs-nav-operations ant-tabs-nav-operations-hidden",
+                  "text": "",
+                  "bg": "rgba(0, 0, 0, 0)",
+                  "pad": "0px",
+                  "margin": "0px",
+                  "radius": "0px",
+                  "border": "0px none rgba(0, 0, 0, 0.88)",
+                  "shadow": "none",
+                  "size": "14px",
+                  "weight": "400",
+                  "color": "rgba(0, 0, 0, 0.88)",
+                  "rect": [
+                    208,
+                    56,
+                    46,
+                    38
+                  ],
+                  "children": []
+                }
+              ]
+            },
+            {
+              "tag": "DIV",
+              "cls": "ant-tabs-content-holder",
+              "text": "",
+              "bg": "rgba(0, 0, 0, 0)",
+              "pad": "40px 0px 0px",
+              "margin": "0px",
+              "radius": "0px",
+              "border": "0px none rgba(0, 0, 0, 0.88)",
+              "shadow": "none",
+              "size": "14px",
+              "weight": "400",
+              "color": "rgba(0, 0, 0, 0.88)",
+              "rect": [
+                208,
+                56,
+                1392,
+                908
+              ],
+              "children": [
+                {
+                  "tag": "DIV",
+                  "cls": "ant-tabs-content ant-tabs-content-top",
+                  "text": "",
+                  "bg": "rgba(0, 0, 0, 0)",
+                  "pad": "0px",
+                  "margin": "0px",
+                  "radius": "0px",
+                  "border": "0px none rgba(0, 0, 0, 0.88)",
+                  "shadow": "none",
+                  "size": "14px",
+                  "weight": "400",
+                  "color": "rgba(0, 0, 0, 0.88)",
+                  "rect": [
+                    208,
+                    96,
+                    1392,
+                    868
+                  ],
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
