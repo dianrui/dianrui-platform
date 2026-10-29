@@ -21,7 +21,6 @@ const routes: RouteRecordRaw[] = [
           import('#/views/oam/powerstation/platform-homepage/index.vue'),
         meta: {
           authority: ['oam'],
-          icon: 'ant-design:home-outlined',
           title: '国内首页',
         },
       },

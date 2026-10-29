@@ -13,7 +13,7 @@ const routes: RouteRecordRaw[] = [
     },
     name: 'Analysis',
     path: '/Analysis',
-    redirect: '/Analysis/powerstation',
+    redirect: '/Analysis/StringHealth',
     children: [
       {
         name: 'AnalysisPowerStation',
