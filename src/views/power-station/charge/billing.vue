@@ -3,7 +3,7 @@ import type { FormInstance } from 'ant-design-vue';
 import type { Rule } from 'ant-design-vue/es/form';
 import type { Dayjs } from 'dayjs';
 
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
 import { Download, Eye, RefreshCw, Trash2 } from '@vben/icons';
@@ -24,6 +24,22 @@ import {
 import dayjs from 'dayjs';
 import { useRouter } from 'vue-router';
 
+import type { Bill, Option } from './api';
+
+import {
+  buildBillQuery,
+  deleteBill,
+  generateBillForSite,
+  getBillPdfBlob,
+  loadOrganizations,
+  loadSites,
+  pushBill,
+  queryAllBills,
+  queryBillPage,
+  reSignBill,
+  saveBillPdf,
+  systemConfirmBill,
+} from './api';
 import BillDocument from './bill-document.vue';
 import {
   downloadElementAsPdf,
@@ -36,24 +52,6 @@ defineOptions({ name: 'ChargeBilling' });
 
 const router = useRouter();
 
-type BillStatus = '已确认' | '已驳回' | '待确认';
-
-interface Bill {
-  confirmer: string;
-  confirmTime: string;
-  flat: number;
-  id: number;
-  month: string;
-  organization: string;
-  peak: number;
-  station: string;
-  status: BillStatus;
-  timeout: '否' | '是';
-  tip: number;
-  total: number;
-  valley: number;
-}
-
 interface Filters {
   months: any;
   organization?: string;
@@ -63,25 +61,6 @@ interface Filters {
 }
 
 const PAGE_SIZE = 9;
-const ORGANIZATION_MAIN = '山西广粤新能源有限公司';
-const ORGANIZATION_TAIYUAN = '山西广粤新能源有限公司太原分公司';
-
-const organizationOptions = [
-  { label: ORGANIZATION_MAIN, value: ORGANIZATION_MAIN },
-  { label: ORGANIZATION_TAIYUAN, value: ORGANIZATION_TAIYUAN },
-];
-
-const stationOrgMap: Record<string, string> = {
-  清众数谷: ORGANIZATION_MAIN,
-  山西和利科技印务有限责任公司: ORGANIZATION_MAIN,
-  太原智造产业园: ORGANIZATION_TAIYUAN,
-  晋源物流园: ORGANIZATION_TAIYUAN,
-};
-
-const stationOptions = Object.keys(stationOrgMap).map((name) => ({
-  label: name,
-  value: name,
-}));
 
 const statusOptions = ['全部', '待确认', '已确认', '已驳回'];
 const timeoutOptions = ['全部', '是', '否'];
@@ -97,6 +76,12 @@ const filters = reactive<Filters>({
   status: '全部',
   timeout: '全部',
 });
+
+const organizations = ref<Option[]>([]);
+const sites = ref<Option[]>([]);
+const bills = ref<Bill[]>([]);
+const total = ref(0);
+const loading = ref(false);
 
 const currentPage = ref(1);
 const pageSize = ref(PAGE_SIZE);
@@ -127,254 +112,20 @@ const generateRules: Record<string, Rule[]> = {
   station: [{ message: '请选择电站', required: true, trigger: 'change' }],
 };
 
-function createBill(
-  station: string,
-  month: string,
-  status: BillStatus,
-  fees: [number, number, number, number],
-  extra: {
-    confirmer?: string;
-    confirmTime?: string;
-    timeout?: '否' | '是';
-    total?: number;
-  } = {},
-): Bill {
-  const [tip, peak, flat, valley] = fees;
-  return {
-    confirmer: extra.confirmer ?? '',
-    confirmTime: extra.confirmTime ?? '',
-    flat,
-    id: 0,
-    month,
-    organization: stationOrgMap[station] ?? ORGANIZATION_MAIN,
-    peak,
-    station,
-    status,
-    timeout: extra.timeout ?? '否',
-    tip,
-    total:
-      extra.total ?? Number((tip + peak + flat + valley).toFixed(2)),
-    valley,
-  };
-}
-
-// 前 9 条与源站第一页一致（2026 年 05-09 月，均为待确认）。
-const sourceBills: Bill[] = [
-  createBill('清众数谷', '2026-09', '待确认', [0, 1407.63, 2051.07, 1401.95], {
-    total: 4860.65,
-  }),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2026-09',
-    '待确认',
-    [0, 5595.37, 4830.84, -1014.65],
-    { total: 9411.57 },
-  ),
-  createBill('清众数谷', '2026-08', '待确认', [68.29, 1745.35, 2523.78, 1580.22], {
-    total: 5917.64,
-  }),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2026-08',
-    '待确认',
-    [273.02, 6926.09, 9606.17, 4009.54],
-    { total: 20814.82 },
-  ),
-  createBill('清众数谷', '2026-07', '待确认', [129.94, 2154.82, 2739.87, 1848.92], {
-    total: 6873.54,
-  }),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2026-07',
-    '待确认',
-    [509.94, 8487.4, 10332.34, 5579.69],
-    { total: 24909.37 },
-  ),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2026-06',
-    '待确认',
-    [-22.27, 9275.74, 8343.61, 801.99],
-    { total: 18399.07 },
-  ),
-  createBill('清众数谷', '2026-06', '待确认', [0, 2420.77, 2710.43, 1843.43], {
-    total: 6974.63,
-  }),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2026-05',
-    '待确认',
-    [0, 7263, 7263.75, -2109.33],
-    { timeout: '是', total: 12417.43 },
-  ),
-
-  // 历史月份：已确认 / 已驳回，用于展示状态、筛选与分页。
-  createBill('清众数谷', '2026-04', '已确认', [83.16, 1887.42, 2450.66, 1665.18], {
-    confirmer: '王海峰',
-    confirmTime: '2026-05-12 09:36',
-  }),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2026-04',
-    '已确认',
-    [146.58, 6120.35, 8705.42, 3920.11],
-    { confirmer: '李建国', confirmTime: '2026-05-14 15:08' },
-  ),
-  createBill('太原智造产业园', '2026-04', '待确认', [55.2, 1320.8, 1855.4, 1210.6], {
-    timeout: '是',
-  }),
-  createBill('清众数谷', '2026-03', '已确认', [102.35, 2010.44, 2605.18, 1752.36], {
-    confirmer: '王海峰',
-    confirmTime: '2026-04-10 10:22',
-  }),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2026-03',
-    '已驳回',
-    [310.62, 7412.55, 9210.07, 4788.24],
-    { confirmer: '张丽娜', confirmTime: '2026-04-11 16:40', timeout: '是' },
-  ),
-  createBill('晋源物流园', '2026-03', '已确认', [26.8, 948.6, 1412.25, 905.3], {
-    confirmer: '赵志远',
-    confirmTime: '2026-04-09 14:05',
-  }),
-  createBill('清众数谷', '2026-02', '已确认', [74.52, 1935.1, 2388.74, 1604.68], {
-    confirmer: '王海峰',
-    confirmTime: '2026-03-13 11:18',
-  }),
-  createBill('太原智造产业园', '2026-02', '已确认', [41.35, 1105.2, 1580.6, 1015.4], {
-    confirmer: '刘志强',
-    confirmTime: '2026-03-12 09:47',
-  }),
-  createBill('清众数谷', '2026-01', '已确认', [90.28, 2105.66, 2720.35, 1890.12], {
-    confirmer: '王海峰',
-    confirmTime: '2026-02-10 14:26',
-  }),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2026-01',
-    '已确认',
-    [188.4, 8055.18, 10020.32, 5301.75],
-    { confirmer: '李建国', confirmTime: '2026-02-12 10:03' },
-  ),
-  createBill('晋源物流园', '2026-01', '已驳回', [30.15, 1012.6, 1505.4, 968.25], {
-    confirmer: '陈美玲',
-    confirmTime: '2026-02-09 15:31',
-    timeout: '是',
-  }),
-  createBill('清众数谷', '2025-12', '已确认', [60.44, 1720.55, 2150.8, 1420.35], {
-    confirmer: '王海峰',
-    confirmTime: '2026-01-14 10:15',
-  }),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2025-12',
-    '已确认',
-    [120.36, 6905.24, 8800.16, 4205.33],
-    { confirmer: '李建国', confirmTime: '2026-01-16 09:52' },
-  ),
-  createBill('太原智造产业园', '2025-12', '已确认', [38.9, 1205.55, 1640.8, 1102.25], {
-    confirmer: '刘志强',
-    confirmTime: '2026-01-13 16:04',
-  }),
-  createBill('清众数谷', '2025-11', '已确认', [52.7, 1590.25, 1985.6, 1305.9], {
-    confirmer: '王海峰',
-    confirmTime: '2025-12-11 10:38',
-  }),
-  createBill(
-    '山西和利科技印务有限责任公司',
-    '2025-11',
-    '已确认',
-    [95.8, 6500.4, 8250.75, 3980.6],
-    { confirmer: '李建国', confirmTime: '2025-12-12 14:19' },
-  ),
-];
-
-function sortBills(list: Bill[]) {
-  return [...list].sort((left, right) => {
-    if (left.month !== right.month) {
-      return left.month < right.month ? 1 : -1;
-    }
-    return left.station.localeCompare(right.station, 'zh-CN');
-  });
-}
-
-const bills = ref<Bill[]>(
-  sortBills(sourceBills).map((bill, index) => ({ ...bill, id: index + 1 })),
+const organizationOptions = computed(() => organizations.value);
+const stationFilterOptions = computed(() => sites.value);
+const generateStationOptions = computed(() => sites.value);
+const defaultOrganization = computed(
+  () => organizations.value[0]?.label ?? '',
 );
-
-watch(
-  bills,
-  (value) => {
-    sessionStorage.setItem('charge-billing-records', JSON.stringify(value));
-  },
-  { deep: true, immediate: true },
-);
-
-const feePreset: Record<string, [number, number, number, number]> = {
-  清众数谷: [0, 1407.63, 2051.07, 1401.95],
-  山西和利科技印务有限责任公司: [0, 5595.37, 4830.84, -1014.65],
-  太原智造产业园: [55.2, 1320.8, 1855.4, 1210.6],
-  晋源物流园: [26.8, 948.6, 1412.25, 905.3],
-};
-
-const stationFilterOptions = computed(() =>
-  stationOptions.filter(
-    (item) =>
-      !filters.organization ||
-      stationOrgMap[item.value] === filters.organization,
-  ),
-);
-
-const generateStationOptions = computed(() =>
-  stationOptions.filter(
-    (item) =>
-      !generateForm.organization ||
-      stationOrgMap[item.value] === generateForm.organization,
-  ),
-);
-
-const filteredBills = computed(() => {
-  return bills.value.filter((bill) => {
-    if (filters.organization && bill.organization !== filters.organization) {
-      return false;
-    }
-    if (filters.station && bill.station !== filters.station) {
-      return false;
-    }
-    if (filters.status !== '全部' && bill.status !== filters.status) {
-      return false;
-    }
-    if (filters.timeout !== '全部' && bill.timeout !== filters.timeout) {
-      return false;
-    }
-    if (filters.months && filters.months.length === 2) {
-      const [start, end] = filters.months as [Dayjs, Dayjs];
-      const target = dayjs(`${bill.month}-01`);
-      if (
-        target.isBefore(dayjs(start).startOf('month')) ||
-        target.isAfter(dayjs(end).endOf('month'))
-      ) {
-        return false;
-      }
-    }
-    return true;
-  });
-});
-
-const pagedBills = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value;
-  return filteredBills.value.slice(start, start + pageSize.value);
-});
 
 const totalText = computed(() => {
-  const total = filteredBills.value.length;
-  if (total === 0) {
+  if (total.value === 0) {
     return '共 0 条';
   }
   const start = (currentPage.value - 1) * pageSize.value + 1;
-  const end = Math.min(currentPage.value * pageSize.value, total);
-  return `第 ${start}-${end} 条/总共 ${total} 条`;
+  const end = Math.min(currentPage.value * pageSize.value, total.value);
+  return `第 ${start}-${end} 条/总共 ${total.value} 条`;
 });
 
 const detailTitle = computed(() =>
@@ -383,76 +134,105 @@ const detailTitle = computed(() =>
     : '电费账单详情',
 );
 
-watch(
-  filters,
-  () => {
+function currentOrganizationLabel() {
+  return (
+    organizations.value.find((item) => item.value === filters.organization)
+      ?.label ?? defaultOrganization.value
+  );
+}
+
+function billQuery(current = currentPage.value, size = pageSize.value) {
+  return buildBillQuery(
+    {
+      months: filters.months,
+      organization: filters.organization,
+      site: filters.station,
+      status: filters.status,
+      timeout: filters.timeout,
+    },
+    current,
+    size,
+  );
+}
+
+async function loadBills() {
+  loading.value = true;
+  try {
+    const result = await queryBillPage(billQuery(), currentOrganizationLabel());
+    bills.value = result.items;
+    total.value = result.total;
+  } finally {
+    loading.value = false;
+  }
+}
+
+function resetAndLoad() {
+  if (currentPage.value !== 1) {
     currentPage.value = 1;
-  },
+  } else {
+    loadBills();
+  }
+}
+
+watch(
+  () => [
+    filters.organization,
+    filters.station,
+    filters.months,
+    filters.status,
+    filters.timeout,
+  ],
+  resetAndLoad,
   { deep: true },
 );
 
-watch(
-  () => filters.organization,
-  (organization) => {
-    if (
-      organization &&
-      filters.station &&
-      stationOrgMap[filters.station] !== organization
-    ) {
-      filters.station = undefined;
-    }
-  },
-);
-
-watch(
-  () => generateForm.organization,
-  (organization) => {
-    if (
-      organization &&
-      generateForm.station &&
-      stationOrgMap[generateForm.station] !== organization
-    ) {
-      generateForm.station = undefined;
-    }
-  },
-);
-
-watch(pageSize, () => {
-  currentPage.value = 1;
+watch(currentPage, () => {
+  loadBills();
 });
 
-watch(
-  () => filteredBills.value.length,
-  (total) => {
-    const maxPage = Math.max(1, Math.ceil(total / pageSize.value));
-    if (currentPage.value > maxPage) {
-      currentPage.value = maxPage;
-    }
-  },
-);
+watch(pageSize, () => {
+  if (currentPage.value !== 1) {
+    currentPage.value = 1;
+  } else {
+    loadBills();
+  }
+});
+
+onMounted(async () => {
+  const [organizationList, siteList] = await Promise.all([
+    loadOrganizations().catch(() => []),
+    loadSites().catch(() => []),
+  ]);
+  organizations.value = organizationList;
+  sites.value = siteList;
+  generateForm.organization = organizationList[0]?.value;
+  await loadBills();
+});
 
 function formatMonth(month: string) {
+  if (!month) return '-';
   const [year, monthPart] = month.split('-');
   return `${year}年${monthPart}月`;
 }
 
 function money(value: number) {
-  return Number(value).toFixed(2);
+  return Number(value || 0).toFixed(2);
 }
 
-function ribbonClass(status: BillStatus) {
+function ribbonClass(status: string) {
   if (status === '已确认') return 'is-confirmed';
   if (status === '已驳回') return 'is-rejected';
   return 'is-pending';
 }
 
-function statusColor(status: BillStatus) {
+function statusColor(status: string) {
   if (status === '已确认') return 'green';
   if (status === '已驳回') return 'red';
   return 'orange';
 }
 
-function handleRefresh() {
+async function handleRefresh() {
+  await loadBills();
   message.success('刷新成功');
 }
 
@@ -471,14 +251,22 @@ function handleRemind(bill: Bill | null) {
     cancelText: '取消',
     content: `确定提醒【${bill.station}】确认 ${formatMonth(bill.month)} 的电费账单吗？`,
     okText: '发送提醒',
-    onOk: () => {
+    onOk: async () => {
+      await pushBill(bill.id);
       message.success(`已向【${bill.station}】发送账单确认提醒`);
+      await loadBills();
     },
     title: '提醒客户确认',
   });
 }
 
 function openDetail(bill: Bill) {
+  currentBill.value = bill;
+  sessionStorage.setItem('bill-detail-record', JSON.stringify(bill));
+  detailOpen.value = true;
+}
+
+function openDetailPage(bill: Bill) {
   sessionStorage.setItem('bill-detail-record', JSON.stringify(bill));
   router.push({ name: 'ChargeBillingDetail', params: { id: bill.id } });
 }
@@ -489,11 +277,43 @@ function handleDelete(bill: Bill) {
     content: `确认删除【${bill.station}】${formatMonth(bill.month)} 的电费账单吗？删除后不可恢复。`,
     okText: '删除',
     okType: 'danger',
-    onOk: () => {
-      bills.value = bills.value.filter((item) => item.id !== bill.id);
+    onOk: async () => {
+      await deleteBill(bill.id);
       message.success('删除成功');
+      await loadBills();
     },
     title: '删除确认',
+  });
+}
+
+function handleReSign(bill: Bill | null) {
+  if (!bill) return;
+  Modal.confirm({
+    cancelText: '取消',
+    content: `确定对【${bill.station}】${formatMonth(bill.month)} 的电费账单重新发起客户签字吗？`,
+    okText: '重新签',
+    onOk: async () => {
+      await reSignBill(bill);
+      message.success('已重新发起签字');
+      await loadBills();
+    },
+    title: '账单重签',
+  });
+}
+
+function handleSystemConfirm(bill: Bill | null) {
+  if (!bill) return;
+  Modal.confirm({
+    cancelText: '取消',
+    content: `合同约定 7 日确认已超时，确定由系统确认【${bill.station}】${formatMonth(bill.month)} 的电费账单吗？`,
+    okText: '系统确认',
+    onOk: async () => {
+      await systemConfirmBill(bill);
+      message.success('系统确认成功');
+      detailOpen.value = false;
+      await loadBills();
+    },
+    title: '系统确认账单',
   });
 }
 
@@ -502,20 +322,24 @@ async function downloadBill(bill: Bill) {
     return;
   }
   pdfGenerating.value = true;
-  pdfBill.value = bill;
+  const filename = safeFilename(`${bill.station}-${bill.month}-节能电费账单.pdf`);
   try {
-    await nextTick();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    if (!pdfDocRef.value) {
-      throw new Error('document not ready');
-    }
-    await downloadElementAsPdf(
-      pdfDocRef.value,
-      safeFilename(`${bill.station}-${bill.month}-节能电费账单.pdf`),
-    );
+    await saveBillPdf(bill.id, filename);
     message.success('PDF 已开始下载');
   } catch {
-    message.error('PDF 下载失败');
+    // 接口不可用时退回本地文档渲染
+    pdfBill.value = bill;
+    try {
+      await nextTick();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      if (!pdfDocRef.value) {
+        throw new Error('document not ready');
+      }
+      await downloadElementAsPdf(pdfDocRef.value, filename);
+      message.success('PDF 已开始下载');
+    } catch {
+      message.error('PDF 下载失败');
+    }
   } finally {
     pdfBill.value = null;
     pdfGenerating.value = false;
@@ -523,50 +347,46 @@ async function downloadBill(bill: Bill) {
 }
 
 async function handleDownloadAll() {
-  if (pdfGenerating.value || filteredBills.value.length === 0) {
+  if (pdfGenerating.value) {
     return;
   }
   pdfGenerating.value = true;
-  const total = filteredBills.value.length;
-  const items: Array<{ blob: Blob; filename: string }> = [];
   try {
     message.loading({
-      content: `正在生成 0/${total} 份电费账单...`,
+      content: '正在获取电费账单...',
       duration: 0,
       key: 'billing-zip',
     });
-    for (let index = 0; index < total; index += 1) {
-      const bill = filteredBills.value[index];
-      if (!bill) {
-        continue;
-      }
-      pdfBill.value = bill;
-      await nextTick();
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      if (pdfDocRef.value) {
+    const result = await queryAllBills(
+      billQuery(1, 9999),
+      currentOrganizationLabel(),
+    );
+    const items: Array<{ blob: Blob; filename: string }> = [];
+    for (const [index, bill] of result.items.entries()) {
+      try {
+        const blob = await getBillPdfBlob(bill.id);
         items.push({
-          blob: await elementToPdfBlob(pdfDocRef.value),
+          blob,
           filename: safeFilename(
             `${bill.station}-${bill.month}-节能电费账单-${index + 1}.pdf`,
           ),
         });
-      }
-      if (index % 5 === 0 || index === total - 1) {
-        message.loading({
-          content: `正在生成 ${index + 1}/${total} 份电费账单...`,
-          duration: 0,
-          key: 'billing-zip',
-        });
+      } catch {
+        // 单条失败不阻断其它账单
       }
     }
-    await downloadPdfBlobsAsZip(
-      items,
-      `节能电费账单-${dayjs().format('YYYYMMDDHHmm')}.zip`,
-    );
-    message.success({
-      content: `已下载 ${items.length} 份电费账单`,
-      key: 'billing-zip',
-    });
+    if (items.length > 0) {
+      await downloadPdfBlobsAsZip(
+        items,
+        `节能电费账单-${dayjs().format('YYYYMMDDHHmm')}.zip`,
+      );
+      message.success({
+        content: `已下载 ${items.length} 份电费账单`,
+        key: 'billing-zip',
+      });
+      return;
+    }
+    await downloadAllFromDocument();
   } catch {
     message.error({ content: '一键下载失败', key: 'billing-zip' });
   } finally {
@@ -574,8 +394,37 @@ async function handleDownloadAll() {
     pdfGenerating.value = false;
   }
 }
+
+/** 接口不可用时按当前页文档渲染兜底 */
+async function downloadAllFromDocument() {
+  const items: Array<{ blob: Blob; filename: string }> = [];
+  for (const [index, bill] of bills.value.entries()) {
+    pdfBill.value = bill;
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    if (!pdfDocRef.value) continue;
+    items.push({
+      blob: await elementToPdfBlob(pdfDocRef.value),
+      filename: safeFilename(
+        `${bill.station}-${bill.month}-节能电费账单-${index + 1}.pdf`,
+      ),
+    });
+  }
+  if (items.length === 0) {
+    throw new Error('no bill to download');
+  }
+  await downloadPdfBlobsAsZip(
+    items,
+    `节能电费账单-${dayjs().format('YYYYMMDDHHmm')}.zip`,
+  );
+  message.success({
+    content: `已下载 ${items.length} 份电费账单`,
+    key: 'billing-zip',
+  });
+}
+
 function openGenerate() {
-  generateForm.organization = filters.organization;
+  generateForm.organization = filters.organization ?? organizations.value[0]?.value;
   generateForm.station = filters.station;
   generateForm.month = dayjs().startOf('month');
   generateOpen.value = true;
@@ -588,30 +437,22 @@ async function handleGenerateSubmit() {
     return;
   }
 
-  const organization = generateForm.organization;
   const station = generateForm.station;
   const month = generateForm.month as Dayjs | null;
-  if (!organization || !station || !month) return;
+  if (!station || !month) return;
 
   const monthValue = month.format('YYYY-MM');
-  const duplicated = bills.value.some(
-    (bill) => bill.station === station && bill.month === monthValue,
-  );
-  if (duplicated) {
-    message.warning('该电站在该月份已存在电费账单，请勿重复生成');
-    return;
-  }
-
   generating.value = true;
   try {
-    const fees: [number, number, number, number] = feePreset[station] ?? [
-      0, 0, 0, 0,
-    ];
-    const newBill: Bill = {
-      ...createBill(station, monthValue, '待确认', fees),
-      id: Date.now(),
-    };
-    bills.value = sortBills([newBill, ...bills.value]);
+    const { ok, energy } = await generateBillForSite(station, monthValue);
+    if (!ok) {
+      message.warning(
+        energy?.energyId
+          ? '该电站该月份的用电量确认单尚未核对，无法生成账单'
+          : '该电站该月份尚未生成用电量确认单，无法生成账单',
+      );
+      return;
+    }
     generateOpen.value = false;
     filters.status = '全部';
     filters.organization = undefined;
@@ -619,6 +460,7 @@ async function handleGenerateSubmit() {
     filters.months = null;
     filters.timeout = '全部';
     currentPage.value = 1;
+    await loadBills();
     message.success('电费账单生成成功');
   } finally {
     generating.value = false;
@@ -656,6 +498,8 @@ async function handleGenerateSubmit() {
             class="filter-select"
             :options="stationFilterOptions"
             placeholder="请选择电站"
+            show-search
+            option-filter-prop="label"
           />
         </div>
 
@@ -692,11 +536,11 @@ async function handleGenerateSubmit() {
       </div>
 
       <div
-        v-if="pagedBills.length > 0"
+        v-if="bills.length > 0"
         class="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3"
       >
         <div
-          v-for="bill in pagedBills"
+          v-for="bill in bills"
           :key="bill.id"
           class="billing-card relative flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card"
         >
@@ -738,11 +582,11 @@ async function handleGenerateSubmit() {
               </div>
               <div class="min-w-0 truncate">
                 <span class="text-muted-foreground">客户确认人：</span>
-                <span>{{ bill.confirmer }}</span>
+                <span>{{ bill.confirmer || '-' }}</span>
               </div>
               <div class="whitespace-nowrap">
                 <span class="text-muted-foreground">确认时间：</span>
-                <span>{{ bill.confirmTime }}</span>
+                <span>{{ bill.confirmTime || '-' }}</span>
               </div>
             </div>
 
@@ -792,6 +636,14 @@ async function handleGenerateSubmit() {
             >
               提醒客户确认
             </Button>
+            <Button
+              v-else-if="bill.status === '已驳回'"
+              class="remind-btn rounded-full px-4"
+              type="primary"
+              @click="handleReSign(bill)"
+            >
+              重新签
+            </Button>
           </div>
         </div>
       </div>
@@ -814,7 +666,7 @@ async function handleGenerateSubmit() {
             v-model:current="currentPage"
             :page-size="pageSize"
             :show-size-changer="false"
-            :total="filteredBills.length"
+            :total="total"
           />
           <Select
             v-model:value="pageSize"
@@ -837,7 +689,7 @@ async function handleGenerateSubmit() {
             {{ currentBill.station }}
           </Descriptions.Item>
           <Descriptions.Item label="结算组织" :span="2">
-            {{ currentBill.organization }}
+            {{ currentBill.organization || '-' }}
           </Descriptions.Item>
           <Descriptions.Item label="月份">
             {{ formatMonth(currentBill.month) }}
@@ -871,11 +723,35 @@ async function handleGenerateSubmit() {
           <Descriptions.Item label="实缴电费">
             <span class="font-semibold">{{ money(currentBill.total) }} 元</span>
           </Descriptions.Item>
+          <Descriptions.Item
+            v-if="currentBill.rejectReason"
+            label="驳回理由"
+            :span="2"
+          >
+            {{ currentBill.rejectReason }}
+          </Descriptions.Item>
         </Descriptions>
       </template>
 
       <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
         <Button @click="detailOpen = false">关闭</Button>
+        <Button v-if="currentBill" @click="openDetailPage(currentBill)">
+          查看详情
+        </Button>
+        <Button
+          v-if="
+            currentBill?.status === '待确认' && currentBill?.timeout === '是'
+          "
+          @click="handleSystemConfirm(currentBill)"
+        >
+          系统确认
+        </Button>
+        <Button
+          v-if="currentBill?.status === '已驳回'"
+          @click="handleReSign(currentBill)"
+        >
+          重新签
+        </Button>
         <Button
           v-if="currentBill?.status === '待确认'"
           type="primary"
@@ -915,6 +791,8 @@ async function handleGenerateSubmit() {
             v-model:value="generateForm.station"
             :options="generateStationOptions"
             placeholder="请选择电站"
+            show-search
+            option-filter-prop="label"
           />
         </Form.Item>
         <Form.Item label="月份" name="month">
@@ -1044,4 +922,5 @@ async function handleGenerateSubmit() {
   width: 794px;
   pointer-events: none;
   background: #fff;
-}</style>
+}
+</style>

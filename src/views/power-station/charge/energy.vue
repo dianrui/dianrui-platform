@@ -1,6 +1,4 @@
 <script lang="ts" setup>
-import type { Dayjs } from 'dayjs';
-
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
@@ -26,11 +24,25 @@ import {
 import dayjs from 'dayjs';
 import { useRouter } from 'vue-router';
 
+import type { EnergyRecord, MeterRow, Option } from './api';
+
 import {
-  organizationOptions,
-  stationNames,
-  stationOptions,
-} from '../mock/common';
+  buildEnergyQuery,
+  buildGaugeUpdatePayload,
+  buildMeterRows,
+  checkEnergy,
+  deleteEnergy,
+  generateEnergyForSite,
+  getEnergyDetail,
+  getEnergyGauge,
+  getEnergyPdfBlob,
+  loadOrganizations,
+  loadSites,
+  queryAllEnergy,
+  queryEnergyPage,
+  saveEnergyPdf,
+  updateEnergyGauge,
+} from './api';
 import EnergyDocument from './energy-document.vue';
 import {
   downloadElementAsPdf,
@@ -41,35 +53,6 @@ import {
 
 defineOptions({ name: 'ChargeEnergy' });
 
-type EnergyStatus = '核对无误' | '等待核对';
-type AlarmStatus = '正常' | '异常';
-
-interface EnergyRecord {
-  alarm: AlarmStatus;
-  checkedAt: string;
-  checker: string;
-  generatedAt: string;
-  id: string;
-  inverterGeneration: number;
-  monthValue: string;
-  onGrid: number;
-  organization: string;
-  selfUse: number;
-  station: string;
-  status: EnergyStatus;
-}
-
-interface MeterRow {
-  curr: string;
-  direction: string;
-  id: string;
-  meterName: string;
-  meterNo: string;
-  period: string;
-  prev: string;
-  ratio: string;
-}
-
 interface RemarkRow {
   id: string;
   remark: string;
@@ -79,177 +62,17 @@ interface RemarkRow {
 
 const router = useRouter();
 
-const CURRENT_ORG = '山西广粤新能源有限公司';
-const ORGANIZATION_OPTIONS = [
-  { label: CURRENT_ORG, value: CURRENT_ORG },
-  ...organizationOptions,
-];
-const STATIONS = stationNames.length > 0 ? stationNames : ['清众数谷'];
-const TOTAL_RECORDS = 1084;
 const PAGE_SIZE_OPTIONS = ['9', '18', '27', '36'];
 const STATUS_OPTIONS = ['全部', '等待核对', '核对无误'];
 const ALARM_OPTIONS = ['正常', '异常'];
 const DIFF_OPTIONS = ['0%-3%', '小于0%', '大于3%'];
-const DIFF_PRESETS = [-3.96, -3.73, -3.95, -3.82, -3.85, -3.92, -3.81, -3.89, -4.02, 1.24, 3.86, 0.62];
 
-/** 源站第一页 9 条确认单，逐条按接口返回复刻 */
-const TARGET_RECORDS = [
-  {
-    station: '清众数谷',
-    monthValue: '2026-09',
-    onGrid: 0.6,
-    selfUse: 11_572.97,
-    inverterGeneration: 12_051,
-    generatedAt: '2026-10-08 10:44',
-    checkedAt: '2026-10-12 15:36',
-  },
-  {
-    station: '山西和利科技印务有限责任公司',
-    monthValue: '2026-09',
-    onGrid: 23_197.04,
-    selfUse: 19_607.43,
-    inverterGeneration: 44_464,
-    generatedAt: '2026-10-08 10:05',
-    checkedAt: '2026-10-08 10:24',
-  },
-  {
-    station: '清众数谷',
-    monthValue: '2026-08',
-    onGrid: 0,
-    selfUse: 14_089.63,
-    inverterGeneration: 14_669,
-    generatedAt: '2026-09-01 17:48',
-    checkedAt: '2026-09-01 17:52',
-  },
-  {
-    station: '山西和利科技印务有限责任公司',
-    monthValue: '2026-08',
-    onGrid: 6135.92,
-    selfUse: 43_364.2,
-    inverterGeneration: 51_465,
-    generatedAt: '2026-09-01 17:41',
-    checkedAt: '2026-09-01 17:45',
-  },
-  {
-    station: '山西和利科技印务有限责任公司',
-    monthValue: '2026-07',
-    onGrid: 4663.2,
-    selfUse: 51_894.52,
-    inverterGeneration: 58_820,
-    generatedAt: '2026-08-03 09:39',
-    checkedAt: '2026-08-03 10:30',
-  },
-  {
-    station: '清众数谷',
-    monthValue: '2026-07',
-    onGrid: 0,
-    selfUse: 16_365.57,
-    inverterGeneration: 17_033,
-    generatedAt: '2026-08-03 09:39',
-    checkedAt: '2026-08-04 11:35',
-  },
-  {
-    station: '山西和利科技印务有限责任公司',
-    monthValue: '2026-06',
-    onGrid: 18_723.28,
-    selfUse: 38_331.4,
-    inverterGeneration: 59_317,
-    generatedAt: '2026-07-01 17:27',
-    checkedAt: '2026-07-02 10:14',
-  },
-  {
-    station: '清众数谷',
-    monthValue: '2026-06',
-    onGrid: 50.1,
-    selfUse: 16_606.26,
-    inverterGeneration: 17_330,
-    generatedAt: '2026-07-01 16:59',
-    checkedAt: '2026-07-01 17:19',
-  },
-  {
-    station: '清众数谷',
-    monthValue: '2026-05',
-    onGrid: 3.9,
-    selfUse: 12_874.67,
-    inverterGeneration: 13_418,
-    generatedAt: '2026-06-02 15:10',
-    checkedAt: '2026-06-02 15:19',
-  },
-];
+const organizations = ref<Option[]>([]);
+const sites = ref<Option[]>([]);
+const records = ref<EnergyRecord[]>([]);
+const totalRecords = ref(0);
+const loading = ref(false);
 
-function buildRecords(): EnergyRecord[] {
-  const list: EnergyRecord[] = TARGET_RECORDS.map((item, index) => ({
-    ...item,
-    id: `energy-${index + 1}`,
-    organization: CURRENT_ORG,
-    checker: CURRENT_ORG,
-    status: '核对无误',
-    alarm: '正常',
-  }));
-
-  const stationCount = STATIONS.length;
-  for (let index = TARGET_RECORDS.length; index < TOTAL_RECORDS; index += 1) {
-    const sequence = index - TARGET_RECORDS.length;
-    const monthIndex = Math.floor(sequence / stationCount);
-    const stationIndex = sequence % stationCount;
-    const month = dayjs('2026-04-01').subtract(monthIndex, 'month');
-    const monthValue = month.format('YYYY-MM');
-    const organization = CURRENT_ORG;
-    const waiting = ((index + 5) * 7) % 23 < 5;
-    const alarm: AlarmStatus = waiting && index % 6 === 2 ? '异常' : '正常';
-    const diffPct = DIFF_PRESETS[index % DIFF_PRESETS.length] ?? -3.9;
-    const generation = Number(
-      (9600 + ((stationIndex * 977 + monthIndex * 431) % 12_000) + (index % 7) * 12.36).toFixed(2),
-    );
-    const inverterGeneration = Number((generation / (1 + diffPct / 100)).toFixed(0));
-    const onGrid =
-      stationIndex % 5 === 0
-        ? 0
-        : Number((generation * (0.04 + (index % 4) * 0.045)).toFixed(2));
-    const selfUse = Number((generation - onGrid).toFixed(2));
-    const generatedAt = month
-      .endOf('month')
-      .add(1, 'day')
-      .add(index % 2, 'day')
-      .hour(9 + (index % 8))
-      .minute((index * 7) % 60)
-      .format('YYYY-MM-DD HH:mm');
-    const checkedAt = waiting
-      ? ''
-      : month
-          .endOf('month')
-          .add(2 + (index % 3), 'day')
-          .hour(14 + (index % 4))
-          .minute((index * 11) % 60)
-          .format('YYYY-MM-DD HH:mm');
-
-    list.push({
-      alarm,
-      checkedAt,
-      checker: waiting ? '' : organization,
-      generatedAt,
-      id: `energy-${index + 1}`,
-      inverterGeneration,
-      monthValue,
-      onGrid,
-      organization,
-      selfUse,
-      station: STATIONS[stationIndex] ?? STATIONS[0]!,
-      status: waiting ? '等待核对' : '核对无误',
-    });
-  }
-  return list;
-}
-
-const records = ref<EnergyRecord[]>(buildRecords());
-
-watch(
-  records,
-  (value) => {
-    sessionStorage.setItem('charge-energy-records', JSON.stringify(value));
-  },
-  { deep: true, immediate: true },
-);
 const filterModel = reactive<Record<string, any>>({});
 const activeStatus = ref<string>('全部');
 const currentPage = ref(1);
@@ -258,14 +81,19 @@ const refreshing = ref(false);
 const downloadAllLoading = ref(false);
 
 const generateOpen = ref(false);
-const generateStation = ref<string>(stationOptions[0]?.value ?? '');
+const generateStation = ref<string>('');
 const generateDate = ref<any>(null);
+const generating = ref(false);
 
 const detailOpen = ref(false);
 const viewRecord = ref<EnergyRecord | null>(null);
+const viewMeters = ref<MeterRow[]>([]);
 
 const editOpen = ref(false);
 const editRecord = ref<EnergyRecord | null>(null);
+const editLoading = ref(false);
+const saving = ref(false);
+const gaugeData = ref<any>(null);
 const isEditLocked = computed(
   () => editRecord.value?.status === '核对无误',
 );
@@ -282,14 +110,27 @@ const editRemarks = ref<RemarkRow[]>([]);
 const isMobile = ref(false);
 let mediaQuery: MediaQueryList | null = null;
 
+const defaultOrganization = computed(
+  () => organizations.value[0]?.label ?? '',
+);
+
 function syncMobile(event?: MediaQueryListEvent) {
   isMobile.value = event ? event.matches : window.innerWidth < 768;
 }
 
-onMounted(() => {
+onMounted(async () => {
   mediaQuery = window.matchMedia('(max-width: 767px)');
   isMobile.value = mediaQuery.matches;
   mediaQuery.addEventListener('change', syncMobile);
+
+  const [organizationList, siteList] = await Promise.all([
+    loadOrganizations().catch(() => []),
+    loadSites().catch(() => []),
+  ]);
+  organizations.value = organizationList;
+  sites.value = siteList;
+  generateStation.value = siteList[0]?.value ?? '';
+  await loadRecords();
 });
 
 onBeforeUnmount(() => {
@@ -303,10 +144,12 @@ function filterByLabel(input: string, option: any) {
 }
 
 function formatMonth(monthValue: string) {
+  if (!monthValue) return '-';
   return dayjs(monthValue).format('YYYY年MM月');
 }
 
 function formatPeriod(monthValue: string) {
+  if (!monthValue) return '-';
   const month = dayjs(monthValue);
   return `${month.startOf('month').format('YYYY年MM月DD日')}-${month.endOf('month').format('YYYY年MM月DD日')}`;
 }
@@ -330,67 +173,74 @@ function isRateAbnormal(item: EnergyRecord) {
   return Math.abs(diffRate(item)) > 0.005;
 }
 
-const filteredRecords = computed(() => {
-  const organization = filterModel.organization;
-  const station = filterModel.station;
-  const monthRange = filterModel.month as [Dayjs, Dayjs] | undefined;
-  const checkRange = filterModel.checkDate as [Dayjs, Dayjs] | undefined;
-  const alarm = filterModel.alarm;
-  const diff = filterModel.diff;
+function currentOrganizationLabel() {
+  return (
+    organizations.value.find(
+      (item) => item.value === filterModel.organization,
+    )?.label ?? defaultOrganization.value
+  );
+}
 
-  return records.value.filter((item) => {
-    if (activeStatus.value !== '全部' && item.status !== activeStatus.value) {
-      return false;
-    }
-    if (organization && item.organization !== organization) {
-      return false;
-    }
-    if (station && item.station !== station) {
-      return false;
-    }
-    if (alarm && item.alarm !== alarm) {
-      return false;
-    }
-    if (diff) {
-      const rate = diffRate(item);
-      if (diff === '0%-3%' && !(rate >= 0 && rate <= 3)) {
-        return false;
-      }
-      if (diff === '小于0%' && !(rate < 0)) {
-        return false;
-      }
-      if (diff === '大于3%' && !(rate > 3)) {
-        return false;
-      }
-    }
-    if (monthRange && monthRange.length === 2 && monthRange[0] && monthRange[1]) {
-      const target = dayjs(item.monthValue);
-      if (
-        target.isBefore(dayjs(monthRange[0]).startOf('month')) ||
-        target.isAfter(dayjs(monthRange[1]).endOf('month'))
-      ) {
-        return false;
-      }
-    }
-    if (checkRange && checkRange.length === 2 && checkRange[0] && checkRange[1]) {
-      if (!item.checkedAt) {
-        return false;
-      }
-      const target = dayjs(item.checkedAt);
-      if (
-        target.isBefore(dayjs(checkRange[0]).startOf('day')) ||
-        target.isAfter(dayjs(checkRange[1]).endOf('day'))
-      ) {
-        return false;
-      }
-    }
-    return true;
-  });
+function energyQuery(current = currentPage.value, size = pageSize.value) {
+  return buildEnergyQuery(
+    {
+      alarm: filterModel.alarm,
+      checkDate: filterModel.checkDate,
+      diff: filterModel.diff,
+      month: filterModel.month,
+      organization: filterModel.organization,
+      station: filterModel.station,
+      status: activeStatus.value,
+    },
+    current,
+    size,
+  );
+}
+
+async function loadRecords() {
+  loading.value = true;
+  try {
+    const result = await queryEnergyPage(
+      energyQuery(),
+      currentOrganizationLabel(),
+    );
+    records.value = result.items;
+    totalRecords.value = result.total;
+    sessionStorage.setItem(
+      'charge-energy-records',
+      JSON.stringify(result.items),
+    );
+  } finally {
+    loading.value = false;
+  }
+}
+
+function resetAndLoad() {
+  if (currentPage.value !== 1) {
+    currentPage.value = 1;
+  } else {
+    loadRecords();
+  }
+}
+
+watch(
+  filterModel,
+  () => {
+    resetAndLoad();
+  },
+  { deep: true },
+);
+
+watch(activeStatus, () => {
+  resetAndLoad();
 });
 
-const pagedRecords = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value;
-  return filteredRecords.value.slice(start, start + pageSize.value);
+watch(currentPage, () => {
+  loadRecords();
+});
+
+watch(pageSize, () => {
+  resetAndLoad();
 });
 
 const hasActiveFilter = computed(() => {
@@ -408,34 +258,6 @@ const hasActiveFilter = computed(() => {
   });
 });
 
-const viewMeters = computed(() => (viewRecord.value ? buildMeters(viewRecord.value) : []));
-
-watch(
-  filterModel,
-  () => {
-    currentPage.value = 1;
-  },
-  { deep: true },
-);
-
-watch(activeStatus, () => {
-  currentPage.value = 1;
-});
-
-watch(
-  () => filteredRecords.value.length,
-  (total) => {
-    const maxPage = Math.max(1, Math.ceil(total / pageSize.value));
-    if (currentPage.value > maxPage) {
-      currentPage.value = maxPage;
-    }
-  },
-);
-
-watch(pageSize, () => {
-  currentPage.value = 1;
-});
-
 function showTotal(total: number, range: number[]) {
   return `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`;
 }
@@ -444,154 +266,29 @@ function handleSizeChange(_page: number, size: number) {
   pageSize.value = size;
 }
 
-function handleReset() {
+async function handleReset() {
   Object.keys(filterModel).forEach((key) => delete filterModel[key]);
   activeStatus.value = '全部';
   currentPage.value = 1;
+  await loadRecords();
   message.success('已重置查询条件');
 }
 
-function handleRefresh() {
+async function handleRefresh() {
   if (refreshing.value) {
     return;
   }
   refreshing.value = true;
-  window.setTimeout(() => {
-    refreshing.value = false;
+  try {
+    await loadRecords();
     message.success('刷新成功');
-  }, 600);
-}
-
-async function handleDownloadAll() {
-  if (downloadAllLoading.value || filteredRecords.value.length === 0) {
-    return;
-  }
-  downloadAllLoading.value = true;
-  pdfGenerating.value = true;
-  const total = filteredRecords.value.length;
-  const items: Array<{ blob: Blob; filename: string }> = [];
-  try {
-    message.loading({
-      content: `正在生成 0/${total} 份确认单...`,
-      duration: 0,
-      key: 'energy-zip',
-    });
-    for (let index = 0; index < total; index += 1) {
-      const item = filteredRecords.value[index];
-      if (!item) {
-        continue;
-      }
-      pdfRecord.value = item;
-      await nextTick();
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      const element = pdfDocRef.value;
-      if (element) {
-        const blob = await elementToPdfBlob(element);
-        items.push({
-          blob,
-          filename: safeFilename(
-            `${item.station}-${item.monthValue}-用电量确认单-${index + 1}.pdf`,
-          ),
-        });
-      }
-      if (index % 5 === 0 || index === total - 1) {
-        message.loading({
-          content: `正在生成 ${index + 1}/${total} 份确认单...`,
-          duration: 0,
-          key: 'energy-zip',
-        });
-      }
-    }
-    await downloadPdfBlobsAsZip(
-      items,
-      `用电量确认单-${dayjs().format('YYYYMMDDHHmm')}.zip`,
-    );
-    message.success({
-      content: `已下载 ${items.length} 份用电量确认单`,
-      key: 'energy-zip',
-    });
-  } catch {
-    message.error({ content: '一键下载失败', key: 'energy-zip' });
   } finally {
-    pdfRecord.value = null;
-    pdfGenerating.value = false;
-    downloadAllLoading.value = false;
+    refreshing.value = false;
   }
 }
 
-async function handleDownload(item: EnergyRecord) {
-  if (pdfGenerating.value) {
-    return;
-  }
-  pdfGenerating.value = true;
-  pdfRecord.value = item;
-  try {
-    await nextTick();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    if (!pdfDocRef.value) {
-      throw new Error('document not ready');
-    }
-    await downloadElementAsPdf(
-      pdfDocRef.value,
-      safeFilename(`${item.station}-${item.monthValue}-用电量确认单.pdf`),
-    );
-    message.success('PDF 已开始下载');
-  } catch {
-    message.error('PDF 下载失败');
-  } finally {
-    pdfRecord.value = null;
-    pdfGenerating.value = false;
-  }
-}
-
-function handleRemind(item: EnergyRecord) {
-  message.success(`已提醒【${item.station}】核对 ${formatMonth(item.monthValue)} 用电量确认单`);
-}
-
-function handleDelete(item: EnergyRecord) {
-  Modal.confirm({
-    cancelText: '取消',
-    content: `确认删除【${item.station}】${formatMonth(item.monthValue)} 的用电量确认单吗？删除后不可恢复。`,
-    okText: '删除',
-    okType: 'danger',
-    onOk: () => {
-      records.value = records.value.filter((record) => record.id !== item.id);
-      message.success('删除成功');
-    },
-    title: '删除确认',
-  });
-}
-
-function handleVerify(item: EnergyRecord) {
-  Modal.confirm({
-    cancelText: '取消',
-    content: `确认【${item.station}】${formatMonth(item.monthValue)} 的用电量数据核对无误吗？核对后将记录核对人与核对时间。`,
-    okText: '确定',
-    title: '核对确认',
-    onOk: () => {
-      item.status = '核对无误';
-      item.checker = CURRENT_ORG;
-      item.checkedAt = dayjs().format('YYYY-MM-DD HH:mm');
-      item.alarm = '正常';
-      message.success('核对成功');
-    },
-  });
-}
-
-function openDetail(item: EnergyRecord) {
-  sessionStorage.setItem('energy-detail-record', JSON.stringify(item));
-  router.push({
-    name: 'ChargeEnergyDetail',
-    params: { id: item.id },
-  });
-}
-
-function openBill() {
-  message.info('演示环境暂未接入电费账单详情页');
-}
-
-function buildMeters(item: EnergyRecord): MeterRow[] {
-  const seed = Number(item.id.replace(/\D/g, '')) || 1;
+function buildMetersFallback(item: EnergyRecord): MeterRow[] {
+  const seed = Number(String(item.id).replace(/\D/g, '')) || 1;
   const groups = [
     {
       direction: '反向',
@@ -617,10 +314,12 @@ function buildMeters(item: EnergyRecord): MeterRow[] {
       rows.push({
         curr: currValue.toFixed(4),
         direction: periodIndex === 0 ? group.direction : '',
+        groupIndex,
         id: `${item.id}-meter-${groupIndex}-${periodIndex}`,
         meterName: periodIndex === 0 ? group.meterName : '',
         meterNo: periodIndex === 0 ? group.meterNo : '',
         period,
+        periodIndex,
         prev: prevValue.toFixed(4),
         ratio: periodIndex === 0 ? group.ratio : '',
       });
@@ -629,48 +328,268 @@ function buildMeters(item: EnergyRecord): MeterRow[] {
   return rows;
 }
 
-function openEdit(item: EnergyRecord) {
-  editRecord.value = item;
-  editForm.inverter = Number(item.inverterGeneration.toFixed(2));
-  editForm.remark = '';
-  editMeters.value = buildMeters(item);
-  editRemarks.value = [
+function parseNotes(operParam: any) {
+  try {
+    const parsed = JSON.parse(operParam ?? '');
+    return parsed?.notes ? String(parsed.notes) : '';
+  } catch {
+    return '';
+  }
+}
+
+function buildRemarks(gauge: any, item: EnergyRecord): RemarkRow[] {
+  const list: any[] = Array.isArray(gauge?.recordList) ? gauge.recordList : [];
+  const rows = list.map((record, index) => ({
+    id: String(record?.id ?? `remark-${index}`),
+    remark: parseNotes(record?.operParam) || '-',
+    time: record?.changeddate ?? '',
+    user: record?.systemChangedby ?? '',
+  }));
+  if (rows.length > 0) return rows;
+  return [
     {
       id: `remark-${item.id}`,
       remark: '-',
-      time: item.checkedAt ? `${item.checkedAt}:00` : `${item.generatedAt}:00`,
-      user: item.checker || CURRENT_ORG,
+      time: item.checkedAt || item.generatedAt,
+      user: item.checker || defaultOrganization.value,
     },
   ];
-  editOpen.value = true;
 }
 
-function submitEdit() {
+async function handleDownloadAll() {
+  if (downloadAllLoading.value || totalRecords.value === 0) {
+    return;
+  }
+  downloadAllLoading.value = true;
+  pdfGenerating.value = true;
+  const items: Array<{ blob: Blob; filename: string }> = [];
+  try {
+    message.loading({
+      content: '正在获取用电量确认单...',
+      duration: 0,
+      key: 'energy-zip',
+    });
+    const result = await queryAllEnergy(
+      energyQuery(1, 9999),
+      currentOrganizationLabel(),
+    );
+    for (const [index, item] of result.items.entries()) {
+      try {
+        const blob = await getEnergyPdfBlob(item.id);
+        items.push({
+          blob,
+          filename: safeFilename(
+            `${item.station}-${item.monthValue}-用电量确认单-${index + 1}.pdf`,
+          ),
+        });
+      } catch {
+        // 单条失败不阻断其它确认单
+      }
+    }
+    if (items.length === 0) {
+      await downloadAllFromDocument();
+      return;
+    }
+    await downloadPdfBlobsAsZip(
+      items,
+      `用电量确认单-${dayjs().format('YYYYMMDDHHmm')}.zip`,
+    );
+    message.success({
+      content: `已下载 ${items.length} 份用电量确认单`,
+      key: 'energy-zip',
+    });
+  } catch {
+    message.error({ content: '一键下载失败', key: 'energy-zip' });
+  } finally {
+    pdfRecord.value = null;
+    pdfGenerating.value = false;
+    downloadAllLoading.value = false;
+  }
+}
+
+/** 接口不可用时按当前页文档渲染兜底 */
+async function downloadAllFromDocument() {
+  const items: Array<{ blob: Blob; filename: string }> = [];
+  for (const [index, item] of records.value.entries()) {
+    pdfRecord.value = item;
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const element = pdfDocRef.value;
+    if (!element) continue;
+    items.push({
+      blob: await elementToPdfBlob(element),
+      filename: safeFilename(
+        `${item.station}-${item.monthValue}-用电量确认单-${index + 1}.pdf`,
+      ),
+    });
+  }
+  if (items.length === 0) {
+    throw new Error('no energy record to download');
+  }
+  await downloadPdfBlobsAsZip(
+    items,
+    `用电量确认单-${dayjs().format('YYYYMMDDHHmm')}.zip`,
+  );
+  message.success({
+    content: `已下载 ${items.length} 份用电量确认单`,
+    key: 'energy-zip',
+  });
+}
+
+async function handleDownload(item: EnergyRecord) {
+  if (pdfGenerating.value) {
+    return;
+  }
+  pdfGenerating.value = true;
+  const filename = safeFilename(
+    `${item.station}-${item.monthValue}-用电量确认单.pdf`,
+  );
+  try {
+    await saveEnergyPdf(item.id, filename);
+    message.success('PDF 已开始下载');
+  } catch {
+    pdfRecord.value = item;
+    try {
+      await nextTick();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      if (!pdfDocRef.value) {
+        throw new Error('document not ready');
+      }
+      await downloadElementAsPdf(pdfDocRef.value, filename);
+      message.success('PDF 已开始下载');
+    } catch {
+      message.error('PDF 下载失败');
+    }
+  } finally {
+    pdfRecord.value = null;
+    pdfGenerating.value = false;
+  }
+}
+
+function handleRemind(item: EnergyRecord) {
+  message.success(
+    `已提醒【${item.station}】核对 ${formatMonth(item.monthValue)} 用电量确认单`,
+  );
+}
+
+function handleDelete(item: EnergyRecord) {
+  Modal.confirm({
+    cancelText: '取消',
+    content: `确认删除【${item.station}】${formatMonth(item.monthValue)} 的用电量确认单吗？删除后不可恢复。`,
+    okText: '删除',
+    okType: 'danger',
+    onOk: async () => {
+      await deleteEnergy(item.id);
+      message.success('删除成功');
+      await loadRecords();
+    },
+    title: '删除确认',
+  });
+}
+
+function handleVerify(item: EnergyRecord) {
+  Modal.confirm({
+    cancelText: '取消',
+    content: `确认【${item.station}】${formatMonth(item.monthValue)} 的用电量数据核对无误吗？核对后将记录核对人与核对时间。`,
+    okText: '确定',
+    title: '核对确认',
+    onOk: async () => {
+      await checkEnergy(item.id);
+      message.success('核对成功');
+      await loadRecords();
+    },
+  });
+}
+
+async function openDetail(item: EnergyRecord) {
+  viewRecord.value = item;
+  viewMeters.value = buildMetersFallback(item);
+  detailOpen.value = true;
+  try {
+    const gauge = await getEnergyGauge(item.id);
+    viewMeters.value = buildMeterRows(gauge);
+  } catch {
+    // 保持兜底读数
+  }
+}
+
+async function openBill() {
+  const current = viewRecord.value;
+  if (!current) return;
+  try {
+    const detail: any = await getEnergyDetail(current.id);
+    const billSetId = detail?.billSetId;
+    if (billSetId) {
+      router.push({
+        name: 'ChargeBillingDetail',
+        params: { id: String(billSetId) },
+      });
+      return;
+    }
+  } catch {
+    // 忽略，提示未生成
+  }
+  message.info('该用电量确认单尚未生成电费账单');
+}
+
+async function openEdit(item: EnergyRecord) {
+  editRecord.value = item;
+  editForm.inverter = Number(item.inverterGeneration.toFixed(2));
+  editForm.remark = '';
+  gaugeData.value = null;
+  editMeters.value = buildMetersFallback(item);
+  editRemarks.value = buildRemarks(null, item);
+  editOpen.value = true;
+  editLoading.value = true;
+  try {
+    const gauge = await getEnergyGauge(item.id);
+    gaugeData.value = gauge;
+    editMeters.value = buildMeterRows(gauge);
+    editForm.inverter = Number(
+      (Number(gauge?.inverterEnergy) || item.inverterGeneration).toFixed(2),
+    );
+    editRemarks.value = buildRemarks(gauge, item);
+  } catch {
+    // 保持兜底读数
+  } finally {
+    editLoading.value = false;
+  }
+}
+
+async function submitEdit() {
   const record = editRecord.value;
   if (!record) {
     return;
   }
-  if (editForm.inverter === null || Number.isNaN(editForm.inverter) || editForm.inverter < 0) {
+  if (
+    editForm.inverter === null ||
+    Number.isNaN(editForm.inverter) ||
+    editForm.inverter < 0
+  ) {
     message.warning('请输入逆变器发电量');
     return;
   }
-  record.inverterGeneration = Number(editForm.inverter);
-  if (editForm.remark.trim()) {
-    editRemarks.value = [
-      {
-        id: `remark-new-${Date.now()}`,
-        remark: editForm.remark.trim(),
-        time: dayjs().format('YYYY-MM-DD HH:mm:ss'),
-        user: CURRENT_ORG,
-      },
-      ...editRemarks.value,
-    ];
+  if (!gaugeData.value) {
+    message.warning('未获取到电表读数，暂时无法保存');
+    return;
   }
-  editOpen.value = false;
-  message.success('保存成功');
+  saving.value = true;
+  try {
+    const payload = buildGaugeUpdatePayload(
+      gaugeData.value,
+      { inverter: Number(editForm.inverter), notes: editForm.remark },
+      editMeters.value,
+    );
+    await updateEnergyGauge(payload);
+    editOpen.value = false;
+    message.success('保存成功');
+    await loadRecords();
+  } finally {
+    saving.value = false;
+  }
 }
 
-function submitGenerate() {
+async function submitGenerate() {
   if (!generateStation.value) {
     message.warning('请选择统计电站');
     return;
@@ -680,27 +599,31 @@ function submitGenerate() {
     return;
   }
   const monthValue = dayjs(generateDate.value).format('YYYY-MM');
-  const station = generateStation.value;
-  records.value.unshift({
-    alarm: '正常',
-    checkedAt: '',
-    checker: '',
-    generatedAt: dayjs().format('YYYY-MM-DD HH:mm'),
-    id: `energy-new-${Date.now()}`,
-    inverterGeneration: 0,
-    monthValue,
-    onGrid: 0,
-    organization: CURRENT_ORG,
-    selfUse: 0,
-    station,
-    status: '等待核对',
-  });
-  Object.keys(filterModel).forEach((key) => delete filterModel[key]);
-  activeStatus.value = '全部';
-  currentPage.value = 1;
-  generateOpen.value = false;
-  generateDate.value = null;
-  message.success(`已提交【${station}】${formatMonth(monthValue)} 用电量确认单生成任务`);
+  const stationName =
+    sites.value.find((item) => item.value === generateStation.value)?.label ??
+    '';
+  generating.value = true;
+  try {
+    const result: any = await generateEnergyForSite(
+      generateStation.value,
+      monthValue,
+    );
+    if (result === -1 || result?.data === -1) {
+      message.warning('该电站该月份用电量确认单已存在');
+      return;
+    }
+    Object.keys(filterModel).forEach((key) => delete filterModel[key]);
+    activeStatus.value = '全部';
+    currentPage.value = 1;
+    generateOpen.value = false;
+    generateDate.value = null;
+    await loadRecords();
+    message.success(
+      `已提交【${stationName}】${formatMonth(monthValue)} 用电量确认单生成任务`,
+    );
+  } finally {
+    generating.value = false;
+  }
 }
 
 const meterColumns: any[] = [
@@ -755,7 +678,7 @@ const remarkColumns: any[] = [
               <div class="mb-2 text-sm">统计电站</div>
               <Select
                 v-model:value="generateStation"
-                :options="stationOptions"
+                :options="sites"
                 class="w-full"
                 placeholder="请选择电站"
                 show-search
@@ -769,7 +692,7 @@ const remarkColumns: any[] = [
               />
               <div class="mt-4 flex justify-end gap-2">
                 <Button @click="generateOpen = false">取消</Button>
-                <Button type="primary" @click="submitGenerate">提交</Button>
+                <Button type="primary" :loading="generating" @click="submitGenerate">提交</Button>
               </div>
             </div>
           </template>
@@ -791,7 +714,7 @@ const remarkColumns: any[] = [
             v-model:value="filterModel.organization"
             allow-clear
             class="min-w-0 flex-1"
-            :options="ORGANIZATION_OPTIONS"
+            :options="organizations"
             placeholder="请选择结算组织"
             show-search
             :filter-option="filterByLabel"
@@ -804,7 +727,7 @@ const remarkColumns: any[] = [
             v-model:value="filterModel.station"
             allow-clear
             class="min-w-0 flex-1"
-            :options="stationOptions"
+            :options="sites"
             placeholder="请选择电站"
             show-search
             :filter-option="filterByLabel"
@@ -884,7 +807,7 @@ const remarkColumns: any[] = [
 
     <div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
       <Card
-        v-for="item in pagedRecords"
+        v-for="item in records"
         :key="item.id"
         :bordered="true"
         class="energy-card relative min-w-0 overflow-hidden rounded-lg shadow-sm transition-shadow hover:shadow-md"
@@ -939,11 +862,11 @@ const remarkColumns: any[] = [
           </div>
           <div class="flex min-w-0 items-baseline gap-1">
             <span class="text-muted-foreground shrink-0">核对人：</span>
-            <span class="min-w-0 truncate" :title="item.checker">{{ item.checker }}</span>
+            <span class="min-w-0 truncate" :title="item.checker">{{ item.checker || '-' }}</span>
           </div>
           <div class="flex min-w-0 items-baseline gap-1">
             <span class="text-muted-foreground shrink-0">核对时间：</span>
-            <span class="min-w-0 truncate">{{ item.checkedAt }}</span>
+            <span class="min-w-0 truncate">{{ item.checkedAt || '-' }}</span>
           </div>
         </div>
 
@@ -996,18 +919,18 @@ const remarkColumns: any[] = [
       </Card>
     </div>
 
-    <Card v-if="pagedRecords.length === 0" :bordered="false" class="rounded-xl">
+    <Card v-if="records.length === 0 && !loading" :bordered="false" class="rounded-xl">
       <Empty description="暂无数据" />
     </Card>
 
-    <div v-if="filteredRecords.length > 0" class="pagination-row mt-4 flex items-center justify-end">
+    <div v-if="totalRecords > 0" class="pagination-row mt-4 flex items-center justify-end">
       <Pagination
         v-model:current="currentPage"
         :page-size="pageSize"
         :page-size-options="PAGE_SIZE_OPTIONS"
         :show-size-changer="true"
         :show-total="showTotal"
-        :total="filteredRecords.length"
+        :total="totalRecords"
         @show-size-change="handleSizeChange"
       />
     </div>
@@ -1028,6 +951,7 @@ const remarkColumns: any[] = [
       <Table
         :columns="meterColumns"
         :data-source="editMeters"
+        :loading="editLoading"
         :pagination="false"
         bordered
         size="small"
@@ -1087,7 +1011,7 @@ const remarkColumns: any[] = [
       <template #footer>
         <div class="flex justify-end gap-2">
           <Button @click="editOpen = false">取消</Button>
-          <Button :disabled="isEditLocked" type="primary" @click="submitEdit">
+          <Button :disabled="isEditLocked" :loading="saving" type="primary" @click="submitEdit">
             确定
           </Button>
         </div>
@@ -1174,7 +1098,7 @@ const remarkColumns: any[] = [
               </div>
               <div class="flex gap-1">
                 <span class="text-muted-foreground shrink-0">结算组织：</span>
-                <span class="truncate">{{ viewRecord.organization }}</span>
+                <span class="truncate">{{ viewRecord.organization || '-' }}</span>
               </div>
             </div>
 
@@ -1369,7 +1293,5 @@ const remarkColumns: any[] = [
   width: 794px;
   pointer-events: none;
   background: #fff;
-}</style>
-
-
-
+}
+</style>

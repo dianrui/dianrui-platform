@@ -167,7 +167,8 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-@media (max-width: 1200px) {
+/* 四张卡在窄屏下两列排布，避免「有功总电量」被挤成竖排文字 */
+@media (max-width: 1400px) {
   .gauge-list {
     flex-wrap: wrap;
   }

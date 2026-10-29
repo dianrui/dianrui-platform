@@ -85,7 +85,34 @@
     "deviceName": "Device Name",
     "deviceType": "Device Type",
     "station": "Power Station",
-    "online": "Status"
+    "online": "Status",
+    "steps": {
+      "selectStation": "Select station",
+      "getInverter": "Get inverters",
+      "createInverter": "Create inverters"
+    },
+    "tips": {
+      "selectStation": "Select the station where the devices will be created",
+      "selectInverter": "Select the devices to create",
+      "fetchedCount": "{number} devices obtained",
+      "createdCount": "{number} devices created successfully",
+      "selected": "{number} selected"
+    },
+    "columns": {
+      "siteno": "Station No.",
+      "stationName": "Station Name",
+      "capacity": "Installed capacity (kWp)",
+      "address": "Address",
+      "chargeperson": "Contact",
+      "phone": "Phone",
+      "station": "Station",
+      "deviceName": "Device Name",
+      "esn": "Device SN",
+      "ratedPower": "Rated output power (W)"
+    },
+    "prev": "Previous",
+    "finish": "Finish",
+    "cancelSelection": "Clear selection"
   },
   "menu": {
     "title": "Device List"

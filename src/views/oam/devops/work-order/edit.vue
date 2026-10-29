@@ -35,6 +35,12 @@ const fixedType = computed(
   () => FIXED_TYPES[String(route.name ?? '')] ?? '',
 );
 
+/** 详情接口按工单类型区分，路由未指明时取固定类型 */
+const detailType = computed(
+  () =>
+    String(route.query.workOrderType ?? '') || fixedType.value || 'INSPECTION_ORDER',
+);
+
 const saving = ref(false);
 const stationOptions = ref<Array<{ label: string; value: string }>>([]);
 
@@ -170,7 +176,7 @@ onMounted(async () => {
 
   if (isEdit) {
 
-    const row = await getWorkOrderDetail(routeId);
+    const row = await getWorkOrderDetail(routeId, detailType.value);
     if (!row || !row.id) {
       message.error($t('devops.workOrderForm.loadFail'));
       backToList();

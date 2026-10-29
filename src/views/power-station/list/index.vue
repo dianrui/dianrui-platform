@@ -32,14 +32,19 @@ import dayjs from 'dayjs';
 
 import StationTile from './station-tile.vue';
 import {
+  createStation,
+  deleteStation,
+  queryPowerStations,
+  syncStationDevices,
+  updateStation,
+} from './api';
+import {
   GENERATION_MODE_OPTIONS,
   PAGE_SIZE,
   REGION_OPTIONS,
   STATION_CATEGORY_OPTIONS,
   STATION_TYPE_OPTIONS,
   VOLTAGE_OPTIONS,
-  powerStations,
-  queryPowerStations,
 } from './seed';
 
 defineOptions({ name: 'PowerStationList' });
@@ -235,14 +240,13 @@ async function handleSave() {
     };
 
     if (editingStation.value) {
-      Object.assign(editingStation.value, values);
+      await updateStation(editingStation.value.id, {
+        ...values,
+        uuid: editingStation.value.uuid,
+      } as any);
       message.success('修改电站成功');
     } else {
-      powerStations.unshift({
-        ...values,
-        id: `ps-${Date.now()}`,
-        siteno: `GW_${String(Date.now()).slice(-6)}`,
-      });
+      await createStation(values as any);
       searchForm.name = '';
       keyword.value = '';
       pagination.current = 1;
@@ -257,20 +261,25 @@ async function handleSave() {
 }
 
 async function handleSync(station: PowerStation) {
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  message.success(`已同步【${station.name}】设备名称与SN号`);
+  try {
+    await syncStationDevices(station);
+    message.success(`已同步【${station.name}】设备名称与SN号`);
+  } catch {
+    message.error(`同步【${station.name}】失败`);
+  }
 }
 
-function handleDelete(station: PowerStation) {
-  const index = powerStations.findIndex((item) => item.id === station.id);
-  if (index > -1) {
-    powerStations.splice(index, 1);
+async function handleDelete(station: PowerStation) {
+  try {
+    await deleteStation(station.id);
+    if (stations.value.length === 1 && pagination.current > 1) {
+      pagination.current -= 1;
+    }
+    message.success('删除成功');
+    await fetchData();
+  } catch {
+    // 错误提示已由请求拦截器统一处理
   }
-  if (stations.value.length === 1 && pagination.current > 1) {
-    pagination.current -= 1;
-  }
-  message.success('删除成功');
-  fetchData();
 }
 
 onMounted(fetchData);

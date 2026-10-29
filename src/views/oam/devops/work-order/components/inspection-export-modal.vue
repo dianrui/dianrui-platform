@@ -46,7 +46,10 @@ async function load() {
   loading.value = true;
   detail.value = null;
   try {
-    detail.value = await getWorkOrderDetail(props.order.id);
+    detail.value = await getWorkOrderDetail(
+      props.order.id,
+      props.order.workOrderType || 'INSPECTION_ORDER',
+    );
   } catch {
     detail.value = props.order;
     message.error('加载巡检单失败');

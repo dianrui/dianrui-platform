@@ -7,8 +7,14 @@ import type {
   ListPageConfig,
   RowAction,
 } from '../../components/types';
+import type {
+  LiquidatedQuery,
+  LiquidatedRow,
+  StationBillOption,
+  StationRule,
+} from './api';
 
-import { computed, h, reactive, ref } from 'vue';
+import { computed, h, onMounted, reactive, ref } from 'vue';
 
 import { Grip, RotateCw, Settings } from '@vben/icons';
 
@@ -20,6 +26,7 @@ import {
   Drawer,
   Form,
   InputNumber,
+  message,
   Modal,
   Pagination,
   Popover,
@@ -27,87 +34,39 @@ import {
   Table,
   Tag,
   Tooltip,
-  message,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import ListPageView from '../../components/list-page-view.vue';
-import { BILLS_BY_STATION, STATION_NAMES } from './stations';
+import ServerListPage from '../charge-aging/server-list-page.vue';
+import {
+  insertLiquidated,
+  queryAllLiquidatedSettings,
+  queryLiquidatedPage,
+  queryLiquidatedSettings,
+  querySettlementOrganizations,
+  querySiteOptions,
+  queryStationBills,
+  saveLiquidatedSetting,
+  updateLiquidated,
+} from './api';
 
 defineOptions({ name: 'ChargeLiquidated' });
 
 type PaymentStatus = '已缴清' | '未缴清' | '未缴费';
 type YesNo = '是' | '否';
 
-interface LiquidatedRow {
-  /** 违约金（元） */
-  amount: number;
-  billName: string;
-  /** 违约日利率，百分数（0.05 表示 0.05%/天） */
-  dailyRate: number;
-  days: number;
-  id: number;
-  isLiquidated: YesNo;
-  organization: string;
-  paymentStatus: PaymentStatus;
-  /** 待缴金额（元） */
-  pending: number;
-  startDate: string;
-  station: string;
-}
-
-interface SeedRow {
-  billName: string;
-  dailyRate: number;
-  isLiquidated: YesNo;
-  organization: string;
-  paymentStatus: PaymentStatus;
-  pending: number;
-  startDate: string;
-  station: string;
-}
-
-/** 违约金设置：按电站维护缴费期限与违约日利率 */
-interface StationRule {
-  dayRate: number;
-  id: string;
-  /** 缴费期限（天） */
-  paymentPeriod: number;
-  station: string;
-}
-
-const ORGANIZATION_MAIN = '山西广粤新能源有限公司';
-const ORGANIZATION_TAIYUAN = '山西广粤新能源有限公司太原分公司';
-
-const ORGANIZATIONS = [ORGANIZATION_MAIN, ORGANIZATION_TAIYUAN];
-
-const organizationOptions = ORGANIZATIONS.map((value) => ({
-  label: value,
-  value,
-}));
-
-const STATION_HELI = '山西和利科技印务有限责任公司';
-const STATION_QINGZHONG = '清众数谷';
-const STATION_TAIYUAN = '太原智造产业园';
-const STATION_JINYUAN = '晋源物流园';
-
 const DEFAULT_PAYMENT_PERIOD = 100;
 const DEFAULT_DAY_RATE = 0.05;
 
-const AS_OF = dayjs();
+const loading = ref(false);
+const rows = ref<LiquidatedRow[]>([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = ref(10);
+const filterModel = ref<Record<string, any>>({});
 
-function daysBetween(startDate: string, endDate = AS_OF) {
-  if (!startDate) return 0;
-  const diff = endDate
-    .startOf('day')
-    .diff(dayjs(startDate).startOf('day'), 'day');
-  return diff > 0 ? diff : 0;
-}
-
-/** 违约金 = 待缴金额 × 违约日利率 ÷ 100 × 违约天数 */
-function penalty(pending: number, dailyRate: number, days: number) {
-  return Number(((pending * dailyRate * days) / 100).toFixed(2));
-}
+const organizationOptions = ref<Array<{ label: string; value: string }>>([]);
+const siteOptions = ref<Array<{ label: string; value: string }>>([]);
 
 function formatMoney(value: number) {
   return Number(value).toLocaleString('zh-CN', {
@@ -124,6 +83,10 @@ function moneyCell({ text }: any) {
   return formatMoney(Number(text));
 }
 
+function paymentColor(status: string) {
+  return PAYMENT_COLOR[status as PaymentStatus] ?? 'default';
+}
+
 function tag(text: string, color?: string) {
   return h(Tag, { color }, () => text);
 }
@@ -134,125 +97,11 @@ const PAYMENT_COLOR: Record<PaymentStatus, string> = {
   未缴费: 'red',
 };
 
-/**
- * 线上首屏为空表（暂无数据）。这里保留与源站字段一致的演示数据，
- * 便于验证筛选、查看/编辑、违约金设置与生成违约金等交互。
- */
-const SEED_ROWS: SeedRow[] = [
-  {
-    billName: '2026年09月电费账单',
-    dailyRate: 0.05,
-    isLiquidated: '是',
-    organization: ORGANIZATION_MAIN,
-    paymentStatus: '未缴费',
-    pending: 9411.57,
-    startDate: '2026-10-16',
-    station: STATION_HELI,
-  },
-  {
-    billName: '2026年09月电费账单',
-    dailyRate: 0.05,
-    isLiquidated: '是',
-    organization: ORGANIZATION_MAIN,
-    paymentStatus: '未缴费',
-    pending: 4860.65,
-    startDate: '2026-10-16',
-    station: STATION_QINGZHONG,
-  },
-  {
-    billName: '2026年08月电费账单',
-    dailyRate: 0.05,
-    isLiquidated: '是',
-    organization: ORGANIZATION_MAIN,
-    paymentStatus: '未缴费',
-    pending: 20814.82,
-    startDate: '2026-09-16',
-    station: STATION_HELI,
-  },
-  {
-    billName: '2026年08月电费账单',
-    dailyRate: 0.05,
-    isLiquidated: '是',
-    organization: ORGANIZATION_MAIN,
-    paymentStatus: '未缴费',
-    pending: 5917.64,
-    startDate: '2026-09-16',
-    station: STATION_QINGZHONG,
-  },
-  {
-    billName: '2026年08月电费账单',
-    dailyRate: 0.05,
-    isLiquidated: '是',
-    organization: ORGANIZATION_TAIYUAN,
-    paymentStatus: '未缴清',
-    pending: 12086.3,
-    startDate: '2026-09-16',
-    station: STATION_TAIYUAN,
-  },
-  {
-    billName: '2026年06月电费账单',
-    dailyRate: 0.03,
-    isLiquidated: '是',
-    organization: ORGANIZATION_TAIYUAN,
-    paymentStatus: '已缴清',
-    pending: 4860.65,
-    startDate: '2026-07-16',
-    station: STATION_JINYUAN,
-  },
-  {
-    billName: '2026年05月电费账单',
-    dailyRate: 0.05,
-    isLiquidated: '是',
-    organization: ORGANIZATION_MAIN,
-    paymentStatus: '未缴费',
-    pending: 6974.63,
-    startDate: '2026-06-16',
-    station: STATION_QINGZHONG,
-  },
-  {
-    billName: '2026年10月电费账单',
-    dailyRate: 0.05,
-    isLiquidated: '否',
-    organization: ORGANIZATION_MAIN,
-    paymentStatus: '未缴费',
-    pending: 5102.88,
-    startDate: '',
-    station: STATION_QINGZHONG,
-  },
-  {
-    billName: '2026年10月电费账单',
-    dailyRate: 0.05,
-    isLiquidated: '否',
-    organization: ORGANIZATION_TAIYUAN,
-    paymentStatus: '未缴费',
-    pending: 7930.15,
-    startDate: '',
-    station: STATION_JINYUAN,
-  },
-];
-
-function createRows(): LiquidatedRow[] {
-  return SEED_ROWS.map((item, index) => {
-    const days = item.isLiquidated === '是' ? daysBetween(item.startDate) : 0;
-    return {
-      ...item,
-      amount:
-        item.isLiquidated === '是'
-          ? penalty(item.pending, item.dailyRate, days)
-          : 0,
-      days,
-      id: index + 1,
-    };
-  });
-}
-
-const rows = ref<LiquidatedRow[]>(createRows());
-
-const filters: FilterField[] = [
+const filters = computed<FilterField[]>(() => [
   {
     key: 'organization',
     label: '结算组织',
-    options: organizationOptions,
+    options: organizationOptions.value,
     placeholder: '请选择',
     type: 'select',
   },
@@ -267,7 +116,56 @@ const filters: FilterField[] = [
     placeholder: '请选择',
     type: 'select',
   },
-];
+]);
+
+/** 筛选条件 -> 接口查询参数 */
+function buildQuery(): LiquidatedQuery {
+  const query: LiquidatedQuery = {
+    current: page.value,
+    pageSize: pageSize.value,
+  };
+  const { organization, billName, isLiquidated } = filterModel.value;
+  if (organization) query.settlementOrganizationUuid = String(organization);
+  if (billName) query.electricityBillName = String(billName).trim();
+  if (isLiquidated) {
+    query.isLiquidated = isLiquidated === '是' ? 'Liquidated' : 'normal';
+  }
+  return query;
+}
+
+async function fetchRows(tips = false) {
+  loading.value = true;
+  try {
+    const result = await queryLiquidatedPage(buildQuery());
+    rows.value = result.items;
+    total.value = result.total;
+    if (tips) message.success('刷新成功');
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    loading.value = false;
+  }
+}
+
+function handleSearch() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handleReset() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handlePageChange(nextPage: number, nextSize: number) {
+  if (nextSize !== pageSize.value) {
+    pageSize.value = nextSize;
+    page.value = 1;
+  } else {
+    page.value = nextPage;
+  }
+  fetchRows();
+}
 
 const BASE_COLUMNS: TableColumnsType = [
   {
@@ -326,8 +224,7 @@ const BASE_COLUMNS: TableColumnsType = [
     width: 75,
   },
   {
-    customRender: ({ text }: any) =>
-      tag(text, PAYMENT_COLOR[text as PaymentStatus]),
+    customRender: ({ text }: any) => tag(text, paymentColor(text)),
     dataIndex: 'paymentStatus',
     key: 'paymentStatus',
     title: '缴费状态',
@@ -368,7 +265,7 @@ const columns = computed(() =>
 const scrollX = computed(
   () =>
     columns.value.reduce(
-      (total, column) => total + (Number((column as any).width) || 100),
+      (sum, column) => sum + (Number((column as any).width) || 100),
       0,
     ) + 128,
 );
@@ -380,8 +277,8 @@ const rowActions: RowAction[] = [
 
 const config = computed<ListPageConfig>(() => ({
   columns: columns.value,
-  filters,
-  pageSize: 10,
+  filters: filters.value,
+  pageSize: pageSize.value,
   rowActions,
   rowKey: 'id',
   rows: rows.value,
@@ -393,10 +290,13 @@ const config = computed<ListPageConfig>(() => ({
   ],
 }));
 
-/** 违约金设置：按电站维护缴费期限与违约日利率 */
+/* ------------------------------ 违约金设置 ------------------------------ */
+
 const settingsOpen = ref(false);
+const settingsLoading = ref(false);
 const settingCurrent = ref(1);
 const settingPageSize = ref(10);
+const settingTotal = ref(0);
 const settingTableSize = ref<'middle' | 'small'>('small');
 const editingId = ref<null | string>(null);
 const editDraft = reactive<{ dayRate: any; paymentPeriod: any }>({
@@ -404,21 +304,9 @@ const editDraft = reactive<{ dayRate: any; paymentPeriod: any }>({
   paymentPeriod: DEFAULT_PAYMENT_PERIOD,
 });
 
-function createStationRules(): StationRule[] {
-  return STATION_NAMES.map((station, index) => ({
-    dayRate: DEFAULT_DAY_RATE,
-    id: `rule-${index + 1}`,
-    paymentPeriod: DEFAULT_PAYMENT_PERIOD,
-    station,
-  }));
-}
-
-const stationRules = ref<StationRule[]>(createStationRules());
-
-const pagedRules = computed(() => {
-  const start = (settingCurrent.value - 1) * settingPageSize.value;
-  return stationRules.value.slice(start, start + settingPageSize.value);
-});
+const settingRows = ref<StationRule[]>([]);
+/** 全量设置缓存：生成违约金时按电站带出默认日利率 */
+const allSettings = ref<StationRule[]>([]);
 
 const SETTING_COLUMNS: TableColumnsType = [
   { dataIndex: 'station', ellipsis: true, key: 'station', title: '电站' },
@@ -450,10 +338,28 @@ const settingColumns = computed(() =>
   ),
 );
 
+async function fetchSettings(tips = false) {
+  settingsLoading.value = true;
+  try {
+    const result = await queryLiquidatedSettings({
+      current: settingCurrent.value,
+      pageSize: settingPageSize.value,
+    });
+    settingRows.value = result.items;
+    settingTotal.value = result.total;
+    if (tips) message.success('刷新成功');
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    settingsLoading.value = false;
+  }
+}
+
 function openSettings() {
   settingsOpen.value = true;
   settingCurrent.value = 1;
   editingId.value = null;
+  fetchSettings();
 }
 
 function startEdit(rule: any) {
@@ -466,7 +372,7 @@ function cancelEdit() {
   editingId.value = null;
 }
 
-function saveRule(rule: any) {
+async function saveRule(rule: any) {
   const paymentPeriod = Number(editDraft.paymentPeriod);
   const dayRate = Number(editDraft.dayRate);
   if (!Number.isInteger(paymentPeriod) || paymentPeriod < 0) {
@@ -477,16 +383,21 @@ function saveRule(rule: any) {
     message.warning('违约日利率不能小于 0');
     return;
   }
-  stationRules.value = stationRules.value.map((item) =>
-    item.id === rule.id ? { ...item, dayRate, paymentPeriod } : item,
-  );
-  editingId.value = null;
-  message.success('保存成功！');
+  try {
+    await saveLiquidatedSetting(rule, { dayRate, paymentPeriod });
+    editingId.value = null;
+    message.success('保存成功！');
+    allSettings.value = [];
+    await fetchSettings();
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  }
 }
 
 function refreshSettings() {
-  stationRules.value = createStationRules();
   editingId.value = null;
+  allSettings.value = [];
+  fetchSettings(true);
 }
 
 function toggleSettingDensity() {
@@ -503,25 +414,38 @@ function resetSettingColumns() {
   ];
 }
 
-function handleSettingPageChange(page: number) {
-  settingCurrent.value = page;
+function handleSettingPageChange(nextPage: number, nextSize: number) {
+  if (nextSize !== settingPageSize.value) {
+    settingPageSize.value = nextSize;
+    settingCurrent.value = 1;
+  } else {
+    settingCurrent.value = nextPage;
+  }
   editingId.value = null;
+  fetchSettings();
 }
 
-function handleSettingSizeChange(_page: number, size: number) {
-  settingPageSize.value = size;
-  settingCurrent.value = 1;
-  editingId.value = null;
+async function ruleForStation(station?: string) {
+  if (!station) return undefined;
+  if (allSettings.value.length === 0) {
+    try {
+      allSettings.value = await queryAllLiquidatedSettings();
+    } catch {
+      allSettings.value = [];
+    }
+  }
+  return allSettings.value.find((rule) => rule.station === station);
 }
 
-function ruleForStation(station?: string) {
-  return stationRules.value.find((rule) => rule.station === station);
-}
+/* ------------------------------- 生成违约金 ------------------------------ */
 
-/** 生成违约金 */
 const generateOpen = ref(false);
 const generateFormRef = ref<FormInstance>();
+const generateSaving = ref(false);
+const billsLoading = ref(false);
+const stationBills = ref<StationBillOption[]>([]);
 const generateForm = reactive<{
+  /** 账单 aginingId（Select 的 value） */
   billName: string | undefined;
   dayRate: any;
   startDate: any;
@@ -533,24 +457,15 @@ const generateForm = reactive<{
   station: undefined,
 });
 
-const stationOptions = STATION_NAMES.map((name) => ({
-  label: name,
-  value: name,
-}));
-
-const stationBills = computed(() =>
-  generateForm.station ? BILLS_BY_STATION[generateForm.station] ?? [] : [],
-);
-
 const billOptions = computed(() =>
   stationBills.value.map((bill) => ({
-    label: bill.billName,
-    value: bill.billName,
+    label: bill.label,
+    value: bill.agingId,
   })),
 );
 
 const selectedBill = computed(() =>
-  stationBills.value.find((bill) => bill.billName === generateForm.billName),
+  stationBills.value.find((bill) => bill.agingId === generateForm.billName),
 );
 
 const pendingText = computed(() =>
@@ -562,7 +477,9 @@ const pendingText = computed(() =>
 const generateRules: Record<string, Rule[]> = {
   billName: [{ message: '请选择账单名称', required: true, trigger: 'change' }],
   dayRate: [{ message: '请输入违约日利率', required: true, trigger: 'blur' }],
-  startDate: [{ message: '请选择违约开始日期', required: true, trigger: 'change' }],
+  startDate: [
+    { message: '请选择违约开始日期', required: true, trigger: 'change' },
+  ],
 };
 
 function filterStation(input: string, option: any) {
@@ -574,14 +491,32 @@ function openGenerate() {
   generateForm.billName = undefined;
   generateForm.startDate = null;
   generateForm.dayRate = DEFAULT_DAY_RATE;
+  stationBills.value = [];
   generateOpen.value = true;
   generateFormRef.value?.clearValidate();
 }
 
-function handleStationChange(value: any) {
+/** 选择电站后拉取可生成违约金的账单，并按电站设置带出默认日利率 */
+async function handleStationChange(value: any) {
   const station = typeof value === 'string' ? value : undefined;
   generateForm.billName = undefined;
-  generateForm.dayRate = ruleForStation(station)?.dayRate ?? DEFAULT_DAY_RATE;
+  generateForm.startDate = null;
+  stationBills.value = [];
+  if (!station) return;
+
+  const rule = await ruleForStation(
+    siteOptions.value.find((item) => item.value === station)?.label,
+  );
+  generateForm.dayRate = rule?.dayRate ?? DEFAULT_DAY_RATE;
+
+  billsLoading.value = true;
+  try {
+    stationBills.value = await queryStationBills(station);
+  } catch {
+    stationBills.value = [];
+  } finally {
+    billsLoading.value = false;
+  }
 }
 
 async function submitGenerate() {
@@ -591,9 +526,11 @@ async function submitGenerate() {
     return;
   }
 
-  const station = generateForm.station;
   const bill = selectedBill.value;
-  if (!station || !bill) return;
+  if (!bill) {
+    message.warning('请选择账单名称');
+    return;
+  }
 
   const dayRate = Number(generateForm.dayRate);
   if (!(dayRate >= 0)) {
@@ -607,38 +544,27 @@ async function submitGenerate() {
     return;
   }
 
-  if (
-    rows.value.some(
-      (row) => row.station === station && row.billName === bill.billName,
-    )
-  ) {
-    message.warning('该账单已生成违约金，请勿重复生成');
-    return;
+  generateSaving.value = true;
+  try {
+    await insertLiquidated({
+      agingId: bill.agingId,
+      dayRate,
+      electricityBillUuid: bill.billUuid,
+      liquidatedTime: startDate,
+    });
+    generateOpen.value = false;
+    message.success('保存成功！');
+    page.value = 1;
+    await fetchRows();
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    generateSaving.value = false;
   }
-
-  const days = daysBetween(startDate);
-  const nextId = Math.max(0, ...rows.value.map((row) => row.id)) + 1;
-  rows.value = [
-    {
-      amount: penalty(bill.pending, dayRate, days),
-      billName: bill.billName,
-      dailyRate: dayRate,
-      days,
-      id: nextId,
-      isLiquidated: '是',
-      organization: ORGANIZATION_MAIN,
-      paymentStatus: '未缴费',
-      pending: bill.pending,
-      startDate,
-      station,
-    },
-    ...rows.value,
-  ];
-  generateOpen.value = false;
-  message.success('保存成功！');
 }
 
-/** 查看 */
+/* --------------------------------- 查看 --------------------------------- */
+
 const viewOpen = ref(false);
 const viewing = ref<LiquidatedRow | null>(null);
 
@@ -654,9 +580,11 @@ function editFromView() {
   openEdit(target);
 }
 
-/** 编辑 */
+/* --------------------------------- 编辑 --------------------------------- */
+
 const editOpen = ref(false);
-const editingRowId = ref<null | number>(null);
+const editSaving = ref(false);
+const editingRow = ref<LiquidatedRow | null>(null);
 const editForm = reactive<{
   dailyRate: any;
   isLiquidated: YesNo;
@@ -670,16 +598,16 @@ const editForm = reactive<{
 });
 
 function openEdit(row: LiquidatedRow) {
-  editingRowId.value = row.id;
+  editingRow.value = row;
   editForm.dailyRate = row.dailyRate;
   editForm.isLiquidated = row.isLiquidated;
-  editForm.paymentStatus = row.paymentStatus;
+  editForm.paymentStatus = row.paymentStatus as PaymentStatus;
   editForm.startDate = row.startDate ? dayjs(row.startDate) : null;
   editOpen.value = true;
 }
 
-function submitEdit() {
-  const row = rows.value.find((item) => item.id === editingRowId.value);
+async function submitEdit() {
+  const row = editingRow.value;
   if (!row) return;
 
   if (editForm.isLiquidated === '是' && !editForm.startDate) {
@@ -695,24 +623,23 @@ function submitEdit() {
     editForm.isLiquidated === '是' && editForm.startDate
       ? editForm.startDate.format('YYYY-MM-DD')
       : '';
-  const days = editForm.isLiquidated === '是' ? daysBetween(startDate) : 0;
-  const dailyRate = Number(editForm.dailyRate);
-  const updated: LiquidatedRow = {
-    ...row,
-    amount:
-      editForm.isLiquidated === '是'
-        ? penalty(row.pending, dailyRate, days)
-        : 0,
-    dailyRate,
-    days,
-    isLiquidated: editForm.isLiquidated,
-    paymentStatus: editForm.paymentStatus,
-    startDate,
-  };
 
-  rows.value = rows.value.map((item) => (item.id === row.id ? updated : item));
-  editOpen.value = false;
-  message.success('违约金信息已更新');
+  editSaving.value = true;
+  try {
+    await updateLiquidated(row, {
+      dailyRate: Number(editForm.dailyRate),
+      isLiquidated: editForm.isLiquidated,
+      paymentStatus: editForm.paymentStatus,
+      startDate,
+    });
+    editOpen.value = false;
+    message.success('违约金信息已更新');
+    await fetchRows();
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    editSaving.value = false;
+  }
 }
 
 function handleRowAction(key: string, row: LiquidatedRow) {
@@ -735,7 +662,8 @@ function handleToolbarAction(key: string) {
   }
 }
 
-/** 导出 / 刷新 / 列设置 */
+/* --------------------------- 导出 / 刷新 / 列设置 -------------------------- */
+
 function handleIconAction(key: string) {
   if (key === 'export') {
     exportCsv();
@@ -747,8 +675,20 @@ function handleIconAction(key: string) {
   }
 }
 
-function exportCsv() {
-  if (rows.value.length === 0) {
+/** 无导出接口：按当前筛选条件拉全量数据后导出 CSV */
+async function exportCsv() {
+  let exportRows: LiquidatedRow[] = [];
+  try {
+    const result = await queryLiquidatedPage({
+      ...buildQuery(),
+      current: 1,
+      pageSize: 500,
+    });
+    exportRows = result.items;
+  } catch {
+    return;
+  }
+  if (exportRows.length === 0) {
     message.warning('暂无可导出的违约金数据');
     return;
   }
@@ -764,7 +704,7 @@ function exportCsv() {
     '缴费状态',
     '违约金（元）',
   ];
-  const body = rows.value.map((row) => [
+  const body = exportRows.map((row) => [
     row.organization,
     row.station,
     row.billName,
@@ -789,12 +729,11 @@ function exportCsv() {
   link.download = `违约金管理-${dayjs().format('YYYYMMDD-HHmmss')}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  message.success(`已导出 ${rows.value.length} 条违约金数据`);
+  message.success(`已导出 ${exportRows.length} 条违约金数据`);
 }
 
 function handleRefresh() {
-  rows.value = createRows();
-  message.success('刷新成功');
+  fetchRows(true);
 }
 
 const columnSettingOpen = ref(false);
@@ -813,15 +752,37 @@ function applyColumnSetting() {
 function resetColumnSetting() {
   draftKeys.value = [...DEFAULT_VISIBLE_KEYS];
 }
+
+onMounted(() => {
+  fetchRows();
+  querySettlementOrganizations()
+    .then((options) => {
+      organizationOptions.value = options;
+    })
+    .catch(() => {});
+  querySiteOptions()
+    .then((options) => {
+      siteOptions.value = options;
+    })
+    .catch(() => {});
+});
 </script>
 
 <template>
   <div class="liquidated-page">
-    <ListPageView
+    <ServerListPage
+      v-model:filters="filterModel"
+      v-model:page="page"
+      v-model:size="pageSize"
       :config="config"
+      :loading="loading"
+      :total="total"
       @icon-action="handleIconAction"
+      @page-change="handlePageChange"
       @refresh="handleRefresh"
+      @reset="handleReset"
       @row-action="handleRowAction"
+      @search="handleSearch"
       @toolbar-action="handleToolbarAction"
     />
 
@@ -877,7 +838,8 @@ function resetColumnSetting() {
 
       <Table
         :columns="settingColumns"
-        :data-source="pagedRules"
+        :data-source="settingRows"
+        :loading="settingsLoading"
         :locale="{ emptyText: '暂无数据' }"
         :pagination="false"
         :row-key="'id'"
@@ -931,12 +893,11 @@ function resetColumnSetting() {
           :page-size-options="['10', '20', '50']"
           :show-size-changer="true"
           :show-total="
-            (total: number, range: number[]) =>
-              `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`
+            (count: number, range: number[]) =>
+              `第 ${range[0]}-${range[1]} 条/总共 ${count} 条`
           "
-          :total="stationRules.length"
+          :total="settingTotal"
           @change="handleSettingPageChange"
-          @show-size-change="handleSettingSizeChange"
         />
       </div>
     </Drawer>
@@ -944,6 +905,7 @@ function resetColumnSetting() {
     <!-- 生成违约金：选择电站与账单，填写违约开始日期与日利率 -->
     <Modal
       v-model:open="generateOpen"
+      :confirm-loading="generateSaving"
       :mask-closable="false"
       :width="'min(800px, 94vw)'"
       cancel-text="取消"
@@ -966,7 +928,7 @@ function resetColumnSetting() {
           <Select
             v-model:value="generateForm.station"
             :filter-option="filterStation"
-            :options="stationOptions"
+            :options="siteOptions"
             allow-clear
             placeholder="请选择电站"
             show-search
@@ -976,6 +938,7 @@ function resetColumnSetting() {
         <Form.Item label="账单名称" name="billName">
           <Select
             v-model:value="generateForm.billName"
+            :loading="billsLoading"
             :options="billOptions"
             placeholder="请选择"
           />
@@ -1040,7 +1003,7 @@ function resetColumnSetting() {
           </Tag>
         </Descriptions.Item>
         <Descriptions.Item label="缴费状态">
-          <Tag :color="PAYMENT_COLOR[viewing.paymentStatus]">
+          <Tag :color="paymentColor(viewing.paymentStatus)">
             {{ viewing.paymentStatus }}
           </Tag>
         </Descriptions.Item>
@@ -1054,6 +1017,7 @@ function resetColumnSetting() {
 
     <Modal
       v-model:open="editOpen"
+      :confirm-loading="editSaving"
       :mask-closable="false"
       :width="'min(600px, 94vw)'"
       cancel-text="取消"
@@ -1061,7 +1025,11 @@ function resetColumnSetting() {
       title="编辑违约金"
       @ok="submitEdit"
     >
-      <Form :label-col="{ span: 7 }" layout="horizontal" :wrapper-col="{ span: 16 }">
+      <Form
+        :label-col="{ span: 7 }"
+        layout="horizontal"
+        :wrapper-col="{ span: 16 }"
+      >
         <Form.Item label="违约开始日期">
           <DatePicker
             v-model:value="editForm.startDate"
@@ -1160,4 +1128,3 @@ function resetColumnSetting() {
   }
 }
 </style>
-

@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import type { AnalysisApi } from '#/api/oam/analysis';
+import type { StationApi } from '#/api/oam/powerstation/station';
 
 import type { TableColumnsType } from 'ant-design-vue';
 
@@ -20,23 +21,26 @@ import {
 import {
   Button,
   Card,
-  DatePicker,
+  Empty,
   Form,
   FormItem,
   Input,
   message,
   Modal,
   Select,
+  Spin,
   Table,
   Tag,
   Tree,
 } from 'ant-design-vue';
-import dayjs from 'dayjs';
 
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 
-import { getStringHealthPage } from '#/api/oam/analysis';
-import { getPowerstationList } from '#/api/oam/powerstation/device';
+import {
+  getStringHealthBatchList,
+  getStringHealthPage,
+} from '#/api/oam/analysis';
+import { getStationPage } from '#/api/oam/powerstation/station';
 
 defineOptions({ name: 'StringHealth' });
 
@@ -47,55 +51,62 @@ interface StationTreeNode {
   isStation?: boolean;
   key: string;
   stationName?: string;
+  stationUuid?: string;
   title: string;
 }
 
 const route = useRoute();
 
-const stationName = ref<string>();
+const LEVELS: HealthLevel[] = ['优', '良', '中', '可', '差'];
+
+/** 后端 stringHealthLevel 是数值：4 优 / 3 良 / 2 中 / 1 可 / 0 差 */
+const LEVEL_BY_VALUE: Record<number, HealthLevel> = {
+  0: '差',
+  1: '可',
+  2: '中',
+  3: '良',
+  4: '优',
+};
+
+/** 兼容后端下发的 stringHealthLevelDesc（优秀/良好/中等/一般/较差） */
+const LEVEL_BY_DESC: Record<string, HealthLevel> = {
+  一般: '可',
+  中等: '中',
+  优秀: '优',
+  良好: '良',
+  优: '优',
+  良: '良',
+  中: '中',
+  可: '可',
+  差: '差',
+  较差: '差',
+};
+
+/* -------------------------------- 左侧电站 -------------------------------- */
+
+const stationRows = ref<StationApi.StationRow[]>([]);
+const stationLoading = ref(false);
 const stationKeyword = ref('');
+const appliedKeyword = ref('');
 const selectedKeys = ref<string[]>([]);
 const expandedKeys = ref<string[]>([]);
-const batchRange = ref<[string, string]>([
-  dayjs().format('YYYY-MM-DD'),
-  dayjs().format('YYYY-MM-DD'),
-]);
+const treeScrollRef = ref<HTMLElement>();
+const selectedStationUuid = ref<string>();
+const selectedStationName = ref<string>();
+
+/* -------------------------------- 右侧数据 -------------------------------- */
+
+const batches = ref<AnalysisApi.StringHealthBatch[]>([]);
+const batchId = ref<string>();
 const statusFilter = ref<HealthLevel[]>([]);
-const keyword = ref('');
 const rows = ref<AnalysisApi.StringHealthRow[]>([]);
+/** 该电站的等级汇总（不随状态筛选变化，接口固定返回全量汇总） */
+const summary = ref<AnalysisApi.StringHealthOverview | null>(null);
+const total = ref(0);
 const loading = ref(false);
 const currentPage = ref(1);
 const pageSize = ref(10);
 const selectedRowKeys = ref<string[]>([]);
-const stationRows = ref<
-  Array<{
-    city: string;
-    name: string;
-    province: string;
-    rowName: string;
-    uuid: string;
-  }>
->([]);
-const selectedCity = ref<string>();
-const selectedProvince = ref<string>();
-
-const CITY_BY_STATION: Record<string, string> = {
-  杭州滨江屋顶分布式电站: '杭州市',
-  宁波慈溪渔光互补电站: '宁波市',
-  苏州工业园区地面电站: '苏州市',
-  合肥肥东山丘电站: '合肥市',
-  上海临港屋顶电站: '上海市',
-  乌兰察布不冻河净水厂光伏: '乌兰察布市',
-  不冻河净水厂光伏: '乌兰察布市',
-  商都三大倾污水厂光伏: '乌兰察布市',
-  大同云冈区山地电站: '大同市',
-  渭南大荔农光互补电站: '渭南市',
-  潍坊寒亭分布式电站: '潍坊市',
-};
-
-const STATION_ALIASES: Record<string, string> = {
-  乌兰察布不冻河净水厂光伏: '不冻河净水厂光伏',
-};
 
 const dispatchOpen = ref(false);
 const dispatchTargets = ref<AnalysisApi.StringHealthRow[]>([]);
@@ -118,8 +129,7 @@ const dispatchRules: Record<string, any> = {
 
 const tableSize = ref<'middle' | 'small'>('middle');
 
-const levels: HealthLevel[] = ['优', '良', '中', '可', '差'];
-const statusOptions = levels.map((level) => ({ label: level, value: level }));
+const statusOptions = LEVELS.map((level) => ({ label: level, value: level }));
 const statusColor: Record<HealthLevel, string> = {
   优: 'green',
   良: 'blue',
@@ -135,12 +145,23 @@ const levelIcons = {
   差: CircleX,
 };
 
-function levelOf(row: any): HealthLevel {
-  const level = String(row.stringHealthLevel ?? '') as HealthLevel;
-  if (levels.includes(level)) {
-    return level;
+/** 后端健康等级是数值，兼容中文/描述文案与分数兜底 */
+function levelOf(row: Record<string, any>): HealthLevel {
+  const raw: any = row?.stringHealthLevel;
+  const numeric =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw)
+        : Number.NaN;
+  if (!Number.isNaN(numeric) && LEVEL_BY_VALUE[numeric]) {
+    return LEVEL_BY_VALUE[numeric]!;
   }
-  const score = Number(row.stringHealthScore ?? 0);
+  const desc = String((row as any)?.stringHealthLevelDesc ?? '').trim();
+  if (LEVEL_BY_DESC[desc]) {
+    return LEVEL_BY_DESC[desc]!;
+  }
+  const score = Number((row as any)?.stringHealthScore ?? 0);
   if (score >= 90) return '优';
   if (score >= 75) return '良';
   if (score >= 65) return '中';
@@ -148,148 +169,122 @@ function levelOf(row: any): HealthLevel {
   return '差';
 }
 
-function stationTreeData(): StationTreeNode[] {
+/* ---------------------------- 电站树（省市分组） ---------------------------- */
+
+/** 与电站列表一致：所在地区取自 provincecitydistrict（省-市-区） */
+function regionOf(station: StationApi.StationRow) {
+  const [province, city] = String(station.provincecitydistrict ?? '').split('-');
+  return {
+    city: (city ?? '').trim() || '其他',
+    province: (province ?? '').trim() || '其他',
+  };
+}
+
+const stationTree = computed<StationTreeNode[]>(() => {
   const provinces = new Map<string, StationTreeNode>();
   for (const station of stationRows.value) {
-    const province = station.province || '其他';
-    if (!provinces.has(province)) {
-      provinces.set(province, {
+    const { city, province } = regionOf(station);
+    let provinceNode = provinces.get(province);
+    if (!provinceNode) {
+      provinceNode = {
         children: [],
         key: `province:${province}`,
         title: province,
-      });
-    }
-    const cityKey = `city:${province}/${station.city}`;
-    let cityNode = provinces
-      .get(province)
-      ?.children?.find((node) => node.key === cityKey);
-    if (!cityNode) {
-      cityNode = {
-        children: [],
-        key: cityKey,
-        title: station.city,
       };
-      provinces.get(province)?.children?.push(cityNode);
+      provinces.set(province, provinceNode);
+    }
+    const cityKey = `city:${province}/${city}`;
+    let cityNode = provinceNode.children?.find((node) => node.key === cityKey);
+    if (!cityNode) {
+      cityNode = { children: [], key: cityKey, title: city };
+      provinceNode.children?.push(cityNode);
     }
     cityNode.children?.push({
       isStation: true,
-      key: `station:${station.name}`,
+      key: `station:${station.uuid}`,
       stationName: station.name,
+      stationUuid: station.uuid,
       title: station.name,
     });
   }
-  return [...provinces.values()];
+  // 省、市按拼音排序，与电站列表的地区字段顺序保持一致
+  const sorted = [...provinces.values()].sort((a, b) =>
+    a.title.localeCompare(b.title, 'zh-CN'),
+  );
+  for (const province of sorted) {
+    province.children?.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+  }
+  return sorted;
+});
+
+function collectExpandableKeys(nodes: StationTreeNode[]): string[] {
+  return nodes.flatMap((node) =>
+    node.children?.length
+      ? [node.key, ...collectExpandableKeys(node.children)]
+      : [],
+  );
 }
 
-const treeData = computed(() => stationTreeData());
-
-const visibleTree = computed(() => {
-  const word = stationKeyword.value.trim().toLowerCase();
-  if (!word) {
-    return treeData.value;
-  }
-  const filter = (nodes: StationTreeNode[]): StationTreeNode[] =>
-    nodes.flatMap((node) => {
-      if (node.title.toLowerCase().includes(word)) {
-        return [node];
-      }
-      const children = filter(node.children ?? []);
-      return children.length > 0 ? [{ ...node, children }] : [];
-    });
-  return filter(treeData.value);
+/** 等级卡片：数据取自接口返回的全量汇总（不受状态筛选影响） */
+const overview = computed(() => {
+  const data = summary.value;
+  const quantityOf: Record<HealthLevel, number> = {
+    优: Number(data?.niceQuantity ?? 0),
+    良: Number(data?.goodQuantity ?? 0),
+    中: Number(data?.generalQuantity ?? 0),
+    可: Number(data?.differenceQuantity ?? 0),
+    差: Number(data?.noPowerGenerationQuantity ?? 0),
+  };
+  const capacityOf: Record<HealthLevel, number> = {
+    优: Number(data?.niceCapacity ?? 0),
+    良: Number(data?.goodCapacity ?? 0),
+    中: Number(data?.generalCapacity ?? 0),
+    可: Number(data?.differenceCapacity ?? 0),
+    差: Number(data?.noPowerGenerationCapacity ?? 0),
+  };
+  return LEVELS.map((level) => ({
+    capacity: capacityOf[level].toFixed(2),
+    count: quantityOf[level],
+    label: level,
+  }));
 });
-
-const stationScopedRows = computed(() => {
-  if (stationName.value) {
-    return rows.value.filter((row) => row.siteName === stationName.value);
-  }
-  if (selectedCity.value) {
-    const names = new Set(
-      stationRows.value
-        .filter((station) => station.city === selectedCity.value)
-        .map((station) => station.rowName),
-    );
-    return rows.value.filter((row) => names.has(row.siteName));
-  }
-  if (selectedProvince.value) {
-    const names = new Set(
-      stationRows.value
-        .filter((station) => station.province === selectedProvince.value)
-        .map((station) => station.rowName),
-    );
-    return rows.value.filter((row) => names.has(row.siteName));
-  }
-  return rows.value;
-});
-
-const overview = computed(() =>
-  levels.map((level) => {
-    const scoped = rows.value.filter((row) => levelOf(row) === level);
-    return {
-      capacity: (
-        scoped.reduce((total, row) => total + Number(row.stringCapacity ?? 0), 0) /
-        1000
-      ).toFixed(2),
-      count: scoped.length,
-      label: level,
-    };
-  }),
-);
 
 const totalOverview = computed(() => ({
-  capacity: overview.value
-    .reduce((total, item) => total + Number(item.capacity), 0)
-    .toFixed(2),
-  count: rows.value.length,
+  capacity: Number(summary.value?.totalCapacity ?? 0).toFixed(2),
+  count: Number(summary.value?.totalQuantity ?? 0),
 }));
 
-const abnormalCount = computed(
-  () =>
-    stationScopedRows.value.filter(
-      (row) =>
-        levelOf(row) === '差' &&
-        String((row as any).processState ?? '') !== '已处理',
-    ).length,
+/** 异常组串 = 未发电（健康等级「差」）的组串 */
+const abnormalCount = computed(() =>
+  Number(summary.value?.noPowerGenerationQuantity ?? 0),
 );
 
-const filteredRows = computed(() => {
-  const word = keyword.value.trim().toLowerCase();
-  return stationScopedRows.value.filter((row) => {
-    if (
-      statusFilter.value.length > 0 &&
-      !statusFilter.value.includes(levelOf(row))
-    ) {
-      return false;
-    }
-    if (!word) {
-      return true;
-    }
-    return `${row.siteName ?? ''}${row.devName ?? ''}${row.pvIndex ?? ''}`
-      .toLowerCase()
-      .includes(word);
-  });
-});
-
-const pagedRows = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value;
-  return filteredRows.value.slice(start, start + pageSize.value);
-});
-
-const batchLabel = computed(
-  () => `${batchRange.value?.[0] ?? ''}至${batchRange.value?.[1] ?? ''}`,
+const batchOptions = computed(() =>
+  batches.value.map((batch) => ({
+    label: `${batch.countStartTime ?? ''} 至 ${batch.countEndTime ?? ''}`,
+    value: batch.id,
+  })),
 );
+
+const batchLabel = computed(() => {
+  const batch = batches.value.find((item) => item.id === batchId.value);
+  return batch
+    ? `${batch.countStartTime ?? ''} 至 ${batch.countEndTime ?? ''}`
+    : '-';
+});
 
 const pagination = computed(() => ({
   current: currentPage.value,
   pageSize: pageSize.value,
   pageSizeOptions: ['10', '20', '50', '100'],
   showSizeChanger: true,
-  showTotal: (total: number, range: [number, number]) =>
-    `第 ${range[0]}-${range[1]} 条/总共 ${total} 条`,
-  total: filteredRows.value.length,
+  showTotal: (count: number, range: [number, number]) =>
+    `第 ${range[0]}-${range[1]} 条/总共 ${count} 条`,
+  total: total.value,
   onChange: (page: number, size: number) => {
     currentPage.value = page;
     pageSize.value = size;
+    void loadRows();
   },
 }));
 
@@ -314,25 +309,27 @@ const columns: TableColumnsType<AnalysisApi.StringHealthRow> = [
   {
     dataIndex: 'stringCapacity',
     key: 'stringCapacity',
-    title: '组串容量(kWp)',
+    title: '组串容量(Wp)',
     width: 112,
   },
   {
     dataIndex: 'moduleQuantity',
     key: 'moduleQuantity',
-    title: '组串数量',
+    title: '组件数量',
     width: 80,
   },
   {
     dataIndex: 'maxModulePower',
     key: 'maxModulePower',
-    title: '组串最大功率(kWp)',
+    title: '组件最大功率(W)',
     width: 132,
   },
 ];
 
 function rowKey(row: Record<string, any>) {
-  return `${row.siteName}-${row.devName}-${row.pvIndex}`;
+  return row.id
+    ? String(row.id)
+    : `${row.siteName}-${row.devName}-${row.pvIndex}`;
 }
 
 const rowSelection = computed(() => ({
@@ -342,33 +339,111 @@ const rowSelection = computed(() => ({
   },
 }));
 
-function handleTreeSelect(
-  keys: Array<number | string>,
-  info: any,
-) {
-  selectedKeys.value = keys.map((key) => String(key));
-  const key = String(info.node.key ?? keys[0] ?? '');
-  stationName.value = info.node.isStation ? info.node.stationName : undefined;
-  selectedCity.value = key.startsWith('city:') ? info.node.title : undefined;
-  selectedProvince.value = key.startsWith('province:')
-    ? info.node.title
-    : undefined;
+/** 电站所在的省/市节点 key，用于定位时自动展开 */
+function ancestorKeysOf(station: StationApi.StationRow) {
+  const { city, province } = regionOf(station);
+  return [`province:${province}`, `city:${province}/${city}`];
+}
+
+function selectStation(station: StationApi.StationRow) {
+  selectedStationUuid.value = station.uuid;
+  selectedStationName.value = station.name;
+  selectedKeys.value = [`station:${station.uuid}`];
+  const ancestors = ancestorKeysOf(station);
+  expandedKeys.value = [...new Set([...expandedKeys.value, ...ancestors])];
+  scrollSelectedIntoView();
+}
+
+/** 选中项滚动到左侧树可视区域（电站较多时树很长，且不滚动整个页面） */
+function scrollSelectedIntoView() {
+  setTimeout(() => {
+    const container = treeScrollRef.value;
+    const el = container?.querySelector<HTMLElement>(
+      '.ant-tree-node-selected',
+    );
+    if (!container || !el) {
+      return;
+    }
+    const box = container.getBoundingClientRect();
+    const item = el.getBoundingClientRect();
+    if (item.top < box.top || item.bottom > box.bottom) {
+      container.scrollTop +=
+        item.top - box.top - box.height / 2 + item.height / 2;
+    }
+  }, 60);
+}
+
+/** 点击省/市：展开并选中其下第一座电站（明细接口必须按电站查询） */
+function selectFirstStationOf(node?: StationTreeNode) {
+  const first = node?.children?.[0];
+  if (!first) {
+    return;
+  }
+  if (first.isStation && first.stationUuid) {
+    selectedStationUuid.value = first.stationUuid;
+    selectedStationName.value = first.stationName;
+    selectedKeys.value = [first.key];
+    return;
+  }
+  selectFirstStationOf(first);
+}
+
+function handleTreeSelect(keys: Array<number | string>, info?: any) {
+  const node: StationTreeNode | undefined = info?.node;
+  if (node?.isStation) {
+    selectedKeys.value = String(node.key) ? [String(node.key)] : [];
+    selectedStationUuid.value = node.stationUuid;
+    selectedStationName.value = node.stationName;
+  } else if (node) {
+    // 省/市节点只做层级展开，数据仍按电站粒度查询
+    expandedKeys.value = [...new Set([...expandedKeys.value, String(node.key)])];
+    selectedKeys.value = [];
+    selectFirstStationOf(node);
+  } else {
+    selectedKeys.value = keys.map((key) => String(key));
+  }
   currentPage.value = 1;
+  void loadRows();
+}
+
+/** 左侧电站查询：与电站列表一致，按电站名称走后端查询 */
+function handleStationSearch() {
+  appliedKeyword.value = stationKeyword.value.trim();
+  void loadStations();
+}
+
+function handleStationReset() {
+  stationKeyword.value = '';
+  appliedKeyword.value = '';
+  void loadStations();
+}
+
+/** 清空输入框时直接恢复全量电站列表 */
+function handleStationInputChange(event: any) {
+  if (!event?.target?.value) {
+    handleStationReset();
+  }
+}
+
+function handleBatchChange() {
+  currentPage.value = 1;
+  void loadRows();
+}
+
+function handleStatusChange() {
+  currentPage.value = 1;
+  void loadRows();
 }
 
 function applyQuery() {
   currentPage.value = 1;
+  void loadRows();
 }
 
 function handleReset() {
-  stationName.value = undefined;
-  selectedCity.value = undefined;
-  selectedProvince.value = undefined;
-  selectedKeys.value = [];
-  keyword.value = '';
   statusFilter.value = [];
-  batchRange.value = [dayjs().format('YYYY-MM-DD'), dayjs().format('YYYY-MM-DD')];
   currentPage.value = 1;
+  void loadRows();
 }
 
 function openDispatch(targets: AnalysisApi.StringHealthRow[]) {
@@ -382,8 +457,8 @@ function openDispatch(targets: AnalysisApi.StringHealthRow[]) {
 
 function dispatchSelected() {
   const keys = new Set(selectedRowKeys.value);
-  const selected = filteredRows.value.filter((row) => keys.has(rowKey(row)));
-  openDispatch(selected.length > 0 ? selected : filteredRows.value);
+  const selected = rows.value.filter((row) => keys.has(rowKey(row)));
+  openDispatch(selected.length > 0 ? selected : rows.value);
 }
 
 async function submitDispatch() {
@@ -401,53 +476,116 @@ function toggleDensity() {
   tableSize.value = tableSize.value === 'small' ? 'middle' : 'small';
 }
 
+/** 健康等级 -> 后端 stringHealthLevel 数值 */
+const LEVEL_VALUE: Record<HealthLevel, number> = {
+  优: 4,
+  良: 3,
+  中: 2,
+  可: 1,
+  差: 0,
+};
+
+/** 所有健康等级（后端要求 stringHealthLevelList 必传） */
+const ALL_LEVELS = [4, 3, 2, 1, 0];
+
+/**
+ * 组串健康度分页查询
+ * - 状态筛选走后端 stringHealthLevelList（不选则为全部等级）
+ * - 汇总卡片取自同一响应里的全量汇总字段
+ */
 async function loadRows() {
+  const siteUuid = selectedStationUuid.value;
+  if (!batchId.value || !siteUuid) {
+    rows.value = [];
+    summary.value = null;
+    total.value = 0;
+    return;
+  }
+  const levelList =
+    statusFilter.value.length > 0
+      ? statusFilter.value.map((level) => LEVEL_VALUE[level]).join(',')
+      : ALL_LEVELS.join(',');
   loading.value = true;
   try {
-    const body = await getStringHealthPage({ current: 1, pageSize: 1000 });
-    rows.value = body?.data ?? [];
-    if (rows.value[0]) {
-      selectedRowKeys.value = [rowKey(rows.value[0])];
-    }
-    if (!stationName.value && rows.value[0]?.siteName) {
-      stationName.value = rows.value[0].siteName;
-      selectedKeys.value = [`station:${rows.value[0].siteName}`];
-    }
+    const body = await getStringHealthPage({
+      current: currentPage.value,
+      pageSize: pageSize.value,
+      siteUuid,
+      stringHealthBatchId: batchId.value,
+      stringHealthLevelList: levelList,
+    });
+    rows.value = body?.data?.list ?? [];
+    summary.value = body?.data ?? null;
+    total.value = Number(body?.total ?? body?.data?.totalCount ?? 0);
+  } catch {
+    // 请求层已统一提示错误，这里只兜底为空数据，避免未捕获的 Promise 异常
+    rows.value = [];
+    total.value = 0;
   } finally {
     loading.value = false;
   }
 }
 
+/** 左侧电站：与电站列表同一个接口（power_station/page），按电站名称后端查询 */
 async function loadStations() {
-  const list = (await getPowerstationList()) ?? [];
-  stationRows.value = list.map((station) => {
-    const displayName = STATION_ALIASES[station.name] ?? station.name;
-    return {
-      city: CITY_BY_STATION[displayName] ?? '其他',
-      name: displayName,
-      province: station.province ?? '其他',
-      rowName: station.name,
-      uuid: station.uuid,
-    };
-  });
-  expandedKeys.value = stationRows.value.flatMap((station) => [
-    `province:${station.province || '其他'}`,
-    `city:${station.province || '其他'}/${station.city}`,
-  ]);
+  stationLoading.value = true;
+  try {
+    const body = await getStationPage({
+      current: 1,
+      name: appliedKeyword.value || undefined,
+      pageSize: 500,
+    });
+    stationRows.value = body?.data ?? [];
+  } catch {
+    stationRows.value = [];
+  } finally {
+    stationLoading.value = false;
+    const selected = stationRows.value.find(
+      (station) => station.uuid === selectedStationUuid.value,
+    );
+    if (appliedKeyword.value) {
+      // 搜索结果通常很少，全部展开便于挑选
+      expandedKeys.value = collectExpandableKeys(stationTree.value);
+    } else if (selected) {
+      expandedKeys.value = ancestorKeysOf(selected);
+    }
+  }
+}
+
+async function loadBatches() {
+  try {
+    const list = (await getStringHealthBatchList()) ?? [];
+    batches.value = list;
+    if (!batchId.value && list[0]) {
+      batchId.value = list[0].id;
+    }
+  } catch {
+    batches.value = [];
+  }
+}
+
+/** 路由带入的电站（默认站点）：支持 uuid 或电站名称 */
+function resolveRouteStation() {
+  const defaultSiteId = String(route.params.defaultSiteId ?? '');
+  if (!defaultSiteId || defaultSiteId === 'undefined') {
+    return undefined;
+  }
+  return stationRows.value.find(
+    (station) =>
+      station.uuid === defaultSiteId ||
+      station.name === defaultSiteId ||
+      station.name?.includes(defaultSiteId),
+  );
 }
 
 onMounted(async () => {
-  await Promise.all([loadStations(), loadRows()]);
-  const defaultSiteId = String(route.params.defaultSiteId ?? '');
-  if (defaultSiteId && defaultSiteId !== 'undefined') {
-    const match = stationRows.value.find(
-      (station) => station.uuid === defaultSiteId || station.name === defaultSiteId,
-    );
-    if (match) {
-      stationName.value = match.name;
-      selectedKeys.value = [`station:${match.name}`];
-    }
+  await Promise.all([loadBatches(), loadStations()]);
+  // 明细接口必须按电站查询：优先用路由带入的电站，否则默认选中第一座
+  const routeStation = resolveRouteStation() ?? stationRows.value[0];
+  if (routeStation) {
+    selectStation(routeStation);
   }
+  await loadRows();
 });
 </script>
 
@@ -464,23 +602,30 @@ onMounted(async () => {
               size="small"
               title="刷新"
               type="text"
-              @click="loadRows"
+              @click="handleStationSearch"
             >
               <RotateCw class="size-4" />
             </Button>
           </div>
         </div>
 
-        <Input
-          v-model:value="stationKeyword"
-          allow-clear
-          class="mb-3"
-          placeholder="请输入查询"
-        >
-          <template #prefix>
-            <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
-          </template>
-        </Input>
+        <!-- 与电站列表保持一致的筛选交互：按电站名称查询、重置 -->
+        <div class="mb-3 flex items-center gap-2">
+          <Input
+            v-model:value="stationKeyword"
+            allow-clear
+            class="flex-1"
+            placeholder="电站名称"
+            @change="handleStationInputChange"
+            @press-enter="handleStationSearch"
+          >
+            <template #prefix>
+              <IconifyIcon class="text-muted-foreground" icon="lucide:search" />
+            </template>
+          </Input>
+          <Button type="primary" @click="handleStationSearch">查询</Button>
+          <Button @click="handleStationReset">重置</Button>
+        </div>
 
         <div
           class="mb-3 rounded bg-muted-foreground/10 px-3 py-2 text-sm text-muted-foreground"
@@ -488,24 +633,33 @@ onMounted(async () => {
           异常组串数量：{{ abnormalCount }}
         </div>
 
-        <div class="min-h-0 flex-1 overflow-auto">
-          <Tree
-            v-model:expanded-keys="expandedKeys"
-            v-model:selected-keys="selectedKeys"
-            :tree-data="visibleTree"
-            block-node
-            show-line
-            @select="handleTreeSelect"
-          >
-            <template #title="node">
-              <span
-                class="truncate"
-                :class="node.isStation ? 'text-sm' : 'text-sm font-medium'"
-              >
-                {{ node.title }}
-              </span>
-            </template>
-          </Tree>
+        <div ref="treeScrollRef" class="min-h-0 flex-1 overflow-auto">
+          <Spin :spinning="stationLoading">
+            <Empty
+              v-if="!stationLoading && stationRows.length === 0"
+              description="暂无电站"
+            />
+            <Tree
+              v-else
+              v-model:expanded-keys="expandedKeys"
+              v-model:selected-keys="selectedKeys"
+              :tree-data="stationTree"
+              block-node
+              class="station-tree"
+              show-line
+              @select="handleTreeSelect"
+            >
+              <template #title="node">
+                <span
+                  class="block truncate"
+                  :class="node.isStation ? 'text-sm' : 'text-sm font-medium'"
+                  :title="node.title"
+                >
+                  {{ node.title }}
+                </span>
+              </template>
+            </Tree>
+          </Spin>
         </div>
       </section>
 
@@ -552,12 +706,13 @@ onMounted(async () => {
         >
           <Form class="health-filter" layout="inline">
             <FormItem label="批次">
-              <DatePicker.RangePicker
-                v-model:value="batchRange"
-                class="w-[230px] max-w-full"
-                format="YYYY-MM-DD"
-                :placeholder="['开始日期', '结束日期']"
-                value-format="YYYY-MM-DD"
+              <Select
+                v-model:value="batchId"
+                class="w-[260px] max-w-full"
+                :options="batchOptions"
+                placeholder="请选择批次"
+                show-search
+                @change="handleBatchChange"
               />
             </FormItem>
             <FormItem label="状态">
@@ -568,7 +723,8 @@ onMounted(async () => {
                 :max-tag-count="2"
                 mode="multiple"
                 :options="statusOptions"
-                placeholder="请输入关键字搜索"
+                placeholder="请选择健康等级"
+                @change="handleStatusChange"
               />
             </FormItem>
             <div class="filter-actions">
@@ -601,7 +757,7 @@ onMounted(async () => {
           <div class="table-card__body">
             <Table
               :columns="columns"
-              :data-source="pagedRows"
+              :data-source="rows"
               :loading="loading"
               :pagination="pagination"
               :row-key="rowKey"
@@ -704,6 +860,17 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* 电站名过长时省略，避免撑破左侧栏 */
+.station-tree :deep(.ant-tree-node-content-wrapper) {
+  min-width: 0;
+}
+
+.station-tree :deep(.ant-tree-title) {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .health-card {
   display: flex;
   flex-direction: column;

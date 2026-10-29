@@ -8,8 +8,15 @@ import type {
   ListPageConfig,
   RowAction,
 } from '../../components/types';
+import type {
+  PriceCategory,
+  PriceRow,
+  PriceTypeConfig,
+  RegionOption,
+  RegionTreeNode,
+} from './api';
 
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 
 import {
   Button,
@@ -28,296 +35,62 @@ import {
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import ListPageView from '../../components/list-page-view.vue';
+import {
+  createPrice,
+  createPriceType,
+  deletePrices,
+  fetchPriceDetail,
+  fetchPriceTypes,
+  fetchRegionTree,
+  queryAllPrices,
+  queryPrices,
+  removePriceType,
+  updatePrice,
+  updatePriceType,
+} from './api';
+import ListView from '../../components/list-view.vue';
 
 defineOptions({ name: 'PowerStationConfigPrice' });
 
-/** 源站表头的两级分类：两部制 / 单一制 */
-type Category = 'BINARY_SYSTEM_KILO_VOLT' | 'UNITARY_SYSTEM_KILO_VOLT';
+const BINARY: PriceCategory = 'BINARY_SYSTEM_KILO_VOLT';
+const UNITARY: PriceCategory = 'UNITARY_SYSTEM_KILO_VOLT';
 
-/** 源站「电价类型管理」维护的电压等级页签 */
-interface PriceTypeConfig {
-  category: Category;
-  name: string;
-  sort: number;
-  uuid: string;
-}
-
-interface PriceRow {
-  /** 政府性基金及附加费用（元/kWh） */
-  additionalFees: number;
-  /** 应用区域展示文案，多个区域用顿号分隔 */
-  area: string;
-  category: Category;
-  /** 电价类型 uuid */
-  electricityType: string;
-  id: number;
-  /** 执行月份 YYYY-MM */
-  month: string;
-  /** 月份中间日，仅用于共享筛选栏的日期比较 */
-  monthDate: string;
-  name: string;
-  /** 平值电价（元/kWh） */
-  flatConfig: number | null;
-  /** 峰值电价（元/kWh） */
-  peakConfig: number | null;
-  /** 已选区域 key，形如 山西省太原市 */
-  regionUuids: string[];
-  /** 尖值电价（元/kWh） */
-  tipConfig: number | null;
-  updateTime: string;
-  /** 谷值电价（元/kWh） */
-  valleyConfig: number | null;
-  /** 是否执行尖峰电价 */
-  whetherToExecute: '否' | '是';
-}
-
-const BINARY: Category = 'BINARY_SYSTEM_KILO_VOLT';
-const UNITARY: Category = 'UNITARY_SYSTEM_KILO_VOLT';
-
-const CATEGORY_OPTIONS: Array<{ label: string; value: Category }> = [
+const CATEGORY_OPTIONS: Array<{ label: string; value: PriceCategory }> = [
   { label: '两部制', value: BINARY },
   { label: '单一制', value: UNITARY },
 ];
 
-/** 与源站「电价类型管理」中的电压页签保持一致（默认两部制 4 个页签） */
-const INITIAL_TYPES: PriceTypeConfig[] = [
-  { category: BINARY, name: '1-10千伏', sort: 1, uuid: 'bt-1-10' },
-  { category: BINARY, name: '110千伏', sort: 2, uuid: 'bt-110' },
-  { category: BINARY, name: '35千伏', sort: 3, uuid: 'bt-35' },
-  { category: BINARY, name: '220千伏', sort: 4, uuid: 'bt-220' },
-  { category: UNITARY, name: '不到1千伏', sort: 1, uuid: 'st-lt-1' },
-  { category: UNITARY, name: '1-10（20千伏）', sort: 2, uuid: 'st-1-10' },
-  { category: UNITARY, name: '35千伏', sort: 3, uuid: 'st-35' },
-];
+/** 电价类型（页签）与区域树均由真实接口加载 */
+const priceTypes = ref<PriceTypeConfig[]>([]);
+const regionTree = ref<RegionTreeNode[]>([]);
+const regionOptions = ref<RegionOption[]>([]);
+const regionNameMap = ref<Map<string, string>>(new Map());
 
-/** 每个电压页签下的演示电价条数：合计 38 条，两部制 30 条、单一制 8 条 */
-const TYPE_COUNTS: Record<string, number> = {
-  'bt-1-10': 14,
-  'bt-110': 5,
-  'bt-220': 4,
-  'bt-35': 7,
-  'st-1-10': 2,
-  'st-35': 2,
-  'st-lt-1': 4,
-};
+/** 列表状态：数据、总数、分页与筛选全部由接口驱动 */
+const rows = ref<PriceRow[]>([]);
+const total = ref(0);
+const loading = ref(false);
+const saving = ref(false);
+const pager = reactive({ current: 1, pageSize: 10 });
+const query = reactive<{ area: string; month?: Dayjs }>({
+  area: '',
+  month: undefined,
+});
 
-const BASE_PRICE_BY_NAME: Record<string, number> = {
-  '1-10千伏': 0.6412,
-  '110千伏': 0.6128,
-  '220千伏': 0.5963,
-  '35千伏': 0.6295,
-  '1-10（20千伏）': 0.6412,
-  '不到1千伏': 0.658,
-};
+/** 当前两级分类（源站页签左侧的下拉） */
+const activeCategory = ref<PriceCategory>(BINARY);
+/** 当前电压等级页签（源站页签 key 为电价类型 uuid） */
+const activeTypeId = ref<string>('');
 
-/** 与平台电站所在区域保持一致（山西 + 江苏），区域树细化到区/县 */
-const REGION_SEEDS = [
-  {
-    cities: [
-      {
-        districts: [
-          '小店区',
-          '迎泽区',
-          '杏花岭区',
-          '尖草坪区',
-          '万柏林区',
-          '晋源区',
-          '清徐县',
-          '阳曲县',
-          '娄烦县',
-          '古交市',
-        ],
-        name: '太原市',
-      },
-      {
-        districts: [
-          '榆次区',
-          '太谷区',
-          '榆社县',
-          '左权县',
-          '和顺县',
-          '昔阳县',
-          '寿阳县',
-          '祁县',
-          '平遥县',
-          '灵石县',
-          '介休市',
-        ],
-        name: '晋中市',
-      },
-    ],
-    province: '山西省',
-  },
-  {
-    cities: [
-      {
-        districts: [
-          '崇川区',
-          '通州区',
-          '海门区',
-          '如东县',
-          '启东市',
-          '如皋市',
-          '海安市',
-        ],
-        name: '南通市',
-      },
-      {
-        districts: [
-          '姑苏区',
-          '虎丘区',
-          '吴中区',
-          '相城区',
-          '吴江区',
-          '常熟市',
-          '张家港市',
-          '昆山市',
-          '太仓市',
-        ],
-        name: '苏州市',
-      },
-      {
-        districts: ['天宁区', '钟楼区', '新北区', '武进区', '金坛区', '溧阳市'],
-        name: '常州市',
-      },
-      {
-        districts: [
-          '亭湖区',
-          '盐都区',
-          '大丰区',
-          '响水县',
-          '滨海县',
-          '阜宁县',
-          '射阳县',
-          '建湖县',
-          '东台市',
-        ],
-        name: '盐城市',
-      },
-      {
-        districts: ['锡山区', '惠山区', '滨湖区', '梁溪区', '新吴区', '江阴市', '宜兴市'],
-        name: '无锡市',
-      },
-      {
-        districts: [
-          '鼓楼区',
-          '云龙区',
-          '贾汪区',
-          '泉山区',
-          '铜山区',
-          '丰县',
-          '沛县',
-          '睢宁县',
-          '新沂市',
-          '邳州市',
-        ],
-        name: '徐州市',
-      },
-    ],
-    province: '江苏省',
-  },
-] as const;
-
-/** 演示数据按「先轮换城市、再轮换区县」落到区/县：山西省太原市迎泽区、江苏省苏州市昆山市 … */
-const CITY_SEEDS = REGION_SEEDS.flatMap((province) =>
-  province.cities.map((city) => ({
-    city: city.name,
-    districts: city.districts.map(
-      (district) => `${province.province}${city.name}${district}`,
-    ),
-  })),
-);
-
-const MONTHS = [
-  '2026-10',
-  '2026-09',
-  '2026-08',
-  '2026-07',
-  '2026-06',
-  '2026-05',
-  '2026-04',
-  '2026-03',
-  '2026-02',
-  '2026-01',
-] as const;
-
-const TWO_PART_SUFFIX = [
-  '',
-  '（代理购电）',
-  '（含输配电价）',
-  '',
-  '（峰谷分时）',
-] as const;
-
-const SINGLE_SUFFIX = ['', '', '（峰谷分时）'] as const;
-
-const priceTypes = ref<PriceTypeConfig[]>(
-  INITIAL_TYPES.map((item) => ({ ...item })),
-);
-
-function typesOf(category: Category) {
+function typesOf(category: PriceCategory) {
   return priceTypes.value
     .filter((item) => item.category === category)
     .slice()
-    .sort((left, right) => left.sort - right.sort || left.name.localeCompare(right.name));
+    .sort(
+      (left, right) =>
+        left.sort - right.sort || left.name.localeCompare(right.name),
+    );
 }
-
-/** 构造本地演示数据：按电价类型分配电压等级，四个电压页签共 38 条 */
-function createRows(): PriceRow[] {
-  const rows: PriceRow[] = [];
-  let id = 0;
-
-  for (const type of priceTypes.value) {
-    const count = TYPE_COUNTS[type.uuid] ?? 0;
-    const twoPart = type.category === BINARY;
-    const suffixList = twoPart ? TWO_PART_SUFFIX : SINGLE_SUFFIX;
-    const base = BASE_PRICE_BY_NAME[type.name] ?? 0.62;
-
-    for (let index = 0; index < count; index += 1) {
-      const city = CITY_SEEDS[index % CITY_SEEDS.length]!;
-      const districtIndex =
-        Math.floor(index / CITY_SEEDS.length) % city.districts.length;
-      const area = city.districts[districtIndex]!;
-      const month = MONTHS[Math.floor(index / 2) % MONTHS.length]!;
-      const suffix = suffixList[(index + Math.floor(index / 2)) % suffixList.length]!;
-      const whetherToExecute: '否' | '是' = index % 2 === 0 ? '是' : '否';
-
-      id += 1;
-      rows.push({
-        additionalFees: Number((0.0234 + (index % 4) * 0.0027).toFixed(4)),
-        area,
-        category: type.category,
-        electricityType: type.uuid,
-        flatConfig: Number((base + (index % 5) * 0.0027).toFixed(4)),
-        id,
-        month,
-        monthDate: `${month}-15`,
-        name: `${city.city}${twoPart ? '两部制大工业电价' : '一般工商业电价'}${suffix}`,
-        peakConfig: Number((base + 0.15 + (index % 3) * 0.003).toFixed(4)),
-        regionUuids: [area],
-        tipConfig:
-          whetherToExecute === '是'
-            ? Number((base + 0.22 + (index % 3) * 0.004).toFixed(4))
-            : null,
-        updateTime: `${month}-${String((index % 5) + 2).padStart(2, '0')} 09:${String(
-          (index * 7) % 60,
-        ).padStart(2, '0')}:00`,
-        valleyConfig: Number((base - 0.18).toFixed(4)),
-        whetherToExecute,
-      });
-    }
-  }
-
-  return rows;
-}
-
-const rows = ref<PriceRow[]>(createRows());
-
-/** 当前两级分类（源站页签左侧的下拉） */
-const activeCategory = ref<Category>(BINARY);
-/** 当前电压等级页签（源站页签 key 为电价类型 uuid） */
-const activeTypeId = ref<string>(typesOf(BINARY)[0]?.uuid ?? '');
 
 const categoryTypes = computed(() => typesOf(activeCategory.value));
 
@@ -325,21 +98,25 @@ const typeTabs = computed(() =>
   categoryTypes.value.map((item) => ({ label: item.name, value: item.uuid })),
 );
 
-const typeRows = computed(() =>
-  rows.value.filter((row) => row.electricityType === activeTypeId.value),
-);
+const typeRows = computed(() => rows.value);
 
-/** 共享列表组件没有清空勾选的 API，批量删除后重挂载以同步选择状态 */
-const viewKey = ref(0);
+/** 列表视图实例：批量删除后清空表格勾选 */
+const listViewRef = ref<InstanceType<typeof ListView> | null>(null);
 
 /** 切换两级分类时同步切换到该分类下的第一个电压页签 */
-function selectCategory(category: Category, typeId?: string) {
+function selectCategory(category: PriceCategory, typeId?: string) {
   activeCategory.value = category;
   const list = typesOf(category);
   activeTypeId.value =
     typeId && list.some((item) => item.uuid === typeId)
       ? typeId
       : (list[0]?.uuid ?? '');
+}
+
+function handleCategoryChange(value: unknown) {
+  if (value === BINARY || value === UNITARY) {
+    selectCategory(value as PriceCategory);
+  }
 }
 
 const filters: FilterField[] = [
@@ -414,7 +191,7 @@ const scrollX = computed(
     ) + 168,
 );
 
-const config = computed<ListPageConfig>(() => ({
+const config = computed<Omit<ListPageConfig, 'rows'>>(() => ({
   columns: columns.value,
   filters,
   headerActions: [
@@ -424,7 +201,6 @@ const config = computed<ListPageConfig>(() => ({
   pageSize: 10,
   rowActions,
   rowKey: 'id',
-  rows: typeRows.value,
   scrollX: scrollX.value,
   selectable: true,
   tabs: typeTabs.value,
@@ -432,89 +208,100 @@ const config = computed<ListPageConfig>(() => ({
   toolbarActions: [{ key: 'batch-delete', label: '批量删除' }],
 }));
 
-/* -------------------------------- 新建 / 编辑 -------------------------------- */
+/* -------------------------------- 数据加载 -------------------------------- */
 
-interface RegionTreeNode {
-  children?: RegionTreeNode[];
-  key: string;
-  title: string;
-}
+async function fetchRows() {
+  if (!activeTypeId.value) {
+    rows.value = [];
+    total.value = 0;
+    return;
+  }
 
-interface RegionOption {
-  /** 所属市，用于自动生成电价名称 */
-  cityTitle?: string;
-  /** 区/县名称，选中区县时用于自动生成电价名称 */
-  districtTitle?: string;
-  hasChildren: boolean;
-  /** 节点 key，本身即完整区域名称，如 山西省太原市迎泽区 */
-  key: string;
-  /** 1 省、2 市、3 区/县 */
-  level: number;
-  /** 所有上级节点 key */
-  parentKeys: string[];
-  title: string;
-}
-
-const REGION_TREE: RegionTreeNode[] = REGION_SEEDS.map((province) => {
-  const provinceKey = province.province;
-  return {
-    key: provinceKey,
-    title: provinceKey,
-    children: province.cities.map((city) => {
-      const cityKey = `${provinceKey}${city.name}`;
-      return {
-        key: cityKey,
-        title: city.name,
-        children: city.districts.map((district) => ({
-          key: `${cityKey}${district}`,
-          title: district,
-        })),
-      };
-    }),
-  };
-});
-
-const DEFAULT_EXPANDED_REGIONS = REGION_TREE.map((province) => province.key);
-
-const REGION_OPTIONS: RegionOption[] = [];
-const REGION_OPTION_MAP = new Map<string, RegionOption>();
-
-function collectRegionOptions(
-  nodes: RegionTreeNode[],
-  parentKeys: string[] = [],
-  level = 1,
-  cityTitle?: string,
-) {
-  for (const node of nodes) {
-    const option: RegionOption = {
-      cityTitle,
-      hasChildren: Boolean(node.children?.length),
-      key: node.key,
-      level,
-      parentKeys,
-      title: node.title,
-    };
-    if (level === 2) option.cityTitle = node.title;
-    if (level === 3) option.districtTitle = node.title;
-
-    REGION_OPTIONS.push(option);
-    REGION_OPTION_MAP.set(option.key, option);
-
-    if (node.children?.length) {
-      collectRegionOptions(
-        node.children,
-        [...parentKeys, node.key],
-        level + 1,
-        level === 2 ? node.title : cityTitle,
-      );
-    }
+  loading.value = true;
+  try {
+    const result = await queryPrices(
+      {
+        area: query.area || undefined,
+        current: pager.current,
+        electricityType: activeTypeId.value,
+        month: query.month ? dayjs(query.month).format('YYYY-MM') : undefined,
+        pageSize: pager.pageSize,
+      },
+      priceTypes.value,
+      regionNameMap.value,
+    );
+    rows.value = result.items;
+    total.value = result.total;
+  } catch {
+    // 请求失败时清空列表，错误提示由请求拦截器统一处理
+    rows.value = [];
+    total.value = 0;
+  } finally {
+    loading.value = false;
   }
 }
 
-collectRegionOptions(REGION_TREE);
+async function loadTypes() {
+  try {
+    const list = await fetchPriceTypes();
+    priceTypes.value = list;
+  } catch {
+    priceTypes.value = [];
+  }
+  if (!priceTypes.value.some((item) => item.uuid === activeTypeId.value)) {
+    selectCategory(activeCategory.value);
+  }
+}
+
+async function loadRegions() {
+  try {
+    const result = await fetchRegionTree();
+    regionTree.value = result.tree;
+    regionOptions.value = result.options;
+    regionNameMap.value = result.nameMap;
+  } catch {
+    // 区域接口失败（已内置重试）时保持空树，错误提示由请求拦截器统一处理
+  }
+}
+
+function handleSearch(values: Record<string, any>) {
+  query.month = values.month ? dayjs(values.month) : undefined;
+  query.area = String(values.area ?? '').trim();
+  pager.current = 1;
+  fetchRows();
+}
+
+function handlePageChange(page: number, size: number) {
+  pager.current = page;
+  pager.pageSize = size;
+  fetchRows();
+}
+
+async function handleRefresh() {
+  await Promise.all([loadTypes(), fetchRows()]);
+  message.success('刷新成功');
+}
+
+watch(activeTypeId, () => {
+  pager.current = 1;
+  fetchRows();
+});
+
+onMounted(async () => {
+  await Promise.all([loadTypes(), loadRegions()]);
+  if (!activeTypeId.value) {
+    selectCategory(activeCategory.value);
+  }
+});
+
+/* -------------------------------- 新建 / 编辑 -------------------------------- */
+
+const REGION_OPTION_MAP = computed(
+  () => new Map(regionOptions.value.map((option) => [option.key, option])),
+);
 
 const formOpen = ref(false);
-const editingId = ref<null | number>(null);
+const editingId = ref<null | string>(null);
 const formRef = ref<FormInstance>();
 
 const form = reactive({
@@ -530,7 +317,7 @@ const form = reactive({
 });
 
 const checkedRegionKeys = ref<string[]>([]);
-const expandedRegionKeys = ref<string[]>([...DEFAULT_EXPANDED_REGIONS]);
+const expandedRegionKeys = ref<string[]>([]);
 
 /**
  * 已选区域：只展示勾选层级最高的节点。
@@ -538,7 +325,7 @@ const expandedRegionKeys = ref<string[]>([...DEFAULT_EXPANDED_REGIONS]);
  */
 const selectedRegions = computed(() => {
   const checked = new Set(checkedRegionKeys.value);
-  return REGION_OPTIONS.filter(
+  return regionOptions.value.filter(
     (option) =>
       checked.has(option.key) &&
       !option.parentKeys.some((key) => checked.has(key)),
@@ -563,9 +350,7 @@ const rules = computed<Record<string, Rule[]>>(() => ({
     { message: '请选择电价类型', required: true, trigger: 'change' },
   ],
   month: [{ message: '请选择执行月份', required: true, trigger: 'change' }],
-  name: [
-    { max: 40, message: '最多 40 个字符', trigger: 'blur' },
-  ],
+  name: [{ max: 40, message: '最多 40 个字符', trigger: 'blur' }],
   whetherToExecute: [
     { message: '请选择是否执行尖峰电价', required: true, trigger: 'change' },
   ],
@@ -573,9 +358,25 @@ const rules = computed<Record<string, Rule[]>>(() => ({
 
 const dialogTitle = computed(() => (editingId.value ? '编辑电价' : '新建电价'));
 
+const defaultExpandedRegions = computed(() =>
+  regionTree.value.map((node) => node.key),
+);
+
+function expandForRegions(keys: string[]) {
+  const expanded = new Set<string>(defaultExpandedRegions.value);
+  for (const key of keys) {
+    const option = REGION_OPTION_MAP.value.get(key);
+    if (!option) continue;
+    option.parentKeys.forEach((parentKey) => expanded.add(parentKey));
+    if (option.hasChildren) expanded.add(key);
+  }
+  expandedRegionKeys.value = [...expanded];
+}
+
 function resetForm() {
   form.additionalFees = undefined;
-  form.electricityType = activeTypeId.value || priceTypes.value[0]?.uuid || '';
+  form.electricityType =
+    activeTypeId.value || priceTypes.value[0]?.uuid || '';
   form.flatConfig = undefined;
   form.month = undefined;
   form.name = '';
@@ -584,7 +385,7 @@ function resetForm() {
   form.valleyConfig = undefined;
   form.whetherToExecute = undefined;
   checkedRegionKeys.value = [];
-  expandedRegionKeys.value = [...DEFAULT_EXPANDED_REGIONS];
+  expandedRegionKeys.value = [...defaultExpandedRegions.value];
 }
 
 async function openCreate() {
@@ -595,49 +396,48 @@ async function openCreate() {
   formRef.value?.clearValidate();
 }
 
-async function openEdit(row: PriceRow) {
-  editingId.value = row.id;
+function fillForm(row: PriceRow) {
   form.additionalFees = row.additionalFees ?? undefined;
-  form.electricityType = row.electricityType;
+  form.electricityType = row.electricityType || activeTypeId.value;
   form.flatConfig = row.flatConfig ?? undefined;
-  form.month = dayjs(`${row.month}-01`);
+  form.month = row.month ? dayjs(`${row.month}-01`) : undefined;
   form.name = row.name;
   form.peakConfig = row.peakConfig ?? undefined;
   form.tipConfig = row.tipConfig ?? undefined;
   form.valleyConfig = row.valleyConfig ?? undefined;
   form.whetherToExecute = row.whetherToExecute;
-  checkedRegionKeys.value =
-    row.regionUuids.length > 0
-      ? [...row.regionUuids]
-      : row.area.split('、').filter(Boolean);
+  checkedRegionKeys.value = [...row.regionUuids];
   expandForRegions(checkedRegionKeys.value);
+}
+
+async function openEdit(row: PriceRow) {
+  editingId.value = row.id;
+  let detail = row;
+  try {
+    const remote = await fetchPriceDetail(
+      row.id,
+      priceTypes.value,
+      regionNameMap.value,
+    );
+    if (remote) {
+      detail = remote;
+    }
+  } catch {
+    // 详情接口失败时退回列表行数据
+  }
+  fillForm(detail);
   formOpen.value = true;
   await nextTick();
   formRef.value?.clearValidate();
-}
-
-function handleCategoryChange(value: unknown) {
-  if (value === BINARY || value === UNITARY) {
-    selectCategory(value as Category);
-  }
-}
-
-function expandForRegions(keys: string[]) {
-  const expanded = new Set<string>(DEFAULT_EXPANDED_REGIONS);
-  for (const key of keys) {
-    const option = REGION_OPTION_MAP.get(key);
-    if (!option) continue;
-    option.parentKeys.forEach((parentKey) => expanded.add(parentKey));
-    if (option.hasChildren) expanded.add(key);
-  }
-  expandedRegionKeys.value = [...expanded];
 }
 
 function handleRegionExpand(keys: Array<number | string>) {
   expandedRegionKeys.value = keys.map((key) => String(key));
 }
 
-function handleRegionCheck(keys: Array<number | string> | { checked: Array<number | string> }) {
+function handleRegionCheck(
+  keys: Array<number | string> | { checked: Array<number | string> },
+) {
   checkedRegionKeys.value = (
     Array.isArray(keys) ? keys : (keys.checked ?? [])
   ).map((key) => String(key));
@@ -660,52 +460,60 @@ async function submitForm() {
     return;
   }
 
-  const type = priceTypes.value.find((item) => item.uuid === form.electricityType);
+  const type = priceTypes.value.find(
+    (item) => item.uuid === form.electricityType,
+  );
   if (!type) {
     message.warning('请选择电价类型');
     return;
   }
 
   const month = dayjs(form.month).format('YYYY-MM');
-  const area = regions.map((region) => region.key).join('、');
   const firstRegion = regions[0]!;
-  const location = `${firstRegion.cityTitle ?? firstRegion.title}${firstRegion.districtTitle ?? ''}`;
+  const location = `${firstRegion.cityTitle ?? firstRegion.title}${
+    firstRegion.districtTitle ?? ''
+  }`;
   const autoName = `${location}${type.name}电价`;
 
-  const payload: Omit<PriceRow, 'id'> = {
+  const payload: Partial<PriceRow> = {
     additionalFees: Number(form.additionalFees ?? 0),
-    area,
-    category: type.category,
     electricityType: type.uuid,
     flatConfig: form.flatConfig ?? null,
     month,
-    monthDate: `${month}-15`,
     name: form.name.trim() || autoName,
     peakConfig: form.peakConfig ?? null,
     regionUuids: checkedRegionKeys.value.filter((key) =>
-      REGION_OPTION_MAP.has(key),
+      REGION_OPTION_MAP.value.has(key),
     ),
     tipConfig: form.tipConfig ?? null,
-    updateTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
     valleyConfig: form.valleyConfig ?? null,
     whetherToExecute: form.whetherToExecute ?? '否',
   };
 
-  const id = editingId.value;
-  if (id) {
-    rows.value = rows.value.map((row) =>
-      row.id === id ? { ...row, ...payload } : row,
-    );
-    message.success('电价已更新');
-  } else {
-    const nextId = rows.value.reduce((max, row) => Math.max(max, row.id), 0) + 1;
-    rows.value = [{ ...payload, id: nextId }, ...rows.value];
-    message.success('电价已创建');
+  saving.value = true;
+  try {
+    if (editingId.value) {
+      await updatePrice(editingId.value, payload);
+      message.success('电价已更新');
+    } else {
+      await createPrice(payload);
+      message.success('电价已创建');
+    }
+  } catch {
+    return;
+  } finally {
+    saving.value = false;
   }
 
   formOpen.value = false;
   /* 保存的类型与当前页签不一致时自动切过去，避免“保存成功却看不到” */
+  const tabChanged =
+    activeCategory.value !== type.category || activeTypeId.value !== type.uuid;
   selectCategory(type.category, type.uuid);
+  if (!tabChanged) {
+    pager.current = 1;
+    await fetchRows();
+  }
 }
 
 /* ------------------------------ 删除 / 批量删除 ------------------------------ */
@@ -716,15 +524,19 @@ function confirmDelete(row: PriceRow) {
     content: `确定删除电价「${row.name}」（${row.month} · ${row.area}）吗？删除后不可恢复。`,
     okText: '删除',
     okType: 'danger',
-    onOk: () => {
-      rows.value = rows.value.filter((item) => item.id !== row.id);
+    async onOk() {
+      await deletePrices([row.id]);
+      if (rows.value.length === 1 && pager.current > 1) {
+        pager.current -= 1;
+      }
       message.success('删除成功');
+      await fetchRows();
     },
     title: '删除确认',
   });
 }
 
-function confirmBatchDelete(selectedRows: PriceRow[]) {
+async function confirmBatchDelete(selectedRows: PriceRow[]) {
   if (selectedRows.length === 0) {
     message.warning('请先选择需要删除的电价');
     return;
@@ -735,11 +547,12 @@ function confirmBatchDelete(selectedRows: PriceRow[]) {
     content: `已选择 ${selectedRows.length} 条电价，删除后不可恢复，确定继续吗？`,
     okText: '删除',
     okType: 'danger',
-    onOk: () => {
-      const ids = new Set(selectedRows.map((row) => row.id));
-      rows.value = rows.value.filter((row) => !ids.has(row.id));
-      viewKey.value += 1;
-      message.success(`已删除 ${ids.size} 条电价`);
+    async onOk() {
+      await deletePrices(selectedRows.map((row) => row.id));
+      listViewRef.value?.resetSelection();
+      pager.current = 1;
+      message.success(`已删除 ${selectedRows.length} 条电价`);
+      await fetchRows();
     },
     title: '批量删除',
   });
@@ -748,7 +561,7 @@ function confirmBatchDelete(selectedRows: PriceRow[]) {
 /* ------------------------------- 电价类型管理 -------------------------------- */
 
 const typeManageOpen = ref(false);
-const manageCategory = ref<Category>(BINARY);
+const manageCategory = ref<PriceCategory>(BINARY);
 const NEW_TYPE_UUID = '__new__';
 const editingUuid = ref('');
 const newDraft = ref(false);
@@ -762,10 +575,12 @@ const manageColumns: TableColumnsType = [
 ];
 
 function nextSort() {
-  return typesOf(manageCategory.value).reduce(
-    (max, item) => Math.max(max, item.sort),
-    0,
-  ) + 1;
+  return (
+    typesOf(manageCategory.value).reduce(
+      (max, item) => Math.max(max, item.sort),
+      0,
+    ) + 1
+  );
 }
 
 const manageRows = computed(() => {
@@ -775,6 +590,7 @@ const manageRows = computed(() => {
   if (newDraft.value) {
     list.push({
       category: manageCategory.value,
+      id: '',
       name: '',
       sort: nextSort(),
       uuid: NEW_TYPE_UUID,
@@ -817,7 +633,7 @@ function cancelEdit() {
   draftSort.value = 1;
 }
 
-function saveEdit() {
+async function saveEdit() {
   if (!editingUuid.value) return;
 
   const name = draftName.value.trim();
@@ -838,37 +654,28 @@ function saveEdit() {
   }
 
   const sort = Math.max(1, Math.round(Number(draftSort.value) || 1));
-  if (editingUuid.value === NEW_TYPE_UUID) {
-    priceTypes.value.push({
-      category: manageCategory.value,
-      name,
-      sort,
-      uuid: `price-type-${Date.now()}`,
-    });
-  } else {
-    const target = priceTypes.value.find(
-      (item) => item.uuid === editingUuid.value,
-    );
-    if (!target) return;
-    target.name = name;
-    target.sort = sort;
+  try {
+    if (editingUuid.value === NEW_TYPE_UUID) {
+      await createPriceType({ category: manageCategory.value, name, sort });
+    } else {
+      const target = priceTypes.value.find(
+        (item) => item.uuid === editingUuid.value,
+      );
+      if (!target) return;
+      await updatePriceType({ ...target, name, sort });
+    }
+  } catch {
+    return;
   }
 
   cancelEdit();
+  await loadTypes();
   message.success('保存成功！');
 }
 
 function deleteType(record: Record<string, any>) {
   if (record.uuid === NEW_TYPE_UUID) {
     cancelEdit();
-    return;
-  }
-
-  const used = rows.value.filter(
-    (row) => row.electricityType === record.uuid,
-  ).length;
-  if (used > 0) {
-    message.warning(`该电价类型下存在 ${used} 条电价，请先删除相关电价`);
     return;
   }
 
@@ -882,14 +689,13 @@ function deleteType(record: Record<string, any>) {
     content: `确定删除电价类型「${record.name}」吗？删除后不可恢复。`,
     okText: '删除',
     okType: 'danger',
-    onOk: () => {
-      priceTypes.value = priceTypes.value.filter(
-        (item) => item.uuid !== record.uuid,
-      );
+    async onOk() {
+      await removePriceType(String(record.id));
       if (activeTypeId.value === record.uuid) {
         selectCategory(activeCategory.value);
       }
       message.success('删除成功！');
+      await loadTypes();
     },
     title: '删除确认',
   });
@@ -925,11 +731,6 @@ function handleRowAction(key: string, row: PriceRow) {
   }
 }
 
-function handleRefresh() {
-  rows.value = createRows();
-  message.success('刷新成功');
-}
-
 /* -------------------------------- 列设置 / 导出 ------------------------------- */
 
 function resetColumnSetting() {
@@ -946,7 +747,7 @@ function applyColumnSetting() {
   message.success('列设置已更新');
 }
 
-function exportCsv() {
+async function exportCsv() {
   const header = [
     '电价名称',
     '执行月份',
@@ -960,7 +761,23 @@ function exportCsv() {
     '谷值电价(元/kWh)',
   ];
 
-  const body = typeRows.value.map((row) => [
+  let exported = rows.value;
+  try {
+    const result = await queryAllPrices(
+      {
+        area: query.area || undefined,
+        electricityType: activeTypeId.value || undefined,
+        month: query.month ? dayjs(query.month).format('YYYY-MM') : undefined,
+      },
+      priceTypes.value,
+      regionNameMap.value,
+    );
+    exported = result.items;
+  } catch {
+    // 导出接口失败时退回当前页数据
+  }
+
+  const body = exported.map((row) => [
     row.name,
     row.month,
     row.area,
@@ -990,7 +807,7 @@ function exportCsv() {
   link.download = `电价维护-${dayjs().format('YYYYMMDD-HHmmss')}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  message.success(`已导出 ${typeRows.value.length} 条电价数据`);
+  message.success(`已导出 ${exported.length} 条电价数据`);
 }
 
 function handleIconAction(key: string) {
@@ -1003,19 +820,23 @@ function handleIconAction(key: string) {
     draftKeys.value = [...visibleKeys.value];
     columnSettingOpen.value = true;
   }
-}
-</script>
+}</script>
 
 <template>
   <div class="config-price-page">
-    <ListPageView
-      :key="viewKey"
+    <ListView
+      ref="listViewRef"
       v-model:active-tab="activeTypeId"
       :config="config"
+      :loading="loading"
+      :rows="typeRows"
+      :total="total"
       @action="handleHeaderAction"
       @icon-action="handleIconAction"
+      @page-change="handlePageChange"
       @refresh="handleRefresh"
       @row-action="handleRowAction"
+      @search="handleSearch"
       @toolbar-action="handleToolbarAction"
     >
       <template #tab-extra>
@@ -1026,12 +847,13 @@ function handleIconAction(key: string) {
           @change="handleCategoryChange"
         />
       </template>
-    </ListPageView>
+    </ListView>
 
     <!-- 新建 / 编辑电价：左电价区域 + 右电价信息，字段顺序与源站电价编辑页一致 -->
     <Modal
       v-model:open="formOpen"
       :body-style="{ maxHeight: '68vh', overflowY: 'auto' }"
+      :confirm-loading="saving"
       :mask-closable="false"
       :ok-text="'保存'"
       :title="dialogTitle"
@@ -1047,7 +869,7 @@ function handleIconAction(key: string) {
               :checked-keys="checkedRegionKeys"
               :expanded-keys="expandedRegionKeys"
               :selectable="false"
-              :tree-data="REGION_TREE"
+              :tree-data="regionTree"
               checkable
               @check="handleRegionCheck"
               @expand="handleRegionExpand"
@@ -1483,3 +1305,9 @@ function handleIconAction(key: string) {
   }
 }
 </style>
+
+
+
+
+
+

@@ -6,8 +6,9 @@ import type {
   ListPageConfig,
   RowAction,
 } from '../../components/types';
+import type { AgingQuery, AgingRow } from './api';
 
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 
 import {
   Button,
@@ -22,382 +23,47 @@ import {
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import ListPageView from '../../components/list-page-view.vue';
+import ServerListPage from './server-list-page.vue';
+import {
+  batchUpdateAging,
+  exportAgingExcel,
+  queryAgingPage,
+  querySettlementOrganizations,
+  querySiteOptions,
+  toInvoiceState,
+  toNumber,
+  updateAging,
+} from './api';
 
 defineOptions({ name: 'ChargeAging' });
 
 type InvoiceStatus = '已开票' | '未开票';
-type PaymentStatus = '已缴清' | '未缴清' | '未缴费';
 
-interface AgingRow {
-  /** 逾期天数，源站证据中尚未更新，均为 0 天 */
-  agingDays: number;
-  id: number;
-  invoiceStatus: InvoiceStatus;
-  invoiceTime: string;
-  lastUpdate: string;
-  month: string;
-  /** 半月的日期值，仅用于月份范围筛选（共享筛选栏按日期比较） */
-  monthDate: string;
-  organization: string;
-  paid: string;
-  paymentStatus: PaymentStatus;
-  pending: string;
-  receivable: string;
-  station: string;
-}
+const loading = ref(false);
+const rows = ref<AgingRow[]>([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = ref(10);
+/** 筛选条件（FilterBar 的 v-model），查询时转成接口参数 */
+const filterModel = ref<Record<string, any>>({});
 
-interface AgingSeed {
-  invoiceStatus: InvoiceStatus;
-  invoiceTime?: string;
-  lastUpdate: string;
-  month: string;
-  paid: number;
-  paymentStatus: PaymentStatus;
-  receivable: number;
-  station: string;
-}
+const organizationOptions = ref<Array<{ label: string; value: string }>>([]);
+const siteOptions = ref<Array<{ label: string; value: string }>>([]);
 
-const ORGANIZATION_MAIN = '山西广粤新能源有限公司';
-const ORGANIZATION_BRANCH = '山西广粤新能源有限公司太原分公司';
-
-const STATION_HELI = '山西和利科技印务有限责任公司';
-const STATION_QINGZHONG = '清众数谷';
-const STATION_TAIYUAN = '太原智造产业园';
-
-const STATION_ORG: Record<string, string> = {
-  [STATION_QINGZHONG]: ORGANIZATION_MAIN,
-  [STATION_HELI]: ORGANIZATION_MAIN,
-  [STATION_TAIYUAN]: ORGANIZATION_BRANCH,
-};
-
-/** 线上第一页 10 条，电站、月份、金额、更新时间逐条按证据复刻 */
-const EVIDENCE_SEEDS: AgingSeed[] = [
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-10-12 15:37:25',
-    month: '2026-09',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 4860.65,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-10-08 10:29:55',
-    month: '2026-09',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 9411.57,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-09-01 17:52:21',
-    month: '2026-08',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 5917.64,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-09-01 17:45:57',
-    month: '2026-08',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 20814.82,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-08-04 11:35:34',
-    month: '2026-07',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 6873.54,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-08-03 10:30:16',
-    month: '2026-07',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 24909.37,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-07-02 10:14:19',
-    month: '2026-06',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 18399.07,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-07-01 17:20:02',
-    month: '2026-06',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 6974.63,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-06-02 17:16:41',
-    month: '2026-05',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 12417.43,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-06-02 15:19:19',
-    month: '2026-05',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 5407.36,
-    station: STATION_QINGZHONG,
-  },
-];
-
-/** 第 11-27 条：2026-04 至 2025-08 的历史账单，覆盖已缴清/未缴清/已开票等状态 */
-const HISTORY_SEEDS: AgingSeed[] = [
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-05-06 09:41:22',
-    month: '2026-04',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 5620.18,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2026-05-08 10:12:40',
-    lastUpdate: '2026-05-20 16:08:33',
-    month: '2026-04',
-    paid: 16354.27,
-    paymentStatus: '已缴清',
-    receivable: 16354.27,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2026-04-07 09:33:12',
-    lastUpdate: '2026-04-18 14:26:05',
-    month: '2026-03',
-    paid: 3000,
-    paymentStatus: '未缴清',
-    receivable: 6402.85,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2026-04-09 11:05:47',
-    lastUpdate: '2026-04-22 10:15:38',
-    month: '2026-03',
-    paid: 19820.55,
-    paymentStatus: '已缴清',
-    receivable: 19820.55,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2026-03-06 15:22:19',
-    lastUpdate: '2026-03-19 09:47:51',
-    month: '2026-02',
-    paid: 5128.44,
-    paymentStatus: '已缴清',
-    receivable: 5128.44,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-03-03 17:31:26',
-    month: '2026-02',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 14763.29,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2026-02-05 10:48:03',
-    lastUpdate: '2026-02-24 11:19:44',
-    month: '2026-01',
-    paid: 2000,
-    paymentStatus: '未缴清',
-    receivable: 4860.72,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2026-02-06 09:56:31',
-    lastUpdate: '2026-02-27 15:04:09',
-    month: '2026-01',
-    paid: 21455.6,
-    paymentStatus: '已缴清',
-    receivable: 21455.6,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2026-01-07 16:12:58',
-    lastUpdate: '2026-01-16 10:22:37',
-    month: '2025-12',
-    paid: 4021.37,
-    paymentStatus: '已缴清',
-    receivable: 4021.37,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2026-01-05 14:37:12',
-    month: '2025-12',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 23189.74,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2025-12-05 11:41:29',
-    lastUpdate: '2025-12-18 16:53:44',
-    month: '2025-11',
-    paid: 5986.02,
-    paymentStatus: '已缴清',
-    receivable: 5986.02,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2025-12-08 09:27:15',
-    lastUpdate: '2025-12-22 10:39:58',
-    month: '2025-11',
-    paid: 17640.36,
-    paymentStatus: '已缴清',
-    receivable: 17640.36,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2025-11-06 14:18:37',
-    lastUpdate: '2025-11-21 09:58:20',
-    month: '2025-10',
-    paid: 1500,
-    paymentStatus: '未缴清',
-    receivable: 5612.9,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2025-11-07 10:44:02',
-    lastUpdate: '2025-11-25 15:12:36',
-    month: '2025-10',
-    paid: 20376.18,
-    paymentStatus: '已缴清',
-    receivable: 20376.18,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2025-10-08 09:36:51',
-    lastUpdate: '2025-10-20 11:07:19',
-    month: '2025-09',
-    paid: 4788.65,
-    paymentStatus: '已缴清',
-    receivable: 4788.65,
-    station: STATION_QINGZHONG,
-  },
-  {
-    invoiceStatus: '未开票',
-    lastUpdate: '2025-10-09 16:48:30',
-    month: '2025-09',
-    paid: 0,
-    paymentStatus: '未缴费',
-    receivable: 16025.41,
-    station: STATION_HELI,
-  },
-  {
-    invoiceStatus: '已开票',
-    invoiceTime: '2025-09-05 10:26:44',
-    lastUpdate: '2025-09-17 13:52:28',
-    month: '2025-08',
-    paid: 4000,
-    paymentStatus: '未缴清',
-    receivable: 8246.37,
-    station: STATION_TAIYUAN,
-  },
-];
-
-function formatAmount(value: number) {
-  if (value === 0) return '0';
-  return (Math.round(value * 100) / 100).toFixed(2);
-}
-
-/** 账龄按“未结清账单自统计月份月末起的天数”计算，已缴清为 0 天；证据中尚未更新，均为 0 天 */
-function agingDaysFor(row: AgingRow) {
-  if (row.paymentStatus === '已缴清') return 0;
-  const billDate = dayjs(`${row.month}-01`).endOf('month').startOf('day');
-  return Math.max(dayjs().startOf('day').diff(billDate, 'day'), 0);
-}
-
-/**
- * 共享筛选栏的月份范围是按日期比较的，且范围端点会保留「当天日号」。
- * 这里把统计月份映射成「当月同日 12:00」，让单月与跨月筛选都能稳定命中。
- */
-function monthAnchor(month: string) {
-  const monthStart = dayjs(`${month}-01`);
-  const day = Math.min(dayjs().date(), monthStart.daysInMonth());
-  return monthStart.date(day).hour(12).minute(0).second(0).format('YYYY-MM-DD HH:mm:ss');
-}
-
-function createRows(): AgingRow[] {
-  return [...EVIDENCE_SEEDS, ...HISTORY_SEEDS].map((seed, index) => ({
-    agingDays: 0,
-    id: index + 1,
-    invoiceStatus: seed.invoiceStatus,
-    invoiceTime: seed.invoiceStatus === '已开票' ? (seed.invoiceTime ?? '-') : '-',
-    lastUpdate: seed.lastUpdate,
-    month: seed.month,
-    monthDate: monthAnchor(seed.month),
-    organization: STATION_ORG[seed.station] ?? ORGANIZATION_MAIN,
-    paid: formatAmount(seed.paid),
-    paymentStatus: seed.paymentStatus,
-    pending: formatAmount(seed.receivable - seed.paid),
-    receivable: formatAmount(seed.receivable),
-    station: seed.station,
-  }));
-}
-
-const rows = ref<AgingRow[]>(createRows());
-
-const organizationOptions = Array.from(
-  new Set(rows.value.map((row) => row.organization)),
-).map((name) => ({ label: name, value: name }));
-
-const stationOptions = Array.from(
-  new Set(rows.value.map((row) => row.station)),
-).map((name) => ({ label: name, value: name }));
-
+/** 缴费状态：值为原站枚举，直接作为 status 查询条件 */
 const statusOptions = [
   { label: '全部', value: '' },
-  { label: '已缴清', value: '已缴清' },
-  { label: '未缴费', value: '未缴费' },
-  { label: '未缴清', value: '未缴清' },
+  { label: '已缴清', value: 'PaidUp' },
+  { label: '未缴费', value: 'UnpaidFee' },
+  { label: '未缴清', value: 'PartialPayment' },
 ];
 
-const filters: FilterField[] = [
+const filters = computed<FilterField[]>(() => [
   {
     fieldName: 'organization',
     key: 'organization',
     label: '结算组织',
-    options: organizationOptions,
+    options: organizationOptions.value,
     placeholder: '请选择结算组织',
     type: 'select',
   },
@@ -405,7 +71,7 @@ const filters: FilterField[] = [
     fieldName: 'station',
     key: 'station',
     label: '电站',
-    options: stationOptions,
+    options: siteOptions.value,
     placeholder: '请选择电站',
     type: 'select',
   },
@@ -423,7 +89,73 @@ const filters: FilterField[] = [
     placeholder: '全部',
     type: 'select',
   },
-];
+]);
+
+/** 筛选条件 -> 接口查询参数（月份范围转 beginTime/endTime） */
+function buildQuery(): AgingQuery {
+  const query: AgingQuery = {
+    current: page.value,
+    pageSize: pageSize.value,
+  };
+  const { organization, station, status, monthDate } = filterModel.value;
+  if (organization) query.settlementOrganizationUuid = String(organization);
+  if (station) query.powerStationUuid = String(station);
+  if (status) query.status = String(status);
+
+  const [start, end] =
+    Array.isArray(monthDate) && monthDate.length === 2 ? monthDate : [];
+  if (start) query.beginTime = dayjs(start).startOf('month').format('YYYY-MM-DD');
+  if (end) query.endTime = dayjs(end).endOf('month').format('YYYY-MM-DD');
+  return query;
+}
+
+async function fetchRows(tips = false) {
+  loading.value = true;
+  try {
+    const result = await queryAgingPage(buildQuery());
+    rows.value = result.items;
+    total.value = result.total;
+    if (tips) message.success('刷新成功');
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    loading.value = false;
+  }
+}
+
+function handleSearch() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handleReset() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handlePageChange(nextPage: number, nextSize: number) {
+  if (nextSize !== pageSize.value) {
+    pageSize.value = nextSize;
+    page.value = 1;
+  } else {
+    page.value = nextPage;
+  }
+  fetchRows();
+}
+
+onMounted(() => {
+  fetchRows();
+  querySettlementOrganizations()
+    .then((options) => {
+      organizationOptions.value = options;
+    })
+    .catch(() => {});
+  querySiteOptions()
+    .then((options) => {
+      siteOptions.value = options;
+    })
+    .catch(() => {});
+});
 
 const rowActions: RowAction[] = [{ key: 'update', label: '更新' }];
 
@@ -534,15 +266,15 @@ const columns = computed<TableColumnsType>(() => {
 const scrollX = computed(
   () =>
     columns.value.reduce(
-      (total, column) => total + (Number((column as any).width) || 100),
+      (sum, column) => sum + (Number((column as any).width) || 100),
       0,
     ) + 168,
 );
 
 const config = computed<ListPageConfig>(() => ({
   columns: columns.value,
-  filters,
-  pageSize: 10,
+  filters: filters.value,
+  pageSize: pageSize.value,
   rowActions,
   rowKey: 'id',
   rows: rows.value,
@@ -570,13 +302,18 @@ const updateRules: Record<string, any> = {
 function openUpdateModal(targetRows: AgingRow[], batch: boolean) {
   updateRows.value = targetRows;
   Object.assign(updateForm, {
-    invoiceStatus: batch ? '已开票' : targetRows[0]?.invoiceStatus ?? '未开票',
-    invoiceTime: batch ? undefined : targetRows[0]?.invoiceTime && targetRows[0].invoiceTime !== '-' ? targetRows[0].invoiceTime : undefined,
-    paid: batch ? '0' : targetRows[0]?.paid ?? '0',
-    receivable: batch ? '-' : targetRows[0]?.receivable ?? '-',
+    invoiceStatus: batch
+      ? '已开票'
+      : ((targetRows[0]?.invoiceStatus as InvoiceStatus) ?? '未开票'),
+    invoiceTime:
+      batch || !targetRows[0]?.invoiceTime || targetRows[0].invoiceTime === '-'
+        ? undefined
+        : targetRows[0].invoiceTime,
+    paid: batch ? '0' : (targetRows[0]?.paid ?? '0'),
+    receivable: batch ? '-' : (targetRows[0]?.receivable ?? '-'),
     station: batch
       ? targetRows.map((row) => row.station).join(',')
-      : targetRows[0]?.station ?? '',
+      : (targetRows[0]?.station ?? ''),
   });
   updateOpen.value = true;
   updateFormRef.value?.clearValidate?.();
@@ -593,46 +330,43 @@ function handleToolbarAction(key: string, selectedRows: AgingRow[]) {
   openUpdateModal(selectedRows, true);
 }
 
-function submitUpdate() {
-  updateFormRef.value
-    ?.validate()
-    .then(() => {
-      const paid = Number(updateForm.paid || 0);
-      const ids = new Set(updateRows.value.map((row) => row.id));
-      const now = dayjs().format('YYYY-MM-DD HH:mm:ss');
-      rows.value = rows.value.map((row) => {
-        if (!ids.has(row.id)) {
-          return row;
-        }
-        const receivable = Number(row.receivable || 0);
-        const pending = Math.max(receivable - paid, 0);
-        const next: AgingRow = {
-          ...row,
-          agingDays: pending <= 0 ? 0 : row.agingDays,
-          invoiceStatus: updateForm.invoiceStatus,
-          invoiceTime: updateForm.invoiceTime ?? '',
-          lastUpdate: now,
-          paid: paid.toFixed(2),
-          paymentStatus:
-            pending <= 0
-              ? '已缴清'
-              : paid > 0
-                ? '未缴清'
-                : '未缴费',
-          pending: pending.toFixed(2),
-          receivable: row.receivable,
-        };
-        next.agingDays = agingDaysFor(next);
-        return next;
-      });
-      updateOpen.value = false;
-      message.success(
-        updateRows.value.length > 1
-          ? `已更新 ${updateRows.value.length} 条账龄记录`
-          : '账龄记录更新成功',
+async function submitUpdate() {
+  try {
+    await updateFormRef.value?.validate();
+  } catch {
+    return;
+  }
+
+  const accountsPaid = toNumber(updateForm.paid);
+  const invoiceState = toInvoiceState(updateForm.invoiceStatus);
+  // 后端时间为 “yyyy-MM-dd HH:mm:ss”，只选到日时补 00:00:00
+  const invoiceTime = updateForm.invoiceTime
+    ? `${updateForm.invoiceTime} 00:00:00`
+    : null;
+  const batch = updateRows.value.length > 1;
+
+  try {
+    if (batch) {
+      await batchUpdateAging(
+        updateRows.value.map((row) => row.id),
+        { accountsPaid, invoiceState, invoiceTime },
       );
-    })
-    .catch(() => {});
+    } else {
+      const row = updateRows.value[0];
+      if (!row) return;
+      await updateAging(row, { accountsPaid, invoiceState, invoiceTime });
+    }
+    updateOpen.value = false;
+    message.success(
+      batch
+        ? `已更新 ${updateRows.value.length} 条账龄记录`
+        : '账龄记录更新成功',
+    );
+    // 更新成功后重新拉取，保持与后端一致
+    await fetchRows();
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  }
 }
 
 function handleRowAction(key: string, row: AgingRow) {
@@ -641,62 +375,21 @@ function handleRowAction(key: string, row: AgingRow) {
 }
 
 function handleRefresh() {
-  rows.value = createRows();
-  message.success('刷新成功');
+  fetchRows(true);
 }
 
-function exportCsv() {
-  const header = [
-    '结算组织',
-    '电站名称',
-    '统计月份',
-    '缴费状态',
-    '开票状态',
-    '应收账款（元）',
-    '已缴账款（元）',
-    '待缴金额（元）',
-    '账龄',
-    '最后一次更新时间',
-    '开票时间',
-  ];
-
-  const body = rows.value.map((row) => [
-    row.organization,
-    row.station,
-    row.month,
-    row.paymentStatus,
-    row.invoiceStatus,
-    row.receivable,
-    row.paid,
-    row.pending,
-    `${row.agingDays}天`,
-    row.lastUpdate,
-    row.invoiceTime,
-  ]);
-
-  const csv = [header, ...body]
-    .map((cells) =>
-      cells
-        .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
-        .join(','),
-    )
-    .join('\r\n');
-
-  const blob = new Blob([`\uFEFF${csv}`], {
-    type: 'text/csv;charset=utf-8',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `账龄统计-${dayjs().format('YYYYMMDD-HHmmss')}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  message.success(`已导出 ${rows.value.length} 条账龄数据`);
+async function exportExcel() {
+  try {
+    const filename = await exportAgingExcel(buildQuery());
+    message.success(`已导出 ${filename}`);
+  } catch (error: any) {
+    message.error(error?.message ?? '导出失败');
+  }
 }
 
 function handleIconAction(key: string) {
   if (key === 'export') {
-    exportCsv();
+    exportExcel();
     return;
   }
 
@@ -724,11 +417,19 @@ function resetColumns() {
 
 <template>
   <div class="aging-page">
-    <ListPageView
+    <ServerListPage
+      v-model:filters="filterModel"
+      v-model:page="page"
+      v-model:size="pageSize"
       :config="config"
+      :loading="loading"
+      :total="total"
       @icon-action="handleIconAction"
+      @page-change="handlePageChange"
       @refresh="handleRefresh"
+      @reset="handleReset"
       @row-action="handleRowAction"
+      @search="handleSearch"
       @toolbar-action="handleToolbarAction"
     />
 

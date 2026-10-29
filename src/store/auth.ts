@@ -44,9 +44,12 @@ export const useAuthStore = defineStore('auth', () => {
     let userInfo: null | UserInfo = null;
     try {
       loginLoading.value = true;
-      const credentials = { ...params };
-      delete credentials.platform;
-      const { accessToken } = await loginApi(credentials);
+      const { password, username } = params;
+      const { accessToken } = await loginApi({
+        password,
+        platform: selectedPlatform,
+        username,
+      });
 
       // 如果成功获取到 accessToken
       if (accessToken) {
@@ -84,6 +87,10 @@ export const useAuthStore = defineStore('auth', () => {
           });
         }
       }
+    } catch {
+      // 登录失败（账号密码错误、无权限等）已由请求层统一弹出后端 msg，
+      // 这里吞掉异常，避免未处理的 Promise 冒泡到路由/控制台
+      return { userInfo: null };
     } finally {
       loginLoading.value = false;
     }

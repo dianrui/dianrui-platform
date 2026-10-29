@@ -25,8 +25,23 @@ export const PLATFORM_OPTIONS: Array<{
   },
 ];
 
+/**
+ * 各平台的默认登录账号（登录页预填，切换平台时同步更新）
+ */
+export const PLATFORM_DEFAULT_CREDENTIALS: Record<
+  AppPlatform,
+  { password: string; username: string }
+> = {
+  charging: { password: '13632465318', username: '13632465318' },
+  oam: { password: 'Aofei123@', username: '13723611072' },
+};
+
 export function isAppPlatform(value: unknown): value is AppPlatform {
   return value === 'charging' || value === 'oam';
+}
+
+export function getPlatformDefaultCredential(platform: AppPlatform) {
+  return PLATFORM_DEFAULT_CREDENTIALS[platform];
 }
 
 export function getStoredPlatform(): AppPlatform {

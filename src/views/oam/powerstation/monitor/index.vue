@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import type {
+  MonitorApi,
   StationDeviceLeaf,
   StationTreeNode,
 } from '#/api/oam/powerstation/monitor';
@@ -24,6 +25,7 @@ import {
 } from 'ant-design-vue';
 
 import {
+  getMonitorDeviceBySn,
   getPowerStationDeviceTree,
   getSiteTreeDeviceList,
 } from '#/api/oam/powerstation/monitor';
@@ -31,7 +33,7 @@ import {
 import GaugeRealtime from './modules/gauge-realtime.vue';
 import InverterRealtime from './modules/inverter-realtime.vue';
 import HistoryPanel from './modules/history.vue';
-import { alarmStateMeta } from './modules/constants';
+import { deviceHeaderStatus } from './modules/constants';
 
 defineOptions({ name: 'PowerStationRealTimeMonitoring' });
 
@@ -54,9 +56,11 @@ const selectedKeys = ref<string[]>([]);
 const keyword = ref('');
 const treeLoading = ref(false);
 const currentLeaf = ref<null | StationDeviceLeaf>(null);
+/** 设备头部信息（原站单独请求 getDeviceBySn，设备树里没有型号/额定功率） */
+const deviceInfo = ref<MonitorApi.MonitorDevice | null>(null);
 const activeTab = ref('real');
 const isMobile = useMediaQuery('(max-width: 767px)');
-const isCompact = useMediaQuery('(max-width: 1199px)');
+const isCompact = useMediaQuery('(max-width: 1399px)');
 
 const descColumns = computed(() => {
   if (isMobile.value) {
@@ -71,18 +75,40 @@ const deviceType = computed<'gauge' | 'inverter'>(() =>
   currentLeaf.value?.typeName === '逆变器' ? 'inverter' : 'gauge',
 );
 
-const modelSpan = computed(() => {
-  if (descColumns.value < 4) {
-    return 1;
-  }
-  return deviceType.value === 'inverter' ? 1 : 3;
-});
-
 const supportsHistory = computed(() =>
   ['计量表', '逆变器'].includes(currentLeaf.value?.typeName ?? ''),
 );
 
-const status = computed(() => alarmStateMeta(currentLeaf.value?.alarmState));
+const status = computed(() =>
+  deviceHeaderStatus(
+    deviceInfo.value?.alarmstate ?? currentLeaf.value?.alarmState,
+  ),
+);
+
+const deviceName = computed(
+  () => deviceInfo.value?.name || currentLeaf.value?.regionname || '',
+);
+
+const deviceModel = computed(() => {
+  const model = deviceInfo.value?.model;
+  return model === null || model === undefined || model === ''
+    ? '-'
+    : String(model);
+});
+
+/** 额定输出功率：后端返回 value（数字或字符串），原站直接拼 W */
+const ratedPower = computed(() => {
+  const value = deviceInfo.value?.value;
+  return value === null || value === undefined || value === ''
+    ? '-'
+    : `${value}W`;
+});
+
+/** 当日有效利用时长 */
+const effectiveHours = computed(() => {
+  const value = deviceInfo.value?.effective;
+  return value === null || value === undefined ? '-' : String(value);
+});
 
 function mapTree(nodes: StationTreeNode[], level = 0): TreeItem[] {
   return nodes.map((node) => {
@@ -161,10 +187,32 @@ function collectExpandable(nodes: TreeItem[], depth = 2): string[] {
   return keys;
 }
 
+let infoSeq = 0;
+
+/** 拉取设备头部信息：型号、额定输出功率、当日有效利用时长都在这里 */
+async function loadDeviceInfo(sn: string) {
+  const seq = ++infoSeq;
+  deviceInfo.value = null;
+  try {
+    const info = await getMonitorDeviceBySn(sn);
+    if (seq === infoSeq) {
+      deviceInfo.value = info ?? null;
+    }
+  } catch {
+    // 头部信息失败不影响实时数据展示，字段回落为 '-'
+    if (seq === infoSeq) {
+      deviceInfo.value = null;
+    }
+  }
+}
+
 function selectLeaf(leaf: StationDeviceLeaf) {
   const changed = currentLeaf.value?.sn !== leaf.sn;
   currentLeaf.value = leaf;
   selectedKeys.value = [`d:${leaf.sn}`];
+  if (changed) {
+    loadDeviceInfo(leaf.sn);
+  }
   if (changed || !['计量表', '逆变器'].includes(leaf.typeName)) {
     activeTab.value = 'real';
   }
@@ -315,21 +363,19 @@ onMounted(bootstrap);
       <main class="realtime-main">
         <section class="realtime-card realtime-device">
           <template v-if="currentLeaf">
-            <Descriptions :column="descColumns" :colon="false" size="middle">
+            <Descriptions :column="descColumns" size="middle">
               <template #title>
-                <span class="realtime-device__name">{{ currentLeaf.regionname }}</span>
+                <span class="realtime-device__name">{{ deviceName }}</span>
                 <Tag :color="status.color">{{ status.label }}</Tag>
               </template>
               <DescriptionsItem label="设备SN">{{ currentLeaf.sn }}</DescriptionsItem>
-              <DescriptionsItem :span="modelSpan" label="设备型号">
-                {{ currentLeaf.model || '-' }}
-              </DescriptionsItem>
+              <DescriptionsItem label="设备型号">{{ deviceModel }}</DescriptionsItem>
               <template v-if="deviceType === 'inverter'">
                 <DescriptionsItem label="额定输出功率">
-                  {{ currentLeaf.ratedPower ?? 0 }}W
+                  {{ ratedPower }}
                 </DescriptionsItem>
                 <DescriptionsItem label="当日有效利用时长">
-                  {{ currentLeaf.effective ?? 0 }}
+                  {{ effectiveHours }}
                 </DescriptionsItem>
               </template>
             </Descriptions>
@@ -451,6 +497,8 @@ onMounted(bootstrap);
 }
 
 .realtime-device {
+  box-sizing: border-box;
+  min-height: 104px;
   padding: 16px;
 }
 
@@ -473,7 +521,7 @@ onMounted(bootstrap);
 }
 
 .realtime-tabs :deep(.ant-tabs-tab) {
-  padding: 16px 16px;
+  padding: 12px 0;
   font-size: 14px;
 }
 

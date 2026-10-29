@@ -1,16 +1,15 @@
 <script lang="ts" setup>
-import type { FormInstance } from 'ant-design-vue';
+import type { FormInstance, TableColumnsType } from 'ant-design-vue';
 import type { Rule } from 'ant-design-vue/es/form';
-
-import type { TableColumnsType } from 'ant-design-vue';
 
 import type {
   FilterField,
   ListPageConfig,
   RowAction,
 } from '../../components/types';
+import type { GridConnectionRow } from './api';
 
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 
 import {
   Button,
@@ -23,78 +22,32 @@ import {
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import ListPageView from '../../components/list-page-view.vue';
+import {
+  createGridConnection,
+  deleteGridConnection,
+  fetchSellerName,
+  fetchStationOptions,
+  queryAllGridConnections,
+  queryGridConnections,
+  updateGridConnection,
+} from './api';
+import ListView from '../../components/list-view.vue';
 
 defineOptions({ name: 'PowerStationConfigGrid' });
 
-interface GridConnectionRow {
-  /** 购电方公司编码 */
-  buyerCompanyCode: string;
-  /** 购电方公司名称 */
-  buyerCompanyName: string;
-  /** 购电方名称 */
-  buyerName: string;
-  id: number;
-  /** 用电户编号 */
-  meterNo: string;
-  /** 电厂编号 */
-  plantCode: string;
-  /** 售电方名称 */
-  sellerName: string;
-  /** 电站名称 */
-  station: string;
-  /** 税率（%），源站为纯文本输入 */
-  taxRate: string;
-}
-
-/** 登录机构：源站编辑弹层会以它预填空的「售电方名称」 */
+/** 登录机构：售电方名称取不到时退回的兜底值 */
 const ORG_MAIN = '山西广粤新能源有限公司';
 
-/** 电站下拉：取自源站电站下拉首屏的真实电站（虚拟列表 10 条）+ 列表中的清众数谷 */
-const STATIONS = [
-  '山西和利科技印务有限责任公司',
-  '清众数谷',
-  '洪洞新丽都装饰城光伏电站(一期)',
-  '临汾锦悦城光伏电站（2号楼）',
-  '临汾锦悦城光伏电站',
-  '临汾锦悦城光伏电站(7号楼)',
-  '洪洞新丽都(1期)增容60kW',
-  '临汾锦悦城1号楼屋顶',
-  '洪洞新丽都电站一期1-1',
-  '洪洞新丽都电站一期2-1',
-  '洪洞新丽都电站一期3-1',
-] as const;
+/** 列表状态：数据、总数、分页与筛选全部由接口驱动 */
+const rows = ref<GridConnectionRow[]>([]);
+const total = ref(0);
+const loading = ref(false);
+const saving = ref(false);
+const pager = reactive({ current: 1, pageSize: 10 });
+const query = reactive<{ siteUuid?: string }>({ siteUuid: undefined });
 
-/**
- * 源站账号内共 2 条购电方信息，除电站名称与税率（13）外均未配置，
- * 表格中显示为「-」；本地按截图逐条还原。
- */
-const SEED_ROWS: GridConnectionRow[] = [
-  {
-    buyerCompanyCode: '',
-    buyerCompanyName: '',
-    buyerName: '',
-    id: 1,
-    meterNo: '',
-    plantCode: '',
-    sellerName: '',
-    station: '清众数谷',
-    taxRate: '13',
-  },
-  {
-    buyerCompanyCode: '',
-    buyerCompanyName: '',
-    buyerName: '',
-    id: 2,
-    meterNo: '',
-    plantCode: '',
-    sellerName: '',
-    station: '山西和利科技印务有限责任公司',
-    taxRate: '13',
-  },
-];
-
-const rows = ref<GridConnectionRow[]>(SEED_ROWS.map((row) => ({ ...row })));
+/** 电站下拉：来自电站分页接口 */
+const stationOptions = ref<Array<{ label: string; value: string }>>([]);
 
 /** 空文本统一显示为「-」，与源站一致 */
 function dash(value: null | number | string | undefined) {
@@ -103,7 +56,9 @@ function dash(value: null | number | string | undefined) {
   return text === '' ? '-' : text;
 }
 
-function renderText(accessor: (row: GridConnectionRow) => null | number | string) {
+function renderText(
+  accessor: (row: GridConnectionRow) => null | number | string,
+) {
   return ({ record }: any) => dash(accessor(record as GridConnectionRow));
 }
 
@@ -186,14 +141,18 @@ const COLUMN_OPTIONS = [
   { key: 'taxRate', label: '税率' },
 ] as const;
 
-const DEFAULT_VISIBLE_KEYS = COLUMN_OPTIONS.map((column) => column.key as string);
+const DEFAULT_VISIBLE_KEYS = COLUMN_OPTIONS.map(
+  (column) => column.key as string,
+);
 
 const visibleKeys = ref<string[]>([...DEFAULT_VISIBLE_KEYS]);
 const columnSettingOpen = ref(false);
 const draftKeys = ref<string[]>([...DEFAULT_VISIBLE_KEYS]);
 
 const columns = computed<TableColumnsType>(() =>
-  BASE_COLUMNS.filter((column) => visibleKeys.value.includes(String(column.key))),
+  BASE_COLUMNS.filter((column) =>
+    visibleKeys.value.includes(String(column.key)),
+  ),
 );
 
 /** 表格最小宽度：所有数据列宽度 + 固定操作列（128） */
@@ -205,34 +164,81 @@ const scrollX = computed(
     ) + 128,
 );
 
-const stationOptions = STATIONS.map((value) => ({ label: value, value }));
-
-const filters: FilterField[] = [
+const filters = computed<FilterField[]>(() => [
   {
     key: 'station',
     label: '电站',
-    options: stationOptions,
+    options: stationOptions.value,
     placeholder: '请选择电站',
     type: 'select',
   },
-];
+]);
 
 const rowActions: RowAction[] = [
   { key: 'edit', label: '编辑' },
   { danger: true, key: 'delete', label: '删除' },
 ];
 
-const config = computed<ListPageConfig>(() => ({
+const config = computed<Omit<ListPageConfig, 'rows'>>(() => ({
   columns: columns.value,
-  filters,
+  filters: filters.value,
   headerActions: [{ key: 'create', label: '新建购电方信息', type: 'primary' }],
   pageSize: 10,
   rowActions,
   rowKey: 'id',
-  rows: rows.value,
   scrollX: scrollX.value,
   title: '购电方信息',
 }));
+
+/* -------------------------------- 数据加载 -------------------------------- */
+
+async function fetchRows() {
+  loading.value = true;
+  try {
+    const result = await queryGridConnections({
+      current: pager.current,
+      pageSize: pager.pageSize,
+      siteUuid: query.siteUuid,
+    });
+    rows.value = result.items;
+    total.value = result.total;
+  } catch {
+    // 请求失败时清空列表，错误提示由请求拦截器统一处理
+    rows.value = [];
+    total.value = 0;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function fetchStations() {
+  try {
+    stationOptions.value = await fetchStationOptions();
+  } catch {
+    stationOptions.value = [];
+  }
+}
+
+function handleSearch(values: Record<string, any>) {
+  query.siteUuid = values.station ? String(values.station) : undefined;
+  pager.current = 1;
+  fetchRows();
+}
+
+function handlePageChange(page: number, size: number) {
+  pager.current = page;
+  pager.pageSize = size;
+  fetchRows();
+}
+
+async function handleRefresh() {
+  await fetchRows();
+  message.success('刷新成功');
+}
+
+onMounted(async () => {
+  await Promise.all([fetchRows(), fetchStations()]);
+});
 
 /* ------------------------------ 新建 / 编辑弹窗 ----------------------------- */
 
@@ -285,6 +291,22 @@ async function openCreate() {
   formRef.value?.clearValidate();
 }
 
+/** 选择电站后按源站规则预填售电方名称（登录机构） */
+async function handleStationChange(value: unknown) {
+  const siteUuid = value ? String(value) : '';
+  if (!siteUuid) {
+    return;
+  }
+  try {
+    const name = await fetchSellerName(siteUuid);
+    if (name) {
+      form.sellerName = name;
+    }
+  } catch {
+    // 预填失败不影响用户手动填写
+  }
+}
+
 async function openEdit(row: GridConnectionRow) {
   editingRow.value = row;
   form.buyerCompanyCode = row.buyerCompanyCode;
@@ -293,12 +315,25 @@ async function openEdit(row: GridConnectionRow) {
   form.meterNo = row.meterNo;
   form.plantCode = row.plantCode;
   // 源站编辑时「售电方名称」会带出登录机构（列表里仍显示未配置的「-」）
-  form.sellerName = row.sellerName || ORG_MAIN;
-  form.station = row.station;
+  form.sellerName = row.sellerName;
+  form.station = row.siteUuid || undefined;
   form.taxRate = row.taxRate;
   editorOpen.value = true;
   await nextTick();
   formRef.value?.clearValidate();
+
+  if (!row.sellerName) {
+    if (row.siteUuid) {
+      try {
+        const name = await fetchSellerName(row.siteUuid);
+        form.sellerName = name || ORG_MAIN;
+      } catch {
+        form.sellerName = ORG_MAIN;
+      }
+    } else {
+      form.sellerName = ORG_MAIN;
+    }
+  }
 }
 
 async function submitEditor() {
@@ -308,35 +343,54 @@ async function submitEditor() {
     return;
   }
 
-  const payload = {
+  const payload: Partial<GridConnectionRow> = {
     buyerCompanyCode: form.buyerCompanyCode.trim(),
     buyerCompanyName: form.buyerCompanyName.trim(),
     buyerName: form.buyerName.trim(),
     meterNo: form.meterNo.trim(),
     plantCode: form.plantCode.trim(),
     sellerName: form.sellerName.trim(),
-    station: form.station ?? '',
+    siteUuid: form.station ?? '',
     taxRate: form.taxRate.trim(),
   };
 
-  if (editingRow.value) {
-    Object.assign(editingRow.value, payload);
-    message.success('购电方信息已保存');
-  } else {
-    const nextId =
-      rows.value.reduce((max, row) => Math.max(max, row.id), 0) + 1;
-    rows.value.push({ id: nextId, ...payload });
-    message.success('购电方信息已创建');
+  saving.value = true;
+  try {
+    if (editingRow.value) {
+      await updateGridConnection(editingRow.value.id, payload);
+      message.success('购电方信息已保存');
+    } else {
+      await createGridConnection(payload);
+      message.success('购电方信息已创建');
+    }
+  } catch {
+    return;
+  } finally {
+    saving.value = false;
   }
 
   editorOpen.value = false;
+  await fetchRows();
 }
 
 /* -------------------------------- 行操作/删除 ------------------------------- */
 
 function removeRow(row: GridConnectionRow) {
-  rows.value = rows.value.filter((item) => item.id !== row.id);
-  message.success(`已删除「${row.station}」的购电方信息`);
+  Modal.confirm({
+    cancelText: '取消',
+    content: `确定删除「${row.station}」的购电方信息吗？删除后不可恢复。`,
+    okText: '确定',
+    okType: 'danger',
+    async onOk() {
+      await deleteGridConnection(row.id);
+      if (rows.value.length === 1 && pager.current > 1) {
+        pager.current -= 1;
+      }
+      message.success(`已删除「${row.station}」的购电方信息`);
+      await fetchRows();
+    },
+    title: '删除确认',
+  });
 }
 
 function handleRowAction(key: string, row: GridConnectionRow) {
@@ -346,14 +400,7 @@ function handleRowAction(key: string, row: GridConnectionRow) {
   }
 
   if (key === 'delete') {
-    Modal.confirm({
-      cancelText: '取消',
-      content: `确定删除「${row.station}」的购电方信息吗？删除后不可恢复。`,
-      okText: '确定',
-      okType: 'danger',
-      onOk: () => removeRow(row),
-      title: '删除确认',
-    });
+    removeRow(row);
   }
 }
 
@@ -379,13 +426,23 @@ function applyColumnSetting() {
   message.success('列设置已更新');
 }
 
-function exportCsv() {
+async function exportCsv() {
   const visibleColumns = COLUMN_OPTIONS.filter((column) =>
     visibleKeys.value.includes(column.key),
   );
 
-  const body = rows.value.map((row) =>
-    visibleColumns.map((column) => dash(row[column.key as keyof GridConnectionRow])),
+  let exported = rows.value;
+  try {
+    const result = await queryAllGridConnections(query.siteUuid);
+    exported = result.items;
+  } catch {
+    // 导出接口失败时退回当前页数据
+  }
+
+  const body = exported.map((row) =>
+    visibleColumns.map((column) =>
+      dash(row[column.key as keyof GridConnectionRow] as any),
+    ),
   );
 
   const csv = [visibleColumns.map((column) => column.label), ...body]
@@ -403,7 +460,7 @@ function exportCsv() {
   link.download = `购电方信息-${dayjs().format('YYYYMMDD-HHmmss')}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  message.success(`已导出 ${rows.value.length} 条购电方信息`);
+  message.success(`已导出 ${exported.length} 条购电方信息`);
 }
 
 function handleIconAction(key: string) {
@@ -416,26 +473,26 @@ function handleIconAction(key: string) {
     draftKeys.value = [...visibleKeys.value];
     columnSettingOpen.value = true;
   }
-}
-
-function handleRefresh() {
-  rows.value = SEED_ROWS.map((row) => ({ ...row }));
-  message.success('刷新成功');
-}
-</script>
+}</script>
 
 <template>
   <div class="config-grid-page">
-    <ListPageView
+    <ListView
       :config="config"
+      :loading="loading"
+      :rows="rows"
+      :total="total"
       @action="handleHeaderAction"
       @icon-action="handleIconAction"
+      @page-change="handlePageChange"
       @refresh="handleRefresh"
       @row-action="handleRowAction"
+      @search="handleSearch"
     />
 
     <Modal
       v-model:open="editorOpen"
+      :confirm-loading="saving"
       :mask-closable="false"
       :title="editorTitle"
       :width="'min(640px, 94vw)'"
@@ -462,6 +519,7 @@ function handleRefresh() {
             option-filter-prop="label"
             placeholder="请选择电站"
             show-search
+            @change="handleStationChange"
           />
         </Form.Item>
 
@@ -648,3 +706,5 @@ function handleRefresh() {
   }
 }
 </style>
+
+

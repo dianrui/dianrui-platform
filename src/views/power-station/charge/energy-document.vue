@@ -26,6 +26,9 @@ function formatPeriod(value: string) {
 }
 
 function buildMeters(item: any): MeterRow[] {
+  if (Array.isArray(item?.meters) && item.meters.length > 0) {
+    return item.meters;
+  }
   const seed = Number(String(item?.id ?? '').replace(/\D/g, '')) || 1;
   const groups = [
     {

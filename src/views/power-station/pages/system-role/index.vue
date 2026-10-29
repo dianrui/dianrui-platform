@@ -7,41 +7,26 @@ import type {
   ListPageConfig,
   RowAction,
 } from '../../components/types';
+import type { RoleRow } from './api';
 
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 
 import { useMediaQuery } from '@vueuse/core';
 import { Button, Checkbox, Form, Input, message, Modal } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import ListPageView from '../../components/list-page-view.vue';
+import ServerListPage from '../../components/server-list-page.vue';
+import { createRole, deleteRole, queryRoles, updateRole } from './api';
 
 defineOptions({ name: 'PowerStationSystemRole' });
 
-interface RoleRow {
-  /** 创建时间（源站精确到日） */
-  createdAt: string;
-  /** 描述，源站 5 条角色均未配置，显示为「-」 */
-  description: string;
-  id: number;
-  /** 角色名称 */
-  name: string;
-}
-
-/**
- * 源站「系统管理 / 角色管理」共 5 条角色，名称与创建时间逐条取自截图证据；
- * 描述列全部为未配置占位「-」，按证据保持为空值。
- * 源站按创建时间倒序排列（2025-11-03 在前，2025-07-23 在后）。
- */
-const SEED_ROWS: RoleRow[] = [
-  { createdAt: '2025-11-03', description: '', id: 1, name: '仅发电量角色' },
-  { createdAt: '2025-11-03', description: '', id: 2, name: '全部权限角色' },
-  { createdAt: '2025-07-23', description: '', id: 3, name: '系统管理员' },
-  { createdAt: '2025-07-23', description: '', id: 4, name: '小程序用户' },
-  { createdAt: '2025-07-23', description: '', id: 5, name: '基本角色' },
-];
-
-const rows = ref<RoleRow[]>(SEED_ROWS.map((row) => ({ ...row })));
+/** 当前页角色（服务端分页，真实接口 role/selectRole） */
+const rows = ref<RoleRow[]>([]);
+const loading = ref(false);
+const filters = reactive<Record<string, any>>({});
+const page = ref(1);
+const pageSize = ref(10);
+const total = ref(0);
 
 /** 源站 390px 下表格 4 列压进一屏（内部无横向滚动） */
 const isNarrow = useMediaQuery('(max-width: 640px)');
@@ -53,8 +38,9 @@ function dash(value: null | number | string | undefined) {
   return text === '' ? '-' : text;
 }
 
-const filters: FilterField[] = [
+const filterFields: FilterField[] = [
   {
+    fieldName: 'name',
     key: 'name',
     label: '名称',
     placeholder: '请输入',
@@ -137,9 +123,8 @@ const scrollX = computed(() => {
 
 const config = computed<ListPageConfig>(() => ({
   columns: columns.value,
-  filters,
+  filters: filterFields,
   headerActions: [{ key: 'create', label: '新建角色', type: 'primary' }],
-  pageSize: 10,
   rowActions,
   rowKey: 'id',
   rows: rows.value,
@@ -223,30 +208,44 @@ async function submitEditor() {
     return;
   }
 
-  if (editingRow.value) {
-    editingRow.value.name = name;
-    editingRow.value.description = description;
+  const editing = editingRow.value;
+  if (editing) {
+    try {
+      await updateRole(editing.id, name, description);
+    } catch {
+      // 错误提示由请求拦截器统一处理
+      return;
+    }
     message.success(`角色「${name}」已保存`);
   } else {
-    const nextId = rows.value.reduce((max, row) => Math.max(max, row.id), 0) + 1;
-    // 源站按创建时间倒序展示，新建角色排在首行
-    rows.value.unshift({
-      createdAt: dayjs().format('YYYY-MM-DD'),
-      description,
-      id: nextId,
-      name,
-    });
+    try {
+      await createRole(name, description);
+    } catch {
+      // 错误提示由请求拦截器统一处理
+      return;
+    }
     message.success(`角色「${name}」已创建`);
+    page.value = 1;
   }
 
   editorOpen.value = false;
+  await fetchRows();
 }
 
 /* -------------------------------- 行操作/删除 ------------------------------- */
 
-function removeRow(row: RoleRow) {
-  rows.value = rows.value.filter((item) => item.id !== row.id);
+async function removeRow(row: RoleRow) {
+  try {
+    await deleteRole(row.id);
+  } catch {
+    // 错误提示由请求拦截器统一处理
+    return;
+  }
   message.success(`角色「${row.name}」已删除`);
+  if (rows.value.length === 1 && page.value > 1) {
+    page.value -= 1;
+  }
+  await fetchRows();
 }
 
 function handleRowAction(key: string, row: RoleRow) {
@@ -295,17 +294,14 @@ function exportCsv() {
   );
 
   const body = rows.value.map((row) =>
-    visibleColumns.map((column) => dash(row[column.key as keyof RoleRow])),
+    visibleColumns.map((column) =>
+      dash(row[column.key as keyof RoleRow] as any),
+    ),
   );
 
-  const csv = [
-    visibleColumns.map((column) => column.label),
-    ...body,
-  ]
+  const csv = [visibleColumns.map((column) => column.label), ...body]
     .map((cells) =>
-      cells
-        .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
-        .join(','),
+      cells.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','),
     )
     .join('\r\n');
 
@@ -331,20 +327,70 @@ function handleIconAction(key: string) {
   }
 }
 
-function handleRefresh() {
-  rows.value = SEED_ROWS.map((row) => ({ ...row }));
+/* --------------------------------- 数据请求 -------------------------------- */
+
+async function fetchRows() {
+  loading.value = true;
+  try {
+    const name = String(filters.name ?? '').trim();
+    const result = await queryRoles({
+      current: page.value,
+      pageSize: pageSize.value,
+      ...(name ? { name } : {}),
+    });
+    rows.value = result.items;
+    total.value = result.total;
+  } catch {
+    // 错误提示由请求拦截器统一处理
+  } finally {
+    loading.value = false;
+  }
+}
+
+function handleSearch() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handleReset() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handlePageChange(nextPage: number, nextSize: number) {
+  if (nextSize !== pageSize.value) {
+    pageSize.value = nextSize;
+    page.value = 1;
+  } else {
+    page.value = nextPage;
+  }
+  fetchRows();
+}
+
+async function handleRefresh() {
+  await fetchRows();
   message.success('刷新成功');
 }
+
+onMounted(fetchRows);
 </script>
 
 <template>
   <div class="system-role-page">
-    <ListPageView
+    <ServerListPage
+      v-model:page="page"
+      v-model:page-size="pageSize"
       :config="config"
+      :filters="filters"
+      :loading="loading"
+      :total="total"
       @action="handleHeaderAction"
       @icon-action="handleIconAction"
+      @page-change="handlePageChange"
       @refresh="handleRefresh"
+      @reset="handleReset"
       @row-action="handleRowAction"
+      @search="handleSearch"
     />
 
     <Modal
@@ -518,3 +564,4 @@ function handleRefresh() {
   }
 }
 </style>
+

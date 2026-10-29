@@ -101,7 +101,14 @@ function setupAccessGuard(router: Router) {
 
     // 生成路由表
     // 当前登录用户拥有的角色标识列表
-    const userInfo = userStore.userInfo || (await authStore.fetchUserInfo());
+    let userInfo;
+    try {
+      userInfo = userStore.userInfo || (await authStore.fetchUserInfo());
+    } catch {
+      // token 失效或用户信息接口异常：请求层已清理登录态，这里回登录页，
+      // 避免异常直接冒泡成 VUE_ROUTER_R0010/R0011
+      return { path: LOGIN_PATH, replace: true };
+    }
     const userRoles = userInfo.roles ?? [];
 
     // 生成菜单和路由：只加载当前登录平台的路由，避免两套菜单混在一起

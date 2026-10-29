@@ -6,281 +6,48 @@ import type {
   ListPageConfig,
   RowAction,
 } from '../../components/types';
+import type { DeviceCategory, DeviceRow, DeviceStatus } from './api';
 
-import { computed, h, ref } from 'vue';
+import { computed, h, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { Badge, Button, Checkbox, message, Modal } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import ListPageView from '../../components/list-page-view.vue';
+import {
+  deleteDevice,
+  queryAllDevices,
+  queryDevices,
+  toAlarmState,
+} from './api';
+import ListView from '../../components/list-view.vue';
 
 defineOptions({ name: 'PowerStationDeviceList' });
 
-type DeviceCategory = '环境监测仪' | '计量表' | '逆变器';
-type DeviceStatus = '告警' | '离线' | '在线';
-type UsageStatus = '使用中' | '已弃用';
-
-interface DeviceRow {
-  area: string;
-  createTime: string;
-  gaugeCategory: DeviceCategory;
-  id: number;
-  isVirtual: '否' | '是';
-  model: string;
-  name: string;
-  offlineTime: string;
-  replaceTime: string;
-  sn: string;
-  station: string;
-  status: DeviceStatus;
-  usageStatus: UsageStatus;
-}
-
 const router = useRouter();
 
-const STATIONS = [
-  { area: '太原市', name: '山西和利科技印务有限责任公司' },
-  { area: '晋中市', name: '清众数谷' },
-  { area: '南通市', name: '中天钢铁集团（南通）有限公司' },
-  { area: '苏州市', name: '江苏永钢集团有限公司' },
-  { area: '南通市', name: '南通中集能源装备有限公司' },
-  { area: '苏州市', name: '苏州协鑫光伏科技有限公司' },
-  { area: '常州市', name: '常州天合光能股份有限公司' },
-  { area: '盐城市', name: '盐城正泰新能源科技有限公司' },
-  { area: '无锡市', name: '无锡尚德太阳能电力有限公司' },
-] as const;
+/** 设备类型页签（对应接口的 title 参数） */
+const CATEGORY_TABS: DeviceCategory[] = ['计量表', '逆变器', '环境监测仪'];
 
-const DEVICE_DATES = [
-  '2024-04-17',
-  '2024-06-25',
-  '2024-09-03',
-  '2024-11-19',
-  '2025-01-08',
-  '2025-03-21',
-  '2025-05-14',
-  '2025-07-30',
-  '2025-10-11',
-  '2025-12-24',
-  '2026-01-16',
-  '2026-02-27',
-  '2026-04-15',
-  '2026-05-28',
-  '2026-07-09',
-  '2026-08-21',
-  '2026-09-12',
-] as const;
-
-const OFFLINE_DATES = ['2026-09-28', '2026-10-03', '2026-10-12', '2026-10-19'] as const;
-
-const METER_NAMES = [
-  '1#并网计量表',
-  '2#并网计量表',
-  '储能计量表',
-  '办公楼总表',
-  '厂房动力表',
-  '充电桩计量表',
-  '3#并网计量表',
-  '备用计量表',
-  '污水站计量表',
-  '综合楼计量表',
-  '光伏区总表',
-  '车间计量表',
-] as const;
-
-const INVERTER_NAMES = [
-  '1#逆变器',
-  '2#逆变器',
-  '3#NB',
-  '4#NB',
-  '5#NB',
-  '6#NB',
-  '7#NB',
-  '8#NB',
-  '9#NB',
-  '10#NB',
-  '11#NB',
-  '12#NB',
-  '13#NB',
-  '14#NB',
-  '15#NB',
-  '16#NB',
-] as const;
-
-const ENV_NAMES = [
-  '屋顶环境监测仪',
-  '厂区环境监测仪',
-  '1#环境监测仪',
-  '2#环境监测仪',
-  '辐照仪',
-  '组件温度监测仪',
-  '气象站',
-  '3#环境监测仪',
-] as const;
-
-const INVERTER_MODELS = [
-  'SUN2000-100KTL-M1',
-  'SG110CX',
-  'GW75K-MT',
-  'SUN2000-50KTL-M3',
-] as const;
-
-const ENV_MODELS = ['PC-4S', 'NHY-100', 'TRM-2'] as const;
-
-/** 线上首屏 4 台计量表，字段与真实页面一致 */
-const METER_SEED: DeviceRow[] = [
-  {
-    area: '太原市',
-    createTime: '2025-08-08',
-    gaugeCategory: '计量表',
-    id: 1,
-    isVirtual: '否',
-    model: '移轩红外抄表',
-    name: '发电AF01100076',
-    offlineTime: '-',
-    replaceTime: '2025-08-08',
-    sn: '242304082087',
-    station: '山西和利科技印务有限责任公司',
-    status: '在线',
-    usageStatus: '使用中',
-  },
-  {
-    area: '晋中市',
-    createTime: '2025-11-14',
-    gaugeCategory: '计量表',
-    id: 2,
-    isVirtual: '否',
-    model: '移轩红外抄表',
-    name: '总表',
-    offlineTime: '-',
-    replaceTime: '2025-11-14',
-    sn: '232304227033',
-    station: '清众数谷',
-    status: '在线',
-    usageStatus: '使用中',
-  },
-  {
-    area: '太原市',
-    createTime: '2026-06-02',
-    gaugeCategory: '计量表',
-    id: 3,
-    isVirtual: '否',
-    model: '移轩红外抄表',
-    name: '上网AF02030287',
-    offlineTime: '-',
-    replaceTime: '2026-06-02',
-    sn: '252304970719',
-    station: '山西和利科技印务有限责任公司',
-    status: '在线',
-    usageStatus: '使用中',
-  },
-  {
-    area: '晋中市',
-    createTime: '2026-08-05',
-    gaugeCategory: '计量表',
-    id: 4,
-    isVirtual: '否',
-    model: '移轩红外抄表',
-    name: '光伏表',
-    offlineTime: '-',
-    replaceTime: '2026-08-05',
-    sn: '242304082511',
-    station: '清众数谷',
-    status: '在线',
-    usageStatus: '使用中',
-  },
-];
-
-/** 构造本地演示数据：计量表 24 条、逆变器 16 条、环境监测仪 8 条 */
-function createRows(): DeviceRow[] {
-  const rows: DeviceRow[] = METER_SEED.map((row) => ({ ...row }));
-
-  for (let index = 0; index < 20; index += 1) {
-    const station = STATIONS[(index + 3) % STATIONS.length]!;
-    const status: DeviceStatus =
-      index % 9 === 4 ? '离线' : index % 11 === 7 ? '告警' : '在线';
-    const createTime = DEVICE_DATES[index % DEVICE_DATES.length]!;
-    rows.push({
-      area: station.area,
-      createTime,
-      gaugeCategory: '计量表',
-      id: rows.length + 1,
-      isVirtual: index % 12 === 5 ? '是' : '否',
-      model: '移轩红外抄表',
-      name: METER_NAMES[index % METER_NAMES.length]!,
-      offlineTime:
-        status === '离线' ? OFFLINE_DATES[index % OFFLINE_DATES.length]! : '-',
-      replaceTime: index % 7 === 3 ? '-' : createTime,
-      sn: `${
-        ['25230497', '24230408', '23230422', '25230496'][index % 4]
-      }${String(820 + index * 17).padStart(4, '0')}`,
-      station: station.name,
-      status,
-      usageStatus: index % 10 === 6 ? '已弃用' : '使用中',
-    });
-  }
-
-  for (let index = 0; index < 16; index += 1) {
-    const station = STATIONS[(index + 1) % STATIONS.length]!;
-    const status: DeviceStatus =
-      index % 8 === 5 ? '离线' : index % 6 === 3 ? '告警' : '在线';
-    const createTime = DEVICE_DATES[(index + 4) % DEVICE_DATES.length]!;
-    rows.push({
-      area: station.area,
-      createTime,
-      gaugeCategory: '逆变器',
-      id: rows.length + 1,
-      isVirtual: index % 13 === 9 ? '是' : '否',
-      model: INVERTER_MODELS[index % INVERTER_MODELS.length]!,
-      name: INVERTER_NAMES[index]!,
-      offlineTime:
-        status === '离线'
-          ? OFFLINE_DATES[(index + 1) % OFFLINE_DATES.length]!
-          : '-',
-      replaceTime: index % 6 === 4 ? '-' : createTime,
-      sn:
-        index === 0
-          ? 'INV-6T20C9020543'
-          : index === 1
-            ? '1000000343670249'
-            : `INV-6T20C${String(9020544 + index)}`,
-      station: station.name,
-      status,
-      usageStatus: index % 9 === 7 ? '已弃用' : '使用中',
-    });
-  }
-
-  for (let index = 0; index < 8; index += 1) {
-    const station = STATIONS[(index + 4) % STATIONS.length]!;
-    const status: DeviceStatus =
-      index === 2 ? '告警' : index === 5 ? '离线' : '在线';
-    const createTime = DEVICE_DATES[(index + 6) % DEVICE_DATES.length]!;
-    rows.push({
-      area: station.area,
-      createTime,
-      gaugeCategory: '环境监测仪',
-      id: rows.length + 1,
-      isVirtual: index % 4 === 3 ? '是' : '否',
-      model: ENV_MODELS[index % ENV_MODELS.length]!,
-      name: ENV_NAMES[index]!,
-      offlineTime:
-        status === '离线'
-          ? OFFLINE_DATES[(index + 2) % OFFLINE_DATES.length]!
-          : '-',
-      replaceTime: index % 3 === 2 ? '-' : createTime,
-      sn: `ENV-2026${String(index + 1).padStart(3, '0')}`,
-      station: station.name,
-      status,
-      usageStatus: index === 6 ? '已弃用' : '使用中',
-    });
-  }
-
-  return rows;
-}
+/** 列表状态：数据、总数、分页与筛选全部由接口驱动 */
+const rows = ref<DeviceRow[]>([]);
+const total = ref(0);
+const loading = ref(false);
+const pager = reactive({ current: 1, pageSize: 10 });
+const activeCategory = ref<DeviceCategory>('计量表');
+const query = reactive<{
+  alarmstate?: string;
+  area?: string;
+  isVirtually?: boolean;
+  name?: string;
+  sn?: string;
+  station?: string;
+}>({});
 
 const STATUS_DOT: Record<DeviceStatus, 'default' | 'success' | 'warning'> = {
   在线: 'success',
   离线: 'default',
+  未知: 'default',
   告警: 'warning',
 };
 
@@ -292,7 +59,13 @@ const statusDotRender = ({ text }: any) =>
 
 const BASE_COLUMNS: TableColumnsType = [
   { dataIndex: 'sn', ellipsis: true, key: 'sn', title: '设备SN', width: 140 },
-  { dataIndex: 'name', ellipsis: true, key: 'name', title: '设备名称', width: 160 },
+  {
+    dataIndex: 'name',
+    ellipsis: true,
+    key: 'name',
+    title: '设备名称',
+    width: 160,
+  },
   {
     dataIndex: 'station',
     ellipsis: true,
@@ -387,7 +160,6 @@ const rowActions: RowAction[] = [
   { danger: true, key: 'delete', label: '删除' },
 ];
 
-const rows = ref<DeviceRow[]>(createRows());
 const visibleKeys = ref<string[]>([...DEFAULT_VISIBLE_KEYS]);
 const columnSettingOpen = ref(false);
 const draftKeys = ref<Array<boolean | number | string>>([]);
@@ -404,27 +176,89 @@ const columns = computed<TableColumnsType>(() => {
 const scrollX = computed(
   () =>
     columns.value.reduce(
-      (total, column) => total + (Number((column as any).width) || 100),
+      (sum, column) => sum + (Number((column as any).width) || 100),
       0,
     ) + 128,
 );
 
-const config = computed<ListPageConfig>(() => ({
+const config = computed<Omit<ListPageConfig, 'rows'>>(() => ({
   columns: columns.value,
   filters,
   headerActions: [{ key: 'create', label: '新建设备', type: 'primary' }],
   pageSize: 10,
   rowActions,
   rowKey: 'id',
-  rows: rows.value,
   scrollX: scrollX.value,
-  tabs: [
-    { field: 'gaugeCategory', label: '计量表', value: '计量表' },
-    { field: 'gaugeCategory', label: '逆变器', value: '逆变器' },
-    { field: 'gaugeCategory', label: '环境监测仪', value: '环境监测仪' },
-  ],
+  tabs: CATEGORY_TABS.map((item) => ({
+    field: 'gaugeCategory',
+    label: item,
+    value: item,
+  })),
   title: '设备列表',
 }));
+
+/* -------------------------------- 数据加载 -------------------------------- */
+
+async function fetchRows() {
+  loading.value = true;
+  try {
+    const result = await queryDevices({
+      alarmstate: query.alarmstate,
+      current: pager.current,
+      isVirtually: query.isVirtually,
+      name: query.name,
+      pageSize: pager.pageSize,
+      powerStationName: query.station,
+      province: query.area,
+      sn: query.sn,
+      title: activeCategory.value,
+    });
+    rows.value = result.items;
+    total.value = result.total;
+  } catch {
+    // 请求失败时清空列表，错误提示由请求拦截器统一处理
+    rows.value = [];
+    total.value = 0;
+  } finally {
+    loading.value = false;
+  }
+}
+
+function handleSearch(values: Record<string, any>) {
+  query.sn = String(values.sn ?? '').trim() || undefined;
+  query.name = String(values.name ?? '').trim() || undefined;
+  query.station = String(values.station ?? '').trim() || undefined;
+  query.alarmstate = values.status
+    ? toAlarmState(String(values.status))
+    : undefined;
+  query.isVirtually =
+    values.isVirtual === '是'
+      ? true
+      : values.isVirtual === '否'
+        ? false
+        : undefined;
+  query.area = String(values.area ?? '').trim() || undefined;
+  pager.current = 1;
+  fetchRows();
+}
+
+function handlePageChange(page: number, size: number) {
+  pager.current = page;
+  pager.pageSize = size;
+  fetchRows();
+}
+
+async function handleRefresh() {
+  await fetchRows();
+  message.success('刷新成功');
+}
+
+watch(activeCategory, () => {
+  pager.current = 1;
+  fetchRows();
+});
+
+onMounted(fetchRows);
 
 function openDeviceEditor(id: number | string) {
   router.push({
@@ -451,16 +285,20 @@ function handleRowAction(key: string, row: DeviceRow) {
       content: `确定删除设备「${row.name}」吗？删除后不可恢复。`,
       okText: '删除',
       okType: 'danger',
-      onOk: () => {
-        rows.value = rows.value.filter((item) => item.id !== row.id);
+      async onOk() {
+        await deleteDevice(row.id);
+        if (rows.value.length === 1 && pager.current > 1) {
+          pager.current -= 1;
+        }
         message.success('删除成功');
+        await fetchRows();
       },
       title: '删除确认',
     });
   }
 }
 
-function exportCsv() {
+async function exportCsv() {
   const header = [
     '设备SN',
     '设备名称',
@@ -473,7 +311,23 @@ function exportCsv() {
     '更换时间',
   ];
 
-  const body = rows.value.map((row) => [
+  let exported = rows.value;
+  try {
+    const result = await queryAllDevices({
+      alarmstate: query.alarmstate,
+      isVirtually: query.isVirtually,
+      name: query.name,
+      powerStationName: query.station,
+      province: query.area,
+      sn: query.sn,
+      title: activeCategory.value,
+    });
+    exported = result.items;
+  } catch {
+    // 导出接口失败时退回当前页数据
+  }
+
+  const body = exported.map((row) => [
     row.sn,
     row.name,
     row.station,
@@ -502,7 +356,7 @@ function exportCsv() {
   link.download = `设备列表-${dayjs().format('YYYYMMDD-HHmmss')}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  message.success(`已导出 ${rows.value.length} 条设备数据`);
+  message.success(`已导出 ${exported.length} 条设备数据`);
 }
 
 function handleIconAction(key: string) {
@@ -517,11 +371,6 @@ function handleIconAction(key: string) {
   }
 }
 
-function handleRefresh() {
-  rows.value = createRows();
-  message.success('刷新成功');
-}
-
 function applyColumnSetting() {
   if (draftKeys.value.length === 0) {
     message.warning('请至少保留一列表格数据');
@@ -534,17 +383,22 @@ function applyColumnSetting() {
 
 function resetColumnSetting() {
   draftKeys.value = [...DEFAULT_VISIBLE_KEYS];
-}
-</script>
+}</script>
 
 <template>
   <div class="device-list-page">
-    <ListPageView
+    <ListView
+      v-model:active-tab="activeCategory"
       :config="config"
+      :loading="loading"
+      :rows="rows"
+      :total="total"
       @action="handleHeaderAction"
       @icon-action="handleIconAction"
+      @page-change="handlePageChange"
       @refresh="handleRefresh"
       @row-action="handleRowAction"
+      @search="handleSearch"
     />
 
     <Modal
@@ -609,3 +463,5 @@ function resetColumnSetting() {
   }
 }
 </style>
+
+

@@ -1,33 +1,62 @@
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue';
-import dayjs from 'dayjs';
-import { useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
 
 import { Button, Empty, message } from 'ant-design-vue';
+import dayjs from 'dayjs';
+import { useRoute, useRouter } from 'vue-router';
 
-import { downloadElementAsPdf, safeFilename } from './energy-pdf';
+import type { EnergyRecord } from './api';
+
+import {
+  buildEnergyDetailRecord,
+  loadOrganizations,
+  saveEnergyPdf,
+} from './api';
 import EnergyDocument from './energy-document.vue';
-import { findBillingLookup } from './billing-lookup';
+import { downloadElementAsPdf, safeFilename } from './energy-pdf';
 
 defineOptions({ name: 'ChargeEnergyDetail' });
 
 const router = useRouter();
-const record = ref<any>(null);
+const route = useRoute();
+const record = ref<EnergyRecord | null>(null);
 const documentRef = ref<HTMLElement>();
 const downloading = ref(false);
+const loading = ref(true);
 
-onMounted(() => {
+function readFallback() {
   try {
     const raw = sessionStorage.getItem('energy-detail-record');
-    record.value = raw ? JSON.parse(raw) : null;
+    const parsed = raw ? JSON.parse(raw) : null;
+    const id = String(route.params.id ?? '');
+    if (!parsed) return null;
+    return String(parsed.id) === id ? parsed : null;
   } catch {
-    record.value = null;
+    return null;
+  }
+}
+
+onMounted(async () => {
+  const id = String(route.params.id ?? '');
+  const fallback = readFallback();
+  try {
+    const organizations = await loadOrganizations().catch(() => []);
+    record.value = await buildEnergyDetailRecord(
+      id,
+      fallback,
+      organizations[0]?.label ?? '',
+    );
+  } catch {
+    record.value = fallback;
+  } finally {
+    loading.value = false;
   }
 });
 
 function formatPeriod(value: string) {
+  if (!value) return '-';
   const start = dayjs(`${value}-01`);
   return `${start.format('YYYY-MM-DD')} 至 ${start.endOf('month').format('YYYY-MM-DD')}`;
 }
@@ -37,58 +66,38 @@ function openBill() {
   if (!current) {
     return;
   }
-  let bill: any;
-  try {
-    const stored = JSON.parse(
-      sessionStorage.getItem('charge-billing-records') || '[]',
-    );
-    bill = stored.find(
-      (item: any) =>
-        item.station === current.station && item.month === current.monthValue,
-    );
-  } catch {
-    bill = undefined;
+  if (current.billSetId) {
+    router.push({
+      name: 'ChargeBillingDetail',
+      params: { id: current.billSetId },
+    });
+    return;
   }
-  if (!bill) {
-    const lookup = findBillingLookup(current.station, current.monthValue);
-    bill = {
-      confirmTime:
-        lookup?.status === '已确认' ? current.checkedAt : '',
-      confirmer: lookup?.status === '已确认' ? current.checker : '',
-      flat: lookup?.flat ?? Number(current.onGrid || 0),
-      id: `bill-${current.monthValue}-${current.station}`,
-      month: current.monthValue,
-      organization: current.organization,
-      peak: lookup?.peak ?? Number(current.selfUse || 0),
-      station: current.station,
-      status:
-        lookup?.status ??
-        (current.status === '核对无误' ? '已确认' : '待确认'),
-      timeout: lookup?.timeout ?? '否',
-      tip: lookup?.tip ?? 0,
-      total:
-        lookup?.total ??
-        Number(current.selfUse || 0) + Number(current.onGrid || 0),
-      valley: lookup?.valley ?? 0,
-    };
-  }
-  sessionStorage.setItem('bill-detail-record', JSON.stringify(bill));
-  router.push({ name: 'ChargeBillingDetail', params: { id: bill.id } });
+  message.info('该用电量确认单尚未生成电费账单');
 }
 
 async function downloadPdf() {
-  if (!record.value || !documentRef.value || downloading.value) {
+  if (!record.value || downloading.value) {
     return;
   }
   downloading.value = true;
+  const filename = safeFilename(
+    `${record.value.station}-${record.value.monthValue}-用电量确认单.pdf`,
+  );
   try {
-    const filename = safeFilename(
-      `${record.value.station}-${record.value.monthValue}-用电量确认单.pdf`,
-    );
-    await downloadElementAsPdf(documentRef.value, filename);
+    await saveEnergyPdf(record.value.id, filename);
     message.success('PDF 已开始下载');
   } catch {
-    message.error('PDF 下载失败');
+    if (!documentRef.value) {
+      message.error('PDF 下载失败');
+      return;
+    }
+    try {
+      await downloadElementAsPdf(documentRef.value, filename);
+      message.success('PDF 已开始下载');
+    } catch {
+      message.error('PDF 下载失败');
+    }
   } finally {
     downloading.value = false;
   }
@@ -110,20 +119,22 @@ async function downloadPdf() {
         </Button>
       </div>
 
-      <div v-if="record" class="energy-detail-meta">
-        <div><span>生成时间：</span>{{ record.generatedAt }}</div>
-        <div><span>统计时段：</span>{{ formatPeriod(record.monthValue) }}</div>
-        <div><span>核对人：</span>{{ record.checker || '-' }}</div>
-        <div><span>核对时间：</span>{{ record.checkedAt || '-' }}</div>
-        <div class="energy-bill-link">
-          <span>电费账单：</span>
-          <a @click="openBill">{{ record.station }}节能电费账单</a>
+      <template v-if="record">
+        <div class="energy-detail-meta">
+          <div><span>生成时间：</span>{{ record.generatedAt || '-' }}</div>
+          <div><span>统计时段：</span>{{ formatPeriod(record.monthValue) }}</div>
+          <div><span>核对人：</span>{{ record.checker || '-' }}</div>
+          <div><span>核对时间：</span>{{ record.checkedAt || '-' }}</div>
+          <div class="energy-bill-link">
+            <span>电费账单：</span>
+            <a @click="openBill">{{ record.station }}节能电费账单</a>
+          </div>
         </div>
-      </div>
-      <div v-if="record" ref="documentRef" class="energy-detail-document">
-        <EnergyDocument :record="record" />
-      </div>
-      <Empty v-else description="未找到用电量确认单" />
+        <div ref="documentRef" class="energy-detail-document">
+          <EnergyDocument :record="record" />
+        </div>
+      </template>
+      <Empty v-else-if="!loading" description="未找到用电量确认单" />
     </div>
   </Page>
 </template>
@@ -179,4 +190,5 @@ async function downloadPdf() {
 .energy-bill-link a {
   color: #1677ff;
   cursor: pointer;
-}</style>
+}
+</style>

@@ -8,7 +8,7 @@ import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 import { Button, RangePicker, Select } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import { getHistoryDev, getHistoryGaugeTable } from '#/api/oam/powerstation/monitor';
+import { getHistoryDev, getHistoryGaugeTable, flattenHistorySeries } from '#/api/oam/powerstation/monitor';
 import { $t } from '#/locales';
 
 defineOptions({ name: 'DeviceMonitorHistory' });
@@ -85,7 +85,7 @@ async function load() {
     props.deviceType === 'gauge'
       ? await getHistoryGaugeTable(body)
       : await getHistoryDev(body);
-  const points = data ?? [];
+  const points = flattenHistorySeries(data);
   renderEcharts({
     dataZoom: [{ type: 'slider' }],
     grid: { bottom: 60, left: 60, right: 30, top: 30 },

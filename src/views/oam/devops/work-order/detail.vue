@@ -8,13 +8,29 @@ import { Page } from '@vben/common-ui';
 
 import { Button, Descriptions, DescriptionsItem, message, Tag } from 'ant-design-vue';
 
-import { auditWorkOrder, getWorkOrderDetail } from '#/api/oam/devops';
+import { auditInspectionOrder, getWorkOrderDetail } from '#/api/oam/devops';
 import { $t } from '#/locales';
 
 defineOptions({ name: 'DevOpsWorkOrderDetail' });
 
 const route = useRoute();
 const router = useRouter();
+
+/** 路由 → 工单类型（详情接口按类型区分） */
+const ROUTE_WORK_ORDER_TYPE: Record<string, string> = {
+  DevOpsWorkOrderAlarmDetail: 'ALARM_LOSS_ORDER',
+  DevOpsWorkOrderInspectionDetail: 'INSPECTION_ORDER',
+  DevOpsWorkOrderStringAudit: 'STRING_UPHOLD_ORDER',
+};
+
+const workOrderType = computed(
+  () =>
+    String(
+      route.query.workOrderType ??
+        ROUTE_WORK_ORDER_TYPE[String(route.name ?? '')] ??
+        'INSPECTION_ORDER',
+    ),
+);
 
 const detail = ref<DevOpsApi.WorkOrderRow | null>(null);
 const auditing = ref(false);
@@ -43,7 +59,10 @@ const typeColor: Record<string, string> = {
 };
 
 async function load() {
-  const row = await getWorkOrderDetail(String(route.params.id ?? ''));
+  const row = await getWorkOrderDetail(
+    String(route.params.id ?? ''),
+    workOrderType.value,
+  );
   if (!row || !row.id) {
     message.error($t('devops.workOrderForm.loadFail'));
     router.back();
@@ -52,13 +71,13 @@ async function load() {
   detail.value = row;
 }
 
-async function handleAudit(audit: 'Pass' | 'Reject') {
+async function handleAudit(audit: 'NOT_PASS' | 'PASS') {
   if (!detail.value) {
     return;
   }
   auditing.value = true;
   try {
-    await auditWorkOrder({ audit, id: detail.value.id });
+    await auditInspectionOrder({ audit, id: detail.value.id });
     message.success($t('devops.workOrderForm.auditSuccess'));
     await load();
   } finally {
@@ -115,7 +134,11 @@ onMounted(load);
           {{ detail?.createPerson ?? '-' }}
         </DescriptionsItem>
         <DescriptionsItem :label="$t('devops.workOrderForm.workOrderAudit')">
-          {{ $t(`devops.enum.audit.${detail?.workOrderAudit ?? 'NotAudit'}`) }}
+          {{
+            detail?.workOrderAudit
+              ? $t(`devops.enum.audit.${detail.workOrderAudit}`)
+              : '-'
+          }}
         </DescriptionsItem>
         <DescriptionsItem
           :label="$t('devops.workOrderForm.description')"
@@ -130,7 +153,7 @@ onMounted(load);
           <Button
             :loading="auditing"
             type="primary"
-            @click="handleAudit('Pass')"
+            @click="handleAudit('PASS')"
           >
             {{ $t('devops.workOrderForm.approve') }}
           </Button>
@@ -138,7 +161,7 @@ onMounted(load);
             :loading="auditing"
             class="ml-2"
             danger
-            @click="handleAudit('Reject')"
+            @click="handleAudit('NOT_PASS')"
           >
             {{ $t('devops.workOrderForm.reject') }}
           </Button>

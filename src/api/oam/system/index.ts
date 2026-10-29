@@ -111,6 +111,8 @@ export namespace SystemApi {
     fullName?: string;
     pageSize: number;
     phone?: string;
+    /** 原站按 roleId 过滤，roleName 仅作前端展示，接口会忽略 */
+    roleId?: string;
     roleName?: string;
     siteUuid?: string;
     state?: string;
@@ -286,14 +288,13 @@ export namespace SystemApi {
   }
 }
 
-/** 分页查询结算组织列表（返回原始 body，保留 total） */
+/** 分页查询结算组织列表（返回原始 body，保留 total；原站为 GET，POST 会 405） */
 export async function getSettlementOrganPage(
   params: SystemApi.SettlementOrganPageParams,
 ) {
-  return requestClient.post<SystemApi.SettlementOrganPageBody>(
+  return requestClient.get<SystemApi.SettlementOrganPageBody>(
     SETTLEMENT_ORGAN_URL,
-    params,
-    { responseReturn: 'body' },
+    { params, responseReturn: 'body' },
   );
 }
 
@@ -313,63 +314,82 @@ export async function deleteSettlementOrgan(code: string) {
 }
 
 /** 分页查询账号列表（返回原始 body，保留 total） */
+/** 原站 selectAccount 必须带 roleId，否则恒返回 0 条；这里做一次角色解析与缓存 */
+let accountRoleCache: Array<{ id: string; name: string }> | null = null;
+async function resolveAccountRoleId(roleId?: string, roleName?: string) {
+  if (roleId) {
+    return roleId;
+  }
+  if (!accountRoleCache) {
+    const roles =
+      (await requestClient.get<Array<{ id: string; name: string }>>(
+        '/aofei-system/accountManager/selectAllRole',
+      )) ?? [];
+    accountRoleCache = roles.map((item) => ({ id: item.id, name: item.name }));
+  }
+  if (roleName) {
+    return accountRoleCache.find((item) => item.name === roleName)?.id;
+  }
+  // 默认取第一个角色，避免页面进来一片空白
+  return accountRoleCache[0]?.id;
+}
+
 export async function getAccountPage(
   params: SystemApi.AccountPageParams,
 ) {
-  return requestClient.post<SystemApi.AccountPageBody>(
-    ACCOUNT_URL,
-    params,
-    { responseReturn: 'body' },
-  );
-}
-
-/** 分页查询角色列表（返回原始 body，保留 total） */
-export async function getRolePage(params: SystemApi.RolePageParams) {
-  return requestClient.post<SystemApi.RolePageBody>(ROLE_URL, params, {
+  // 原站：GET + query（POST 会 405），且 roleId 必填
+  const { roleId, roleName, ...rest } = params;
+  const resolvedRoleId = await resolveAccountRoleId(roleId, roleName);
+  return requestClient.get<SystemApi.AccountPageBody>(ACCOUNT_URL, {
+    params: { ...rest, roleId: resolvedRoleId },
     responseReturn: 'body',
   });
 }
 
-/** 分页查询操作日志列表（返回原始 body，保留 total） */
+/** 分页查询角色列表（返回原始 body，保留 total；原站为 GET） */
+export async function getRolePage(params: SystemApi.RolePageParams) {
+  return requestClient.get<SystemApi.RolePageBody>(ROLE_URL, {
+    params,
+    responseReturn: 'body',
+  });
+}
+
+/** 分页查询操作日志列表（返回原始 body，保留 total；原站为 GET） */
 export async function getActionLogPage(
   params: SystemApi.ActionLogPageParams,
 ) {
-  return requestClient.post<SystemApi.ActionLogPageBody>(
-    ACTION_LOG_URL,
+  return requestClient.get<SystemApi.ActionLogPageBody>(ACTION_LOG_URL, {
     params,
-    { responseReturn: 'body' },
-  );
+    responseReturn: 'body',
+  });
 }
 
-/** 分页查询登录日志列表（返回原始 body，保留 total） */
+/** 分页查询登录日志列表（返回原始 body，保留 total；原站为 GET） */
 export async function getLoginLogPage(
   params: SystemApi.LoginLogPageParams,
 ) {
-  return requestClient.post<SystemApi.LoginLogPageBody>(
-    LOGIN_LOG_URL,
+  return requestClient.get<SystemApi.LoginLogPageBody>(LOGIN_LOG_URL, {
     params,
-    { responseReturn: 'body' },
-  );
+    responseReturn: 'body',
+  });
 }
 
-/** 分页查询字典列表（返回原始 body，保留 total） */
+/** 分页查询字典列表（返回原始 body，保留 total；原站为 GET） */
 export async function getDictKeyPage(params: SystemApi.DictKeyPageParams) {
-  return requestClient.post<SystemApi.DictKeyPageBody>(
-    DICT_KEY_URL,
+  return requestClient.get<SystemApi.DictKeyPageBody>(DICT_KEY_URL, {
     params,
-    { responseReturn: 'body' },
-  );
+    responseReturn: 'body',
+  });
 }
 
-/** 分页查询字典数据列表（返回原始 body，保留 total） */
+/** 分页查询字典数据列表（返回原始 body，保留 total；原站为 GET） */
 export async function getDictValuePage(
   params: SystemApi.DictValuePageParams,
 ) {
-  return requestClient.post<SystemApi.DictValuePageBody>(
-    DICT_VALUE_URL,
+  return requestClient.get<SystemApi.DictValuePageBody>(DICT_VALUE_URL, {
     params,
-    { responseReturn: 'body' },
-  );
+    responseReturn: 'body',
+  });
 }
 
 /** 角色详情 */

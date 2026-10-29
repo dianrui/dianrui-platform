@@ -48,6 +48,11 @@ const treeLoading = ref(false);
 const loading = ref(false);
 const siteNameMap = ref<Record<string, string>>({});
 const seriesData = ref<StatisticApi.CurvePoint[][]>([]);
+/** 图表无曲线时的占位文案 */
+const emptyText = ref('请选择电站后点击查询');
+
+/** 单个电站一次请求；后端 10 个电站会超过 60s 网关超时，故按电站拆并发请求 */
+const CURVE_CONCURRENCY = 3;
 
 const PALETTE = [
   '#5B8FF9',
@@ -150,10 +155,55 @@ function today() {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
+function buildChartOption(series: any[], labels: string[]) {
+  const isEmpty = series.length === 0;
+  const option: any = {
+    color: PALETTE,
+    grid: { bottom: 40, containLabel: true, left: 8, right: 28, top: 64 },
+    legend: {
+      icon: 'roundRect',
+      itemHeight: 4,
+      itemWidth: 16,
+      left: 0,
+      show: !isEmpty,
+      top: 8,
+      type: 'scroll',
+    },
+    series,
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      axisLabel: { color: '#999', fontSize: 11, hideOverlap: true },
+      axisLine: { lineStyle: { color: '#d1d1d1' } },
+      boundaryGap: false,
+      data: labels,
+      type: 'category',
+    },
+    yAxis: {
+      axisLabel: { color: '#999' },
+      axisLine: { lineStyle: { color: '#d1d1d1', width: 2 }, show: true },
+      name: 'kWh',
+      nameGap: 14,
+      nameTextStyle: { align: 'left', color: '#666' },
+      splitLine: { lineStyle: { color: '#f0f0f0' } },
+      type: 'value',
+    },
+  };
+  // 无曲线时保留坐标轴，并在图表中央给出明确提示，避免整块空白
+  if (isEmpty) {
+    option.title = {
+      left: 'center',
+      text: emptyText.value,
+      textStyle: { color: '#999', fontSize: 14, fontWeight: 'normal' },
+      top: 'middle',
+    };
+  }
+  return option;
+}
+
 async function renderChart() {
   const list = seriesData.value;
   if (list.length === 0) {
-    await renderEcharts({ series: [] });
+    await renderEcharts(buildChartOption([], []));
     return;
   }
   const times = [
@@ -184,37 +234,55 @@ async function renderChart() {
     };
   });
 
-  const option: any = {
-    color: PALETTE,
-    grid: { bottom: 40, containLabel: true, left: 8, right: 28, top: 64 },
-    legend: {
-      icon: 'roundRect',
-      itemHeight: 4,
-      itemWidth: 16,
-      left: 0,
-      top: 8,
-      type: 'scroll',
-    },
-    series,
-    tooltip: { trigger: 'axis' },
-    xAxis: {
-      axisLabel: { color: '#999', fontSize: 11, hideOverlap: true },
-      axisLine: { lineStyle: { color: '#d1d1d1' } },
-      boundaryGap: false,
-      data: labels,
-      type: 'category',
-    },
-    yAxis: {
-      axisLabel: { color: '#999' },
-      axisLine: { lineStyle: { color: '#d1d1d1', width: 2 }, show: true },
-      name: 'kWh',
-      nameGap: 14,
-      nameTextStyle: { color: '#666' },
-      splitLine: { lineStyle: { color: '#f0f0f0' } },
-      type: 'value',
-    },
+  await renderEcharts(buildChartOption(series, labels));
+}
+
+/**
+ * 按电站逐个请求（并发 3），避免一次提交 10 个电站触发网关 60s 超时。
+ * 返回按勾选顺序排列的非空曲线，并统计请求失败的电站数。
+ */
+async function fetchCurveByStation(uuids: string[], date: string) {
+  const slots: StatisticApi.CurvePoint[][] = Array.from({
+    length: uuids.length,
+  });
+  const queue = uuids.map((uuid, index) => ({ index, uuid }));
+  let failed = 0;
+
+  const worker = async () => {
+    for (;;) {
+      const task = queue.shift();
+      if (!task) {
+        return;
+      }
+      try {
+        const groups =
+          (await getGenerationCurve({
+            date,
+            powerStationUuids: [task.uuid],
+          })) ?? [];
+        const points = groups.find(
+          (group) => Array.isArray(group) && group.length > 0,
+        );
+        if (points) {
+          slots[task.index] = [...points].sort((a, b) => a.time - b.time);
+        }
+      } catch {
+        failed += 1;
+      }
+    }
   };
-  await renderEcharts(option);
+
+  await Promise.all(
+    Array.from({ length: Math.min(CURVE_CONCURRENCY, uuids.length) }, worker),
+  );
+
+  return {
+    failed,
+    groups: slots.filter(
+      (group): group is StatisticApi.CurvePoint[] =>
+        Array.isArray(group) && group.length > 0,
+    ),
+  };
 }
 
 async function handleQuery() {
@@ -224,18 +292,43 @@ async function handleQuery() {
   }
   loading.value = true;
   try {
-    const data =
-      (await getGenerationCurve({
-        date: selectedDate.value || today(),
-        powerStationUuids: checkedKeys.value,
-      })) ?? [];
-    const merged = data
-      .filter((points) => Array.isArray(points) && points.length > 0)
-      .map((points) => [...points].sort((a, b) => a.time - b.time));
-    seriesData.value = merged;
+    const uuids = [...new Set(checkedKeys.value)];
+    const { failed, groups } = await fetchCurveByStation(
+      uuids,
+      selectedDate.value || today(),
+    );
+    // 后端对无发电记录的电站会返回 365 个 0，直接画出来是一条 0 线，按无数据处理
+    const withValue = groups.filter((points) =>
+      points.some((point) => Number(point.value) !== 0),
+    );
+    const emptyCount = groups.length - withValue.length;
+
+    if (withValue.length === 0) {
+      seriesData.value = [];
+      emptyText.value =
+        groups.length === 0 && failed > 0
+          ? '查询失败，请稍后重试'
+          : '未查询到发电数据';
+      await renderChart();
+      if (groups.length > 0) {
+        message.warning('未查询到发电数据');
+      }
+      return;
+    }
+
+    seriesData.value = withValue;
+    emptyText.value = '';
     await renderChart();
-    if (merged.length === 0) {
-      message.warning('未查询到发电数据');
+
+    const notes: string[] = [];
+    if (emptyCount > 0) {
+      notes.push(`${emptyCount} 个电站无发电数据`);
+    }
+    if (failed > 0) {
+      notes.push(`${failed} 个电站查询失败`);
+    }
+    if (notes.length > 0) {
+      message.warning(`${notes.join('，')}，其余已展示`);
     }
   } finally {
     loading.value = false;
@@ -246,18 +339,24 @@ async function handleReset() {
   checkedKeys.value = [];
   selectedDate.value = undefined;
   seriesData.value = [];
+  emptyText.value = '请选择电站后点击查询';
   await renderChart();
 }
 
 onMounted(async () => {
-  const provinces = (await getStationNumberByProvince()) ?? [];
-  treeData.value = provinces
-    .filter((item) => item.stationNumber)
-    .map((item) => ({
-      checkable: false,
-      key: item.province,
-      title: `${item.province} ${item.stationNumber}`,
-    }));
+  try {
+    const provinces = (await getStationNumberByProvince()) ?? [];
+    treeData.value = provinces
+      .filter((item) => item.stationNumber)
+      .map((item) => ({
+        checkable: false,
+        key: item.province,
+        title: `${item.province} ${item.stationNumber}`,
+      }));
+  } catch {
+    treeData.value = [];
+    emptyText.value = '省份数据加载失败，请刷新重试';
+  }
   await renderChart();
 });
 </script>

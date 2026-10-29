@@ -20,7 +20,7 @@ import {
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import { stationOptions } from '../mock/common';
+import { powerGenerationGetPowerGenerationHistory, powerStationPage } from '#/api/charging';
 import PowerTable from './power-table.vue';
 
 defineOptions({ name: 'StatisticalPowerGeneration' });
@@ -36,27 +36,6 @@ interface GenerationRow {
   values: number[];
 }
 
-/** 线上证据：2026-10-26 山西和利科技印务有限责任公司 24 小时发电量，合计 1160 kWh */
-const DEFAULT_STATION = '山西和利科技印务有限责任公司';
-const EVIDENCE_DATE = '2026-10-26';
-const EVIDENCE_HOURLY = [
-  0, 0, 0, 0, 0, 0, 0, 7.6, 28.5, 77.4, 173.1, 219.7, 220, 188.2, 148.3, 67.4,
-  25.7, 3.8, 0.3, 0, 0, 0, 0, 0,
-];
-
-/** 月视图：2026-10 每日发电量，26 日与日视图一致（1160） */
-const OCTOBER_DAILY = [
-  1042.6, 1185.4, 962.3, 1210.8, 1108.2, 736.5, 1284.1, 1196.7, 1023.9, 1105.6,
-  856.2, 1247.3, 1173.8, 998.4, 1130.7, 1215.2, 1088.9, 932.6, 1266.4, 1172.5,
-  1054.3, 1097.8, 1181.6, 902.4, 1145.2, 1160, 1228.7, 1076.1, 1148.3, 986.5,
-  1094.2,
-];
-
-/** 年视图：2026 年 1—9 月发电量，10 月取月视图合计，11、12 月尚未产生数据 */
-const YEAR_MONTHLY_BASE = [
-  18_640.5, 20_118.3, 24_682.7, 27_150.4, 29_864.2, 28_316.9, 31_205.6, 30_648.1,
-  26_974.8,
-];
 
 const UNIT_OPTIONS: { label: string; value: Unit }[] = [
   { label: '日', value: 'day' },
@@ -64,18 +43,19 @@ const UNIT_OPTIONS: { label: string; value: Unit }[] = [
   { label: '年', value: 'year' },
 ];
 
-/** 线上证据中的电站不在共享 mock 电站列表里，这里补齐并去重 */
-const STATION_OPTIONS = [
-  { label: DEFAULT_STATION, value: DEFAULT_STATION },
-  ...stationOptions.filter((item) => item.value !== DEFAULT_STATION),
-];
+/** 真实电站下拉（接口加载后填充） */
+const stations = ref<Array<{ label: string; value: string }>>([]);
+const STATION_OPTIONS = computed(() => stations.value);
 
-const station = ref<string | undefined>(DEFAULT_STATION);
-const unit = ref<Unit>('day');
+/** 真实接口返回的统计行 */
+const apiRow = ref<GenerationRow | null>(null);
+
+const station = ref<string | undefined>();
+const unit = ref<Unit>('month');
 const range = ref<any>();
 
-const appliedStation = ref<string | undefined>(DEFAULT_STATION);
-const appliedUnit = ref<Unit>('day');
+const appliedStation = ref<string | undefined>();
+const appliedUnit = ref<Unit>('month');
 const appliedRange = ref<any>();
 
 const loading = ref(false);
@@ -96,7 +76,6 @@ function sumKwh(values: number[]) {
   return toKwh(values.reduce((total, item) => total + item, 0));
 }
 
-const OCTOBER_TOTAL = sumKwh(OCTOBER_DAILY);
 
 function categoryLabels(target: Unit): string[] {
   if (target === 'month') {
@@ -108,65 +87,77 @@ function categoryLabels(target: Unit): string[] {
   return Array.from({ length: 24 }, (_, index) => `${index}时`);
 }
 
-function buildValues(target: Unit): number[] {
-  if (target === 'month') {
-    return [...OCTOBER_DAILY];
-  }
-  if (target === 'year') {
-    // 11、12 月没有发电数据，按 0 展示（表格中会显示为浅灰）
-    return [...YEAR_MONTHLY_BASE, OCTOBER_TOTAL, 0, 0];
-  }
-  return [...EVIDENCE_HOURLY];
-}
 
-/** 当前单位对应的统计周期，用于判断日期范围是否命中 */
-function periodOf(target: Unit) {
-  if (target === 'month') {
-    return {
-      end: dayjs('2026-10-31'),
-      label: '2026-10',
-      start: dayjs('2026-10-01'),
-    };
-  }
-  if (target === 'year') {
-    return {
-      end: dayjs('2026-12-31'),
-      label: '2026',
-      start: dayjs('2026-01-01'),
-    };
-  }
-  return {
-    end: dayjs(EVIDENCE_DATE),
-    label: EVIDENCE_DATE,
-    start: dayjs(EVIDENCE_DATE),
-  };
-}
+const rows = computed<GenerationRow[]>(() =>
+  apiRow.value ? [apiRow.value] : [],
+);
 
-const rows = computed<GenerationRow[]>(() => {
-  const period = periodOf(appliedUnit.value);
+/** 将已选日期范围格式化为接口需要的粒度 */
+function dateTimeOf(target: Unit) {
   const selected = appliedRange.value;
+  const base = Array.isArray(selected) && selected[0] ? dayjs(selected[0]) : dayjs();
+  if (target === 'year') return base.format('YYYY');
+  if (target === 'month') return base.format('YYYY-MM');
+  return base.format('YYYY-MM-DD');
+}
 
-  if (Array.isArray(selected) && selected[0] && selected[1]) {
-    const start = dayjs(selected[0]).startOf('day');
-    const end = dayjs(selected[1]).endOf('day');
-    const outside =
-      end.isBefore(period.start, 'day') || start.isAfter(period.end, 'day');
-    if (outside) {
-      return [];
-    }
+function stationNameOf(uuid: string | undefined) {
+  return stations.value.find((item) => item.value === uuid)?.label ?? '';
+}
+
+/** 拉取真实发电量统计 */
+async function fetchGeneration() {
+  const uuid = appliedStation.value;
+  if (!uuid) {
+    apiRow.value = null;
+    return;
   }
-
-  const values = buildValues(appliedUnit.value);
-  return [
-    {
+  loading.value = true;
+  try {
+    const dateTime = dateTimeOf(appliedUnit.value);
+    const data: any = await powerGenerationGetPowerGenerationHistory({
+      dateTime,
+      granularity: appliedUnit.value,
+      powerstationuuid: uuid,
+    });
+    const items: any[] = Array.isArray(data?.itemList) ? data.itemList : [];
+    if (items.length === 0) {
+      apiRow.value = null;
+      return;
+    }
+    const values = items.map((item) => Number(item?.powerGeneration ?? 0));
+    apiRow.value = {
       id: 1,
-      period: period.label,
-      station: appliedStation.value || DEFAULT_STATION,
+      period: dateTime,
+      station: stationNameOf(uuid),
       total: sumKwh(values),
       values,
-    },
-  ];
-});
+    };
+  } catch {
+    apiRow.value = null;
+  } finally {
+    loading.value = false;
+  }
+}
+
+/** 加载真实电站下拉 */
+async function loadStations() {
+  try {
+    const envelope: any = await powerStationPage(
+      { current: 1, pageSize: 1000 },
+      { responseReturn: 'body' },
+    );
+    const list: any[] = Array.isArray(envelope?.data) ? envelope.data : [];
+    stations.value = list
+      .map((item) => ({ label: item?.name ?? '', value: item?.uuid ?? '' }))
+      .filter((item) => item.label && item.value);
+  } catch {
+    stations.value = [];
+  }
+  const first = stations.value[0]?.value;
+  if (!station.value) station.value = first;
+  if (!appliedStation.value) appliedStation.value = first;
+}
 
 const row = computed<GenerationRow | undefined>(() => rows.value[0]);
 
@@ -174,7 +165,19 @@ const hasData = computed(() => Boolean(row.value));
 
 const totalText = computed(() => formatKwh(row.value?.total ?? 0));
 
-const labels = computed(() => categoryLabels(appliedUnit.value));
+const labels = computed(() => {
+  const values = row.value?.values ?? [];
+  if (values.length === 0) {
+    return categoryLabels(appliedUnit.value);
+  }
+  if (appliedUnit.value === 'year') {
+    return values.map((_, index) => `${index + 1}月`);
+  }
+  if (appliedUnit.value === 'month') {
+    return values.map((_, index) => `${index + 1}日`);
+  }
+  return values.map((_, index) => `${index}时`);
+});
 
 const columns = computed<TableColumnsType>(() => {
   const valueColumns = labels.value.map((label, index) => ({
@@ -335,37 +338,40 @@ watch(unit, (next, previous) => {
   appliedRange.value = undefined;
   appliedUnit.value = next;
   currentPage.value = 1;
+  fetchGeneration();
 });
 
 watch(chartOption, (option) => renderEcharts(option));
 
-onMounted(() => renderEcharts(chartOption.value));
+onMounted(async () => {
+  renderEcharts(chartOption.value);
+  await loadStations();
+  await fetchGeneration();
+  renderEcharts(chartOption.value);
+});
 
-function handleQuery() {
-  loading.value = true;
+async function handleQuery() {
   appliedStation.value = station.value;
   appliedRange.value = range.value;
   appliedUnit.value = unit.value;
   currentPage.value = 1;
-
-  window.setTimeout(() => {
-    loading.value = false;
-    message.success(
-      rows.value.length > 0
-        ? `查询完成，共 ${rows.value.length} 条`
-        : '查询完成，暂无数据',
-    );
-  }, 320);
+  await fetchGeneration();
+  message.success(
+    rows.value.length > 0
+      ? `查询完成，共 ${rows.value.length} 条`
+      : '查询完成，暂无数据',
+  );
 }
 
-function handleReset() {
-  station.value = DEFAULT_STATION;
-  unit.value = 'day';
+async function handleReset() {
+  station.value = stations.value[0]?.value;
+  unit.value = 'month';
   range.value = undefined;
-  appliedStation.value = DEFAULT_STATION;
-  appliedUnit.value = 'day';
+  appliedStation.value = stations.value[0]?.value;
+  appliedUnit.value = 'month';
   appliedRange.value = undefined;
   currentPage.value = 1;
+  await fetchGeneration();
   message.success('已重置查询条件');
 }
 </script>
@@ -677,3 +683,5 @@ function handleReset() {
   }
 }
 </style>
+
+

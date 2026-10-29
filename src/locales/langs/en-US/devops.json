@@ -69,15 +69,12 @@
     "state": {
       "Unstarted": "Not Started",
       "Processing": "Processing",
-      "PendingAudit": "Pending Acceptance",
-      "Complete": "Completed",
-      "Pass": "Passed",
-      "Notpass": "Not Passed"
+      "Complete": "Completed"
     },
     "audit": {
-      "Pass": "Passed",
-      "NotAudit": "Not Audited",
-      "NotPass": "Rejected"
+      "PASS": "Passed",
+      "NOT_PASS": "Not Passed",
+      "PENDING_AUDIT": "Pending Audit"
     }
   },
   "timeline": {

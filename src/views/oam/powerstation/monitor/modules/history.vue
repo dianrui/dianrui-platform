@@ -39,89 +39,144 @@ const props = defineProps<{
 
 const RangePicker = DatePicker.RangePicker;
 
+/** 多曲线配色：AntV / G2Plot 默认色板，与原站图表一致 */
+const SERIES_COLORS = [
+  '#5B8FF9',
+  '#5AD8A6',
+  '#5D7092',
+  '#F6BD16',
+  '#E8684A',
+  '#6DC8EC',
+  '#9270CA',
+  '#FF9D4D',
+  '#269A99',
+  '#FF99C3',
+];
+
+/** 多曲线表格的列宽（时间列 + 每条曲线一列） */
+const TIME_COLUMN_WIDTH = 190;
+const SERIES_COLUMN_WIDTH = 120;
+
 const metrics = computed<MetricDef[]>(() =>
   props.deviceType === 'gauge' ? GAUGE_METRICS : INVERTER_METRICS,
 );
 
 const activeMetric = ref<string>(metrics.value[0]?.key ?? '');
-const activeMetricDef = computed(
-  () => metrics.value.find((m) => m.key === activeMetric.value) ?? metrics.value[0],
-);
-
-const isGeneration = computed(
-  () => props.deviceType === 'inverter' && activeMetric.value === 'GENERATION',
-);
 
 const range = ref<[any, any]>([dayjs().subtract(1, 'day'), dayjs()]);
 const loading = ref(false);
-const points = ref<MonitorApi.HistoryPoint[]>([]);
+/** 接口按 category 返回，可能是多条曲线（如直流电压 1~30） */
+const series = ref<MonitorApi.HistorySeries[]>([]);
 const page = ref(1);
 const pageSize = ref(10);
 const density = ref<DensityKey>('middle');
-const showTimeColumn = ref(true);
-const showValueColumn = ref(true);
+/** 列设置里被隐藏的列：time 或某个 category */
+const hiddenColumns = ref<string[]>([]);
 
 const chartRef = ref<EchartsUIType>();
 const { renderEcharts } = useEcharts(chartRef);
 
-const valueColumns = computed(() => {
-  if (isGeneration.value) {
-    return [
-      { key: 'total', title: '累计发电量' },
-      { key: 'daily', title: '当日发电量' },
-    ];
-  }
-  return [{ key: 'value', title: activeMetricDef.value?.label ?? '' }];
-});
+const categories = computed(() =>
+  series.value.map((item) => item.category).filter(Boolean),
+);
+
+/** 曲线过多时表格改为横向滚动，避免把表头挤成竖排文字 */
+const wideTable = computed(() => categories.value.length > 2);
+
+const visibleCategories = computed(() =>
+  categories.value.filter((item) => !hiddenColumns.value.includes(item)),
+);
+
+const valueColumns = computed(() =>
+  visibleCategories.value.map((category) => ({
+    dataIndex: category,
+    key: category,
+    title: category,
+    width: wideTable.value ? SERIES_COLUMN_WIDTH : undefined,
+  })),
+);
 
 const columns = computed(() => {
   const list: Array<Record<string, any>> = [];
-  const valueTotal = valueColumns.value.length;
-  if (showTimeColumn.value) {
-    const visibleValues = showValueColumn.value ? valueTotal : 0;
-    const timePercent = visibleValues === 0 ? 100 : visibleValues === 1 ? 45 : 32;
+  const showTime = !hiddenColumns.value.includes('time');
+  const visibleValues = valueColumns.value.length;
+  if (showTime) {
     list.push({
+      align: 'center',
       dataIndex: 'time',
       key: 'time',
       title: '时间',
-      width: `${timePercent}%`,
+      width: wideTable.value
+        ? TIME_COLUMN_WIDTH
+        : visibleValues === 0
+          ? '100%'
+          : visibleValues === 1
+            ? '45%'
+            : '47%',
     });
   }
   const valuePercent =
-    valueColumns.value.length === 1
-      ? showTimeColumn.value
-        ? 55
-        : 100
-      : (showTimeColumn.value ? 68 : 100) / valueColumns.value.length;
+    visibleValues === 0
+      ? 0
+      : visibleValues === 1
+        ? showTime
+          ? 55
+          : 100
+        : (showTime ? 53 : 100) / visibleValues;
   for (const column of valueColumns.value) {
-    if (!showValueColumn.value) {
-      continue;
-    }
     list.push({
-      align: 'center',
-      dataIndex: column.key,
-      key: column.key,
-      title: column.title,
-      width: `${valuePercent}%`,
+      ...column,
+      width: wideTable.value ? SERIES_COLUMN_WIDTH : `${valuePercent}%`,
     });
   }
   return list;
 });
 
-const rows = computed(() =>
-  points.value.map((point, index) => ({
-    daily: point.daily ?? '-',
-    key: `${point.time}-${index}`,
-    time: point.time,
-    total: point.total ?? point.value,
-    value: point.value,
-  })),
-);
+const scrollWidth = computed(() => {
+  if (!wideTable.value) {
+    return;
+  }
+  return columns.value.reduce(
+    (total, column) =>
+      total + (typeof column.width === 'number' ? column.width : 0),
+    0,
+  );
+});
+
+/** 表格行：时间 + 每条曲线一个字段 */
+interface HistoryRow {
+  key: string;
+  time: string;
+  [key: string]: any;
+}
+
+/** 按时间把多条曲线合并成表格行 */
+const rows = computed<HistoryRow[]>(() => {
+  const map = new Map<string, HistoryRow>();
+  for (const item of series.value) {
+    for (const point of item?.echartVOList ?? []) {
+      if (!point?.time) {
+        continue;
+      }
+      let row = map.get(point.time);
+      if (!row) {
+        row = { key: point.time, time: point.time };
+        map.set(point.time, row);
+      }
+      row[item.category] = point.data;
+    }
+  }
+  return [...map.values()].sort((a, b) =>
+    a.time < b.time ? -1 : a.time > b.time ? 1 : 0,
+  );
+});
 
 const pagedRows = computed(() => {
   const start = (page.value - 1) * pageSize.value;
   return rows.value.slice(start, start + pageSize.value);
-});const pagination = computed(() => ({
+});
+
+const pagination = computed(() => ({
   current: page.value,
   pageSize: pageSize.value,
   pageSizeOptions: ['10', '20', '50', '100'],
@@ -137,11 +192,12 @@ const pagedRows = computed(() => {
 
 function requestRange() {
   const [start, end] = range.value ?? [];
-  const isDefaultWindow = !start || !end;
-  if (isDefaultWindow) {
+  if (!start || !end) {
+    // 与原站一致：未选日期时取「昨天此刻往前 1 小时」开始的 24 小时
+    const from = dayjs().subtract(1, 'day').add(1, 'hour').startOf('hour');
     return {
-      endTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
-      startTime: dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm:ss'),
+      endTime: from.add(1, 'day').format('YYYY-MM-DD HH:00:00'),
+      startTime: from.format('YYYY-MM-DD HH:00:00'),
     };
   }
   return {
@@ -151,36 +207,22 @@ function requestRange() {
 }
 
 function renderChart() {
-  const times = points.value.map((point) => point.time);
-  const series: any[] = isGeneration.value
-    ? [
-        {
-          data: points.value.map((p) => p.total ?? p.value),
-          name: '累计发电量',
-          showSymbol: false,
-          smooth: false,
-          type: 'line',
-        },
-        {
-          data: points.value.map((p) => p.daily ?? 0),
-          name: '当日发电量',
-          showSymbol: false,
-          smooth: false,
-          type: 'line',
-        },
-      ]
-    : [
-        {
-          data: points.value.map((p) => p.value),
-          name: activeMetricDef.value?.label ?? '',
-          showSymbol: false,
-          smooth: false,
-          type: 'line',
-        },
-      ];
+  const names = visibleCategories.value;
+  const times = rows.value.map((row) => row.time);
+
+  const chartSeries: any[] = names.map((name) => ({
+    connectNulls: false,
+    data: rows.value.map((row) =>
+      row[name] === undefined ? null : Number(row[name]),
+    ),
+    name,
+    showSymbol: false,
+    smooth: false,
+    type: 'line',
+  }));
 
   renderEcharts({
-    color: ['#1890ff', '#52c41a'],
+    color: SERIES_COLORS,
     dataZoom: [
       { type: 'inside' },
       {
@@ -191,29 +233,31 @@ function renderChart() {
           areaStyle: { color: '#ededed' },
           lineStyle: { opacity: 0 },
         },
-        fillerColor: 'rgba(24, 144, 255, 0.12)',
+        fillerColor: 'rgba(91, 143, 249, 0.12)',
         handleStyle: { borderColor: '#d9d9d9', color: '#fff' },
         height: 12,
         moveHandleSize: 3,
         moveHandleStyle: { color: '#d9d9d9' },
         selectedDataBackground: {
-          areaStyle: { color: 'rgba(24, 144, 255, 0.12)' },
+          areaStyle: { color: 'rgba(91, 143, 249, 0.12)' },
           lineStyle: { opacity: 0 },
         },
         showDetail: false,
         type: 'slider',
       },
     ],
-    grid: { bottom: 48, containLabel: true, left: 16, right: 24, top: 46 },
+    grid: { bottom: 48, containLabel: true, left: 48, right: 40, top: 46 },
     legend: {
-      data: series.map((s) => s.name),
-      icon: 'rect',
+      data: names,
+      icon: 'roundRect',
       itemHeight: 2,
+      itemGap: 12,
       itemWidth: 14,
       left: 6,
       top: 6,
+      type: 'scroll',
     },
-    series,
+    series: chartSeries,
     tooltip: { trigger: 'axis' },
     xAxis: {
       axisLabel: { hideOverlap: true },
@@ -228,10 +272,13 @@ function renderChart() {
   });
 }
 
+let requestSeq = 0;
+
 async function load() {
-  if (!props.sn) {
+  if (!props.sn || !activeMetric.value) {
     return;
   }
+  const seq = ++requestSeq;
   loading.value = true;
   try {
     const body = {
@@ -243,16 +290,35 @@ async function load() {
       props.deviceType === 'gauge'
         ? await getHistoryGaugeTable(body)
         : await getHistoryDev(body);
-    points.value = data ?? [];
+    if (seq !== requestSeq) {
+      return;
+    }
+    series.value = Array.isArray(data) ? data : [];
     page.value = 1;
+    // 切换指标后曲线名会变，清掉不存在的隐藏列
+    hiddenColumns.value = hiddenColumns.value.filter(
+      (item) => item === 'time' || categories.value.includes(item),
+    );
     renderChart();
+  } catch {
+    if (seq === requestSeq) {
+      series.value = [];
+      renderChart();
+    }
   } finally {
-    loading.value = false;
+    if (seq === requestSeq) {
+      loading.value = false;
+    }
   }
 }
 
 function resetRange() {
   range.value = [dayjs().subtract(1, 'day'), dayjs()];
+}
+
+/** 原站不允许选择未来日期 */
+function disabledDate(current: any) {
+  return current ? current > dayjs().endOf('day') : false;
 }
 
 function handleSearch() {
@@ -264,19 +330,31 @@ function handleMetricChange(key: any) {
   load();
 }
 
+function toggleColumn(key: string, checked: boolean) {
+  const next = new Set(hiddenColumns.value);
+  if (checked) {
+    next.delete(key);
+  } else {
+    next.add(key);
+  }
+  hiddenColumns.value = [...next];
+  renderChart();
+}
+
 function handleResetColumns() {
-  showTimeColumn.value = true;
-  showValueColumn.value = true;
+  hiddenColumns.value = [];
   density.value = 'middle';
+  renderChart();
 }
 
 function buildExportHtml() {
-  const head = columns.value.map((c) => `<th>${c.title}</th>`).join('');
+  const cols = columns.value;
+  const head = cols.map((column) => `<th>${column.title}</th>`).join('');
   const body = rows.value
     .map(
       (row) =>
-        `<tr>${columns.value
-          .map((c) => `<td>${row[c.dataIndex as keyof typeof row] ?? ''}</td>`)
+        `<tr>${cols
+          .map((column) => `<td>${row[column.dataIndex as keyof typeof row] ?? ''}</td>`)
           .join('')}</tr>`,
     )
     .join('');
@@ -306,6 +384,7 @@ watch(
   () => props.deviceType,
   () => {
     activeMetric.value = metrics.value[0]?.key ?? '';
+    hiddenColumns.value = [];
     resetRange();
     load();
   },
@@ -333,6 +412,7 @@ onMounted(() => {
           v-model:value="range"
           :allow-clear="false"
           class="history-range"
+          :disabled-date="disabledDate"
           format="YYYY-MM-DD"
           :placeholder="['开始日期', '结束日期']"
         />
@@ -384,9 +464,21 @@ onMounted(() => {
                 <a class="column-setting__reset" @click="handleResetColumns">重置</a>
               </div>
               <div class="column-setting__list">
-                <Checkbox v-model:checked="showTimeColumn">时间</Checkbox>
-                <Checkbox v-model:checked="showValueColumn">
-                  {{ valueColumns.map((c) => c.title).join(' / ') }}
+                <Checkbox
+                  :checked="!hiddenColumns.includes('time')"
+                  @change="(event) => toggleColumn('time', Boolean(event.target.checked))"
+                >
+                  时间
+                </Checkbox>
+                <Checkbox
+                  v-for="category in categories"
+                  :key="category"
+                  :checked="!hiddenColumns.includes(category)"
+                  @change="
+                    (event) => toggleColumn(category, Boolean(event.target.checked))
+                  "
+                >
+                  {{ category }}
                 </Checkbox>
               </div>
             </div>
@@ -395,20 +487,23 @@ onMounted(() => {
       </div>
     </div>
 
-    <div :class="`history-density history-density--${density}`">
-      <Table
-        class="history-table"
-        :columns="columns"
-        :data-source="pagedRows"
-        :loading="loading"
-        :pagination="pagination"
-        row-key="key"
-        size="middle"
-      />
-    </div>
+    <div class="history-bg">
+      <div :class="`history-density history-density--${density}`">
+        <Table
+          class="history-table"
+          :columns="columns"
+          :data-source="pagedRows"
+          :loading="loading"
+          :pagination="pagination"
+          :scroll="scrollWidth ? { x: scrollWidth } : undefined"
+          row-key="key"
+          size="middle"
+        />
+      </div>
 
-    <div class="history-chart">
-      <EchartsUI ref="chartRef" height="440px" />
+      <div class="history-chart">
+        <EchartsUI ref="chartRef" height="400px" />
+      </div>
     </div>
   </div>
 </template>
@@ -425,7 +520,7 @@ onMounted(() => {
 }
 
 .history-tabs :deep(.ant-tabs-tab) {
-  padding: 12px 16px;
+  padding: 12px 0;
   font-size: 14px;
 }
 
@@ -476,7 +571,7 @@ onMounted(() => {
 }
 
 .history-table :deep(.ant-table-thead > tr > th) {
-  padding: 14px 12px;
+  padding: 12px 8px;
   font-size: 14px;
   font-weight: 600;
   color: rgb(0 0 0 / 88%);
@@ -490,10 +585,9 @@ onMounted(() => {
 }
 
 .history-table :deep(.ant-table-tbody > tr > td) {
-  padding: 12px !important;
+  padding: 12px 8px !important;
   font-size: 14px;
-  color: rgb(0 0 0 / 65%);
-  text-align: center;
+  color: rgb(0 0 0 / 88%);
   border-bottom: 1px solid #f0f0f0;
 }
 
@@ -507,18 +601,36 @@ onMounted(() => {
   padding-bottom: 6px !important;
 }
 
+/* 表格与图表共用同一张背景卡片（与实时数据页的计量表卡片一致） */
+.history-bg {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 15px;
+  background: #f5f5f5;
+  border-radius: 10px;
+}
+
+.history-density {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid rgb(5 5 5 / 6%);
+  border-radius: 6px;
+}
+
 .history-table :deep(.ant-table-pagination.ant-pagination) {
-  margin: 16px 0 4px;
+  margin: 16px 12px 4px;
 }
 
 .history-chart {
-  padding: 12px 12px 4px;
-  border: 1px solid #f0f0f0;
-  border-radius: 8px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid rgb(5 5 5 / 6%);
+  border-radius: 6px;
 }
 
 .column-setting {
-  width: 190px;
+  width: 200px;
 }
 
 .column-setting__head {
@@ -540,7 +652,9 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-height: 220px;
   padding-top: 10px;
+  overflow-y: auto;
 }
 
 @media (max-width: 767px) {

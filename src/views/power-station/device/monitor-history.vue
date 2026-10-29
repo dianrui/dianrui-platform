@@ -21,7 +21,8 @@ import {
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import { formatNumber, hashSeed, pageSizeOptions, round } from './monitor-mock';
+import { formatNumber, pageSizeOptions } from './monitor-mock';
+import { fetchGaugeHistory, fetchInverterHistory } from './monitor-api';
 
 defineOptions({ name: 'MonitorHistory' });
 
@@ -117,48 +118,86 @@ function handleRangeChange(value: unknown) {
   }
 }
 
-function buildValue(
-  metric: MetricDef,
-  time: Dayjs,
-  index: number,
-  seed: number,
-): number {
-  if (metric.curve === 'daylight') {
-    const hour = time.hour() + time.minute() / 60;
-    const shape = Math.max(0, Math.sin(((hour - 6) / 12) * Math.PI));
-    const wobble = 0.86 + ((seed >> (index % 9)) % 28) / 100;
-    return round(metric.base + shape * metric.span * wobble, metric.digits);
+
+/** 页面指标 key -> 接口 deviceParameterEnum */
+const METRIC_ENUM: Record<string, string> = {
+  currentAc: 'CURRENT_AC',
+  currentDc: 'CURRENT_DC',
+  currentForwardPeak: 'CURRENT_FORWARD_PEAK',
+  currentForwardShoulder: 'CURRENT_FORWARD_SHOULDER',
+  currentForwardTop: 'CURRENT_FORWARD_PEAK_SHOULDER',
+  currentForwardValley: 'CURRENT_FORWARD_VALLEY',
+  currentReversePeak: 'CURRENT_REVERSE_PEAK',
+  currentReverseShoulder: 'CURRENT_REVERSE_SHOULDER',
+  currentReverseTop: 'CURRENT_REVERSE_PEAK_SHOULDER',
+  currentReverseValley: 'CURRENT_REVERSE_VALLEY',
+  efficiency: 'EFFICIENCY',
+  forwardOffPeak: 'FORWARD_OFF_PEAK',
+  forwardPeak: 'FORWARD_PEAK',
+  forwardShoulder: 'FORWARD_SHOULDER',
+  forwardTotal: 'FORWARD_TOTAL',
+  forwardValley: 'FORWARD_VALLEY',
+  frequency: 'FREQUENCY',
+  generation: 'GENERATION',
+  powerActive: 'POWER_ACTIVE',
+  powerDc: 'POWER_DC',
+  powerFactor: 'POWER_FACTOR',
+  powerReactive: 'POWER_REACTIVE',
+  reverseOffPeak: 'REVERSE_OFF_PEAK',
+  reversePeak: 'REVERSE_PEAK',
+  reverseShoulder: 'REVERSE_SHOULDER',
+  reverseTotal: 'REVERSE_TOTAL',
+  reverseValley: 'REVERSE_VALLEY',
+  status: 'STATUS',
+  temperature: 'TEMPERATURE',
+  voltageAc: 'VOLTAGE_AC',
+  voltageDc: 'VOLTAGE_DC',
+};
+
+const apiRows = ref<Array<{ key: string; time: string; value: number }>>([]);
+const loading = ref(false);
+
+/** 拉取当前指标的实时历史曲线 */
+async function loadHistory() {
+  const metric = activeMetric.value;
+  const enumKey = METRIC_ENUM[metric.key];
+  const [start, end] = appliedRange.value;
+  if (!props.sn || !enumKey || !start || !end) {
+    apiRows.value = [];
+    return;
   }
 
-  const wave =
-    Math.sin((index + (seed % 11)) / 2.4) * 0.6 + Math.sin(index / 7.3) * 0.4;
-  return round(metric.base + wave * metric.span, metric.digits);
+  loading.value = true;
+  try {
+    const params = {
+      deviceParameterEnum: enumKey,
+      endTime: end.add(1, 'day').format('YYYY-MM-DD 00:00:00'),
+      sn: props.sn,
+      startTime: start.format('YYYY-MM-DD 00:00:00'),
+    };
+    const points =
+      props.type === '逆变器'
+        ? await fetchInverterHistory(params)
+        : await fetchGaugeHistory(params);
+    apiRows.value = points.map((point, index) => ({
+      key: String(index),
+      time: point.time,
+      value: point.value,
+    }));
+  } catch {
+    apiRows.value = [];
+  } finally {
+    loading.value = false;
+  }
 }
 
-const rows = computed(() => {
-  const [start, end] = appliedRange.value;
-  const metric = activeMetric.value;
-  const isMeter = props.type === '计量表';
-  const stepMinutes = isMeter ? 1440 : 30;
-  const spanMinutes = Math.max(stepMinutes, end.diff(start, 'minute'));
-  const count = Math.floor(spanMinutes / stepMinutes);
-  const seed = hashSeed(`${props.sn}-${metric.key}`);
-  const list: Array<{ key: string; time: string; value: number }> = [];
+onMounted(loadHistory);
 
-  for (let index = 0; index <= count; index += 1) {
-    const time = isMeter
-      ? start.add(index, 'day')
-      : start.add(index * stepMinutes, 'minute');
-    if (time.isAfter(end)) break;
-    list.push({
-      key: `${index}`,
-      time: time.format(isMeter ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm'),
-      value: buildValue(metric, time, index, seed),
-    });
-  }
-
-  return list;
+watch([activeMetricKey, appliedRange, () => props.sn], () => {
+  loadHistory();
 });
+
+const rows = computed(() => apiRows.value);
 
 const pagedRows = computed(() =>
   rows.value.slice(
@@ -319,6 +358,7 @@ function handleExport() {
     <Table
       class="mt-3"
       :columns="columns"
+      :loading="loading"
       :data-source="pagedRows"
       :locale="{ emptyText: '暂无数据' }"
       :pagination="false"
@@ -369,3 +409,8 @@ function handleExport() {
   overflow-x: auto;
 }
 </style>
+
+
+
+
+

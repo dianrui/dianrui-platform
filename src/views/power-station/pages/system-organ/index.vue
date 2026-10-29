@@ -3,8 +3,9 @@ import type { FormInstance, TableColumnsType } from 'ant-design-vue';
 import type { Rule } from 'ant-design-vue/es/form';
 
 import type { FilterField, ListPageConfig } from '../../components/types';
+import type { OrganBank, OrganRow } from './api';
 
-import { computed, h, nextTick, reactive, ref } from 'vue';
+import { computed, h, nextTick, onMounted, reactive, ref } from 'vue';
 
 import { Plus } from '@vben/icons';
 
@@ -21,182 +22,37 @@ import {
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import ListPageView from '../../components/list-page-view.vue';
+import ServerListPage from '../../components/server-list-page.vue';
+import {
+  BANK_OPTIONS,
+  createOrganization,
+  deleteOrganization,
+  queryOrganizations,
+  updateOrganization,
+} from './api';
 
 defineOptions({ name: 'PowerStationSystemOrgan' });
 
-/** 银行信息（源站抽屉内嵌子表：银行名称 / 银行账户 / 操作） */
-interface OrganBank {
-  bankAccount: string;
-  /** 银行名称，源站默认未选择（占位「请选择」） */
-  bankType: string;
-  id: number;
-}
-
-interface OrganRow {
-  banks: OrganBank[];
-  /** 组织编码，源站示例 `01` */
-  code: string;
-  /** 创建时间，源站只到日期，如 `2025-08-27` */
-  createTime: string;
-  /** 创建人，源站为能源公司名称 */
-  creator: string;
-  /** 能源公司名称 */
-  energyCompany: string;
-  id: number;
-  /** 组织名称 */
-  name: string;
-  /** 编号，源站示例 `01` */
-  number: string;
-  /** 提交人，未提交显示 `-` */
-  submitter: string;
-  /** 纳税人识别号 */
-  taxpayerNum: string;
-}
-
-/** 当前账套的能源公司（源站「能源公司名称」「创建人」列的真实取值） */
-const ENERGY_COMPANY = '山西广粤新能源有限公司';
-
-/** 银行名称下拉选项，取自源站新建/编辑抽屉的真实选项 */
-const BANK_NAMES = [
-  '兴业银行',
-  '建设银行',
-  '交通银行',
-  '平安银行',
-  '浦发银行',
-  '招商银行',
-  '广东农村信用社',
-] as const;
-
-const BANK_OPTIONS = BANK_NAMES.map((value) => ({ label: value, value }));
-
-/**
- * 源站该账套仅 1 条真实记录：
- * 编号 01 / 组织编码 01 / 山西广粤新能源有限公司 / 提交人 - /
- * 纳税人识别号 91149900MAE5XYK230 / 能源公司名称与创建人均为该能源公司 / 创建时间 2025-08-27。
- * 第 1 条逐字段还原证据；其余 11 条按「同一能源公司下辖分公司」的业务规则补齐，
- * 便于演示筛选、分页与编辑/删除。银行账户 68040078801400001208 取自源站编辑抽屉的真实数据。
- */
-const SEED_ORGS: Array<{
-  banks?: OrganBank[];
-  code: string;
-  createTime: string;
-  name: string;
-  number: string;
-  taxpayerNum: string;
-}> = [
-  {
-    banks: [{ bankAccount: '68040078801400001208', bankType: '', id: 1 }],
-    code: '01',
-    createTime: '2025-08-27',
-    name: ENERGY_COMPANY,
-    number: '01',
-    taxpayerNum: '91149900MAE5XYK230',
-  },
-  {
-    code: '02',
-    createTime: '2025-09-03',
-    name: '山西广粤新能源有限公司太原分公司',
-    number: '02',
-    taxpayerNum: '91140100MA0L8K2X3D',
-  },
-  {
-    code: '03',
-    createTime: '2025-09-18',
-    name: '山西广粤新能源有限公司晋中分公司',
-    number: '03',
-    taxpayerNum: '91140700MA0L9T7Y6B',
-  },
-  {
-    code: '04',
-    createTime: '2025-10-09',
-    name: '山西广粤新能源有限公司运城分公司',
-    number: '04',
-    taxpayerNum: '91140800MA0LA2F41K',
-  },
-  {
-    code: '05',
-    createTime: '2025-11-21',
-    name: '山西广粤新能源有限公司临汾分公司',
-    number: '05',
-    taxpayerNum: '91141000MA0LB6R58M',
-  },
-  {
-    code: '06',
-    createTime: '2025-12-05',
-    name: '山西广粤新能源有限公司长治分公司',
-    number: '06',
-    taxpayerNum: '91140400MA0LC3G72N',
-  },
-  {
-    code: '07',
-    createTime: '2026-01-16',
-    name: '山西广粤新能源有限公司大同分公司',
-    number: '07',
-    taxpayerNum: '91140200MA0LD9H86P',
-  },
-  {
-    code: '08',
-    createTime: '2026-02-11',
-    name: '山西广粤新能源有限公司阳泉分公司',
-    number: '08',
-    taxpayerNum: '91140300MA0LE4J93Q',
-  },
-  {
-    code: '09',
-    createTime: '2026-03-06',
-    name: '山西广粤新能源有限公司晋城分公司',
-    number: '09',
-    taxpayerNum: '91140500MA0LF7K24R',
-  },
-  {
-    code: '10',
-    createTime: '2026-04-17',
-    name: '山西广粤新能源有限公司朔州分公司',
-    number: '10',
-    taxpayerNum: '91140600MA0LG1M56S',
-  },
-  {
-    code: '11',
-    createTime: '2026-05-22',
-    name: '山西广粤新能源有限公司忻州分公司',
-    number: '11',
-    taxpayerNum: '91140900MA0LH5N78T',
-  },
-  {
-    code: '12',
-    createTime: '2026-06-30',
-    name: '山西广粤新能源有限公司吕梁分公司',
-    number: '12',
-    taxpayerNum: '91141100MA0LJ8P12V',
-  },
-];
-
-function createRows(): OrganRow[] {
-  return SEED_ORGS.map((item, index) => ({
-    banks: (item.banks ?? []).map((bank, bankIndex) => ({
-      ...bank,
-      id: index * 100 + bankIndex + 1,
-    })),
-    code: item.code,
-    createTime: item.createTime,
-    creator: ENERGY_COMPANY,
-    energyCompany: ENERGY_COMPANY,
-    id: index + 1,
-    name: item.name,
-    number: item.number,
-    submitter: '-',
-    taxpayerNum: item.taxpayerNum,
-  }));
-}
-
-const rows = ref<OrganRow[]>(createRows());
+/** 当前页结算组织（服务端分页，真实接口 SettlementOrgan/selectOrgan） */
+const rows = ref<OrganRow[]>([]);
+const loading = ref(false);
+const filterState = reactive<Record<string, any>>({});
+const page = ref(1);
+const pageSize = ref(10);
+const total = ref(0);
 
 /* --------------------------------- 筛选 / 列 -------------------------------- */
 
-const filters: FilterField[] = [
-  { key: 'name', label: '组织名称', placeholder: '请输入' },
+const filterFields: FilterField[] = [
+  { fieldName: 'name', key: 'name', label: '组织名称', placeholder: '请输入' },
 ];
+
+/** 空文本统一显示为「-」，与源站一致 */
+function dash(value: null | number | string | undefined) {
+  if (value === undefined || value === null) return '-';
+  const text = String(value).trim();
+  return text === '' ? '-' : text;
+}
 
 const BASE_COLUMNS: TableColumnsType = [
   { dataIndex: 'number', key: 'number', title: '编号', width: 55 },
@@ -208,14 +64,22 @@ const BASE_COLUMNS: TableColumnsType = [
     title: '组织名称',
     width: 212,
   },
-  { dataIndex: 'submitter', key: 'submitter', title: '提交人', width: 72 },
   {
+    customRender: ({ text }: any) => dash(text),
+    dataIndex: 'submitter',
+    key: 'submitter',
+    title: '提交人',
+    width: 72,
+  },
+  {
+    customRender: ({ text }: any) => dash(text),
     dataIndex: 'taxpayerNum',
     key: 'taxpayerNum',
     title: '纳税人识别号',
     width: 215,
   },
   {
+    customRender: ({ text }: any) => dash(text),
     dataIndex: 'energyCompany',
     ellipsis: true,
     key: 'energyCompany',
@@ -223,13 +87,20 @@ const BASE_COLUMNS: TableColumnsType = [
     width: 212,
   },
   {
+    customRender: ({ text }: any) => dash(text),
     dataIndex: 'creator',
     ellipsis: true,
     key: 'creator',
     title: '创建人',
     width: 212,
   },
-  { dataIndex: 'createTime', key: 'createTime', title: '创建时间', width: 117 },
+  {
+    customRender: ({ text }: any) => dash(text),
+    dataIndex: 'createTime',
+    key: 'createTime',
+    title: '创建时间',
+    width: 117,
+  },
 ];
 
 const OPTIONAL_COLUMNS = [
@@ -314,8 +185,7 @@ const scrollX = computed(
 
 const config = computed<ListPageConfig>(() => ({
   columns: columns.value,
-  filters,
-  pageSize: 10,
+  filters: filterFields,
   rowKey: 'id',
   rows: rows.value,
   scrollX: scrollX.value,
@@ -328,7 +198,7 @@ const config = computed<ListPageConfig>(() => ({
 /* ------------------------------- 新建 / 编辑 -------------------------------- */
 
 const formOpen = ref(false);
-const editingId = ref<null | number>(null);
+const editingId = ref<null | string>(null);
 const formRef = ref<FormInstance>();
 const saving = ref(false);
 
@@ -431,14 +301,14 @@ let bankSeed = 0;
 
 function nextBankId() {
   bankSeed += 1;
-  return Date.now() + bankSeed;
+  return `${Date.now()}${bankSeed}`;
 }
 
 function addBank() {
   form.banks.push({ bankAccount: '', bankType: '', id: nextBankId() });
 }
 
-function removeBank(id: number) {
+function removeBank(id: string) {
   form.banks = form.banks.filter((item) => item.id !== id);
 }
 
@@ -468,8 +338,8 @@ async function openEdit(row: OrganRow) {
   form.number = row.number;
   form.code = row.code;
   form.name = row.name;
-  form.taxpayerNum = row.taxpayerNum === '-' ? '' : row.taxpayerNum;
-  form.submitter = row.submitter === '-' ? '' : row.submitter;
+  form.taxpayerNum = row.taxpayerNum;
+  form.submitter = row.submitter;
   form.banks = row.banks.map((bank) => ({ ...bank }));
   formOpen.value = true;
   await nextTick();
@@ -490,39 +360,38 @@ async function submitForm() {
     code: form.code.trim(),
     name: form.name.trim(),
     number: form.number.trim(),
-    submitter: form.submitter.trim() || '-',
-    taxpayerNum: form.taxpayerNum.trim().toUpperCase() || '-',
+    submitter: form.submitter.trim(),
+    taxpayerNum: form.taxpayerNum.trim().toUpperCase(),
   };
 
-  const id = editingId.value;
-  if (id) {
-    rows.value = rows.value.map((row) =>
-      row.id === id ? { ...row, ...payload } : row,
-    );
-    message.success('结算组织已更新');
-  } else {
-    const nextId =
-      rows.value.reduce((max, row) => Math.max(max, row.id), 0) + 1;
-    rows.value = [
-      {
-        ...payload,
-        createTime: dayjs().format('YYYY-MM-DD'),
-        creator: ENERGY_COMPANY,
-        energyCompany: ENERGY_COMPANY,
-        id: nextId,
-      },
-      ...rows.value,
-    ];
-    message.success('结算组织已创建');
-  }
+  try {
+    const id = editingId.value;
+    if (id) {
+      await updateOrganization({ ...payload, id });
+      message.success('结算组织已更新');
+    } else {
+      await createOrganization(payload);
+      message.success('结算组织已创建');
+    }
 
-  saving.value = false;
-  formOpen.value = false;
+    formOpen.value = false;
+    await fetchRows();
+  } catch {
+    // 错误提示由请求拦截器统一处理
+  } finally {
+    saving.value = false;
+  }
 }
 
-function removeRow(row: OrganRow) {
-  rows.value = rows.value.filter((item) => item.id !== row.id);
+async function removeRow(row: OrganRow) {
+  try {
+    await deleteOrganization(row.id);
+  } catch {
+    // 错误提示由请求拦截器统一处理
+    return;
+  }
   message.success('删除成功');
+  await fetchRows();
 }
 
 /* ------------------------------ 工具栏 / 表头事件 ----------------------------- */
@@ -531,11 +400,6 @@ function handleToolbarAction(key: string) {
   if (key === 'create') {
     openCreate();
   }
-}
-
-function handleRefresh() {
-  rows.value = createRows();
-  message.success('刷新成功');
 }
 
 /* -------------------------------- 列设置 / 导出 ------------------------------- */
@@ -608,14 +472,69 @@ function handleIconAction(key: string) {
     columnSettingOpen.value = true;
   }
 }
+
+/* --------------------------------- 数据请求 -------------------------------- */
+
+async function fetchRows() {
+  loading.value = true;
+  try {
+    const name = String(filterState.name ?? '').trim();
+    const result = await queryOrganizations({
+      current: page.value,
+      pageSize: pageSize.value,
+      ...(name ? { name } : {}),
+    });
+    rows.value = result.items;
+    total.value = result.total;
+  } catch {
+    // 错误提示由请求拦截器统一处理
+  } finally {
+    loading.value = false;
+  }
+}
+
+function handleSearch() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handleReset() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handlePageChange(nextPage: number, nextSize: number) {
+  if (nextSize !== pageSize.value) {
+    pageSize.value = nextSize;
+    page.value = 1;
+  } else {
+    page.value = nextPage;
+  }
+  fetchRows();
+}
+
+async function handleRefresh() {
+  await fetchRows();
+  message.success('刷新成功');
+}
+
+onMounted(fetchRows);
 </script>
 
 <template>
   <div class="system-organ-page">
-    <ListPageView
+    <ServerListPage
+      v-model:page="page"
+      v-model:page-size="pageSize"
       :config="config"
+      :filters="filterState"
+      :loading="loading"
+      :total="total"
       @icon-action="handleIconAction"
+      @page-change="handlePageChange"
       @refresh="handleRefresh"
+      @reset="handleReset"
+      @search="handleSearch"
       @toolbar-action="handleToolbarAction"
     />
 
@@ -803,3 +722,4 @@ function handleIconAction(key: string) {
   }
 }
 </style>
+

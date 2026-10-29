@@ -260,6 +260,7 @@ GET  /api/aofei-power-station/powerStationProductionPlanning/progress/operationM
 
 | 能力 | 接口 |
 |---|---|
+| 发电量统计 | `GET .../PowerGeneration/getPowerGeneration?granularity&startTime&endTime&powerstationuuidlist`（`granularity=day\|month\|year`，`powerstationuuidlist` 为逗号分隔 uuid，缺电站时 500；返回 `data:[{dph,dphVo:[{date,powerstationname,time,dph}]}]`） |
 | 发电量历史 | `GET /api/aofei-statistic/Statistic/PowerGeneration/getPowerGenerationHistory?dateTime&powerstationuuid&granularity` |
 | 全站发电量 | `GET .../PowerGeneration/getAllPowerGenerationHistory?dateTime&granularity` |
 | 月度电量 | `GET .../PowerGeneration/getEnergyMonth?date` |

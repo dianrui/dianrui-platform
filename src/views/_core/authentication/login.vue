@@ -7,12 +7,20 @@ import { computed } from 'vue';
 import { AuthenticationLogin, z } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 
-import { getStoredPlatform, PLATFORM_OPTIONS } from '#/platforms';
+import {
+  getPlatformDefaultCredential,
+  getStoredPlatform,
+  isAppPlatform,
+  PLATFORM_OPTIONS,
+} from '#/platforms';
 import { useAuthStore } from '#/store';
 
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
+
+const initialPlatform = getStoredPlatform();
+const initialCredential = getPlatformDefaultCredential(initialPlatform);
 
 const PLATFORM_SELECT_OPTIONS: BasicOption[] = PLATFORM_OPTIONS.map(
   (item) => ({
@@ -20,21 +28,6 @@ const PLATFORM_SELECT_OPTIONS: BasicOption[] = PLATFORM_OPTIONS.map(
     value: item.value,
   }),
 );
-
-const MOCK_USER_OPTIONS: BasicOption[] = [
-  {
-    label: 'Super',
-    value: 'vben',
-  },
-  {
-    label: 'Admin',
-    value: 'admin',
-  },
-  {
-    label: 'User',
-    value: 'jack',
-  },
-];
 
 const formSchema = computed((): VbenFormSchema[] => {
   return [
@@ -44,55 +37,42 @@ const formSchema = computed((): VbenFormSchema[] => {
         options: PLATFORM_SELECT_OPTIONS,
         placeholder: '请选择登录平台',
       },
-      defaultValue: getStoredPlatform(),
+      defaultValue: initialPlatform,
+      // 切换平台时，同步填入该平台的默认账号密码
+      dependencies: {
+        triggerFields: ['platform'],
+        trigger: async (values, formApi) => {
+          const platform = values.platform;
+          if (!isAppPlatform(platform)) {
+            return;
+          }
+          const { password, username } = getPlatformDefaultCredential(platform);
+          if (values.username === username && values.password === password) {
+            return;
+          }
+          await formApi.setValues({ password, username });
+        },
+      },
       fieldName: 'platform',
       label: '登录平台',
       rules: z.string().min(1, { message: '请选择登录平台' }),
     },
     {
-      component: 'VbenSelect',
-      componentProps: {
-        options: MOCK_USER_OPTIONS,
-        placeholder: $t('authentication.selectAccount'),
-      },
-      fieldName: 'selectAccount',
-      label: $t('authentication.selectAccount'),
-      rules: z
-        .string()
-        .min(1, { message: $t('authentication.selectAccount') })
-        .optional()
-        .default('vben'),
-    },
-    {
       component: 'VbenInput',
       componentProps: {
-        placeholder: $t('authentication.usernameTip'),
+        placeholder: '请输入手机号',
       },
-      dependencies: {
-        trigger(values, form) {
-          if (values.selectAccount) {
-            const findUser = MOCK_USER_OPTIONS.find(
-              (item) => item.value === values.selectAccount,
-            );
-            if (findUser) {
-              form.setValues({
-                password: '123456',
-                username: findUser.value,
-              });
-            }
-          }
-        },
-        triggerFields: ['selectAccount'],
-      },
+      defaultValue: initialCredential.username,
       fieldName: 'username',
       label: $t('authentication.username'),
-      rules: z.string().min(1, { message: $t('authentication.usernameTip') }),
+      rules: z.string().min(1, { message: '请输入手机号' }),
     },
     {
       component: 'VbenInputPassword',
       componentProps: {
         placeholder: $t('authentication.password'),
       },
+      defaultValue: initialCredential.password,
       fieldName: 'password',
       label: $t('authentication.password'),
       rules: z.string().min(1, { message: $t('authentication.passwordTip') }),
@@ -110,7 +90,7 @@ const formSchema = computed((): VbenFormSchema[] => {
     :show-qrcode-login="false"
     :show-register="false"
     :show-third-party-login="false"
-    sub-title="请选择平台后登录，两个平台共用账号体系；演示账号 vben / 123456"
+    sub-title="两个平台共用账号体系：营帐平台连 public，运维平台连 gfgj"
     title="光伏智能管家"
     @submit="authStore.authLogin"
   />

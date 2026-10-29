@@ -12,7 +12,6 @@ import {
   Card,
   Descriptions,
   DescriptionsItem,
-  Image,
   Input,
   message,
   Select,
@@ -25,6 +24,8 @@ import {
   getStringUpholdDetail,
   updateStringUphold,
 } from '#/api/oam/devops';
+
+import AttachmentPreview from './components/attachment-preview.vue';
 
 defineOptions({ name: 'StringUpholdOrderPage' });
 
@@ -399,19 +400,10 @@ watch(
                 <span v-else>{{ formatCheckResult(record) }}</span>
               </template>
               <template v-else-if="column.key === 'attachment'">
-                <div
+                <AttachmentPreview
                   v-if="mode !== 'edit' && record.showUrlList?.length"
-                  class="attachment-list"
-                >
-                  <Image
-                    v-for="url in record.showUrlList"
-                    :key="url"
-                    :height="84"
-                    :src="url"
-                    :width="84"
-                    class="attachment-image"
-                  />
-                </div>
+                  :urls="record.showUrlList"
+                />
                 <Upload
                   v-else-if="mode === 'edit'"
                   :before-upload="() => false"
@@ -534,18 +526,6 @@ watch(
 .check-result-select,
 .check-result-remark {
   width: 100%;
-}
-
-.attachment-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.attachment-image :deep(img) {
-  object-fit: cover;
-  border: 1px solid #d9d9d9;
-  border-radius: 6px;
 }
 
 .upload-tile {

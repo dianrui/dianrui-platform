@@ -96,6 +96,15 @@ const routes: RouteRecordRaw[] = [
         },
       },
       {
+        name: 'PowerStationStringEdit',
+        path: '/PowerStation/string/edit/:id',
+        component: () => import('#/views/oam/powerstation/string/edit.vue'),
+        meta: {
+          hideInMenu: true,
+          title: '组串详情',
+        },
+      },
+      {
         name: 'RealTimeMonitoring',
         path: '/PowerStation/RealTimeMonitoring',
         component: () => import('#/views/oam/powerstation/monitor/index.vue'),

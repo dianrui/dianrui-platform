@@ -38,7 +38,8 @@ const TP = 'statistical.objectivesPanel';
 const route = useRoute();
 const router = useRouter();
 
-const loading = ref(false);
+// 首次进入即显示居中 loading，避免空白闪烁
+const loading = ref(true);
 const persons = ref<ObjectiveApi.ResponsiblePerson[]>([]);
 const overview = ref<null | ObjectiveApi.StatisticOverview>(null);
 const activeKeys = ref<string[]>([]);
@@ -89,6 +90,7 @@ async function loadPersons() {
 
 async function loadData() {
   if (!filters.chargeperson) {
+    loading.value = false;
     return;
   }
   loading.value = true;
@@ -161,9 +163,13 @@ onMounted(async () => {
       .catch(() => {});
   }
   // 设置默认运维经理后由 filters 的 watch 触发首次查询
-  await loadPersons();
-  if (!filters.chargeperson) {
-    await loadData();
+  try {
+    await loadPersons();
+    if (!filters.chargeperson) {
+      await loadData();
+    }
+  } catch {
+    loading.value = false;
   }
 });
 </script>
@@ -208,7 +214,11 @@ onMounted(async () => {
       </div>
     </div>
 
-    <Spin :spinning="loading">
+    <div v-if="loading && !overview" class="objective-panel__loading">
+      <Spin size="large" />
+    </div>
+
+    <Spin v-else :spinning="loading">
       <template v-if="overview">
         <div class="objective-panel__overview">
           <div class="objective-panel__personal">
@@ -642,6 +652,17 @@ onMounted(async () => {
   border-radius: 10px;
 }
 
+.objective-panel__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /**
+   * 首次加载时页面还没有内容高度，单独撑开一块与内容区等高的区域，
+   * 否则 Spin 会贴在筛选卡片下方、看起来没有居中。
+   */
+  min-height: calc(var(--vben-content-height, 100vh) - 160px);
+}
+
 .objective-panel__edit-target {
   margin-bottom: 8px;
   color: #5a6d7e;
@@ -661,6 +682,11 @@ onMounted(async () => {
 @media (max-width: 768px) {
   .objective-panel__filter-card {
     padding: 12px;
+  }
+
+  /* 筛选条件在窄屏会换行堆叠，占位高度相应减少 */
+  .objective-panel__loading {
+    min-height: calc(var(--vben-content-height, 100vh) - 362px);
   }
 
   .objective-panel__field {

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
-import type { MonitorDeviceType } from './monitor-mock';
+import type { DeviceItem, MonitorDeviceType, StationItem } from './monitor-mock';
 
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import { Page } from '@vben/common-ui';
 import { ArrowRightLeft, Search } from '@vben/icons';
@@ -12,6 +12,7 @@ import {
   Descriptions,
   Empty,
   Input,
+  Spin,
   Tabs,
   Tag,
 } from 'ant-design-vue';
@@ -23,12 +24,8 @@ import MonitorInverterRealtime from './monitor-inverter-realtime.vue';
 import MonitorMeterRealtime from './monitor-meter-realtime.vue';
 import MonitorMunicipal from './monitor-municipal.vue';
 import MonitorRobot from './monitor-robot.vue';
-import {
-  buildDevices,
-  deviceTypes,
-  stations,
-  statusTagColor,
-} from './monitor-mock';
+import { fetchMonitorDevices, fetchMonitorStations } from './monitor-api';
+import { deviceTypes, statusTagColor } from './monitor-mock';
 
 defineOptions({ name: 'PowerStationDeviceMonitor' });
 
@@ -38,21 +35,21 @@ const STATION_PAGE_SIZE = 15;
 const stationKeyword = ref('');
 const stationPickerOpen = ref(false);
 const stationLimit = ref(STATION_PAGE_SIZE);
-const selectedStationUuid = ref(stations[0]?.uuid ?? '');
+const stations = ref<StationItem[]>([]);
+const devicesByStation = ref(new Map<string, DeviceItem[]>());
+const stationLoading = ref(false);
+const deviceLoading = ref(false);
+const selectedStationUuid = ref('');
 const deviceType = ref<MonitorDeviceType>('计量表');
 const selectedDeviceSn = ref('');
 const activeTab = ref('real');
 
-const devicesByStation = new Map(
-  stations.map((station, index) => [station.uuid, buildDevices(station, index)]),
-);
-
 const currentStation = computed(() =>
-  stations.find((station) => station.uuid === selectedStationUuid.value),
+  stations.value.find((station) => station.uuid === selectedStationUuid.value),
 );
 
 const currentDevices = computed(() =>
-  (devicesByStation.get(selectedStationUuid.value) ?? []).filter(
+  (devicesByStation.value.get(selectedStationUuid.value) ?? []).filter(
     (device) => device.type === deviceType.value,
   ),
 );
@@ -63,8 +60,8 @@ const currentDevice = computed(() =>
 
 const filteredStations = computed(() => {
   const keyword = stationKeyword.value.trim().toLowerCase();
-  if (!keyword) return stations;
-  return stations.filter(
+  if (!keyword) return stations.value;
+  return stations.value.filter(
     (station) =>
       station.name.toLowerCase().includes(keyword) ||
       station.address.toLowerCase().includes(keyword),
@@ -84,6 +81,66 @@ const supportsHistory = computed(
 );
 
 const readTime = computed(() => dayjs().format('YYYY-MM-DD HH:00:00'));
+
+/** 加载真实电站列表 */
+async function loadStations() {
+  stationLoading.value = true;
+  try {
+    const list = await fetchMonitorStations();
+    stations.value = list;
+    const exists = list.some(
+      (station) => station.uuid === selectedStationUuid.value,
+    );
+    if (!exists) {
+      selectedStationUuid.value = list[0]?.uuid ?? '';
+    }
+  } finally {
+    stationLoading.value = false;
+  }
+}
+
+/** 加载某电站下的真实设备（按电站缓存） */
+async function loadDevices(uuid: string) {
+  if (!uuid || devicesByStation.value.has(uuid)) return;
+  deviceLoading.value = true;
+  try {
+    const list = await fetchMonitorDevices(uuid);
+    const items: DeviceItem[] = list.map((device) => ({
+      id: device.id,
+      model: device.model,
+      name: device.name,
+      sn: device.sn,
+      stationUuid: uuid,
+      status: device.status,
+      // 当前账号下只有计量表/逆变器；其它类型按计量表兜底
+      type: device.type === '逆变器' ? '逆变器' : '计量表',
+    }));
+    devicesByStation.value = new Map(devicesByStation.value).set(uuid, items);
+    if (!items.some((item) => item.type === deviceType.value)) {
+      const first = items[0]?.type;
+      if (first) deviceType.value = first;
+    }
+  } finally {
+    deviceLoading.value = false;
+  }
+}
+
+onMounted(async () => {
+  await loadStations();
+  await loadDevices(selectedStationUuid.value);
+});
+
+watch(selectedStationUuid, (uuid) => {
+  if (uuid) {
+    loadDevices(uuid);
+  }
+});
+
+watch(currentDevices, (list) => {
+  if (!list.some((device) => device.sn === selectedDeviceSn.value)) {
+    selectedDeviceSn.value = list[0]?.sn ?? '';
+  }
+});
 
 watch(
   [selectedStationUuid, deviceType],
@@ -179,6 +236,7 @@ function stationStatusClass(status: string) {
             />
           </Tabs>
 
+          <Spin :spinning="deviceLoading">
           <div class="device-list">
             <button
               v-for="device in currentDevices"
@@ -200,6 +258,7 @@ function stationStatusClass(status: string) {
 
             <Empty v-if="currentDevices.length === 0" description="暂无数据" />
           </div>
+          </Spin>
         </template>
 
         <template v-else>
@@ -228,6 +287,7 @@ function stationStatusClass(status: string) {
             </template>
           </Input>
 
+          <Spin :spinning="stationLoading">
           <div class="station-list" @scroll="handleStationScroll">
             <button
               v-for="station in visibleStations"
@@ -253,6 +313,7 @@ function stationStatusClass(status: string) {
 
             <Empty v-if="visibleStations.length === 0" description="暂无数据" />
           </div>
+          </Spin>
 
           <div class="flex justify-center pt-2">
             <Button
@@ -502,3 +563,6 @@ function stationStatusClass(status: string) {
   }
 }
 </style>
+
+
+

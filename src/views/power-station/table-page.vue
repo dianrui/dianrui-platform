@@ -1,13 +1,16 @@
 <script lang="ts" setup>
 import type { ActionItem, ListPageConfig } from './components/types';
 
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { message, Modal } from 'ant-design-vue';
 
 import ListPageView from './components/list-page-view.vue';
+import ServerListPage from './components/server-list-page.vue';
 import { tablePageConfigs } from './config/table-pages';
+import { queryActionLogPage, queryLoginLogPage } from './log-api';
+import { deleteOnlinePrice, queryOnlinePricePage } from './online-price-api';
 
 defineOptions({ name: 'PowerStationTablePage' });
 
@@ -24,19 +27,85 @@ const baseConfig = computed<ListPageConfig>(
   () => tablePageConfigs[String(route.name)] ?? fallbackConfig,
 );
 
+/** 已接真实接口的配置驱动页面：走服务端分页 */
+const SERVER_FETCHERS: Record<
+  string,
+  (params: Record<string, any>) => Promise<{ items: any[]; total: number }>
+> = {
+  SystemLogAction: queryActionLogPage,
+  SystemLogLogin: queryLoginLogPage,
+  SysConfigOnlinePrice: queryOnlinePricePage,
+};
+
+const serverFetcher = computed(() => SERVER_FETCHERS[String(route.name)]);
+
 const rows = ref<any[]>([]);
+
+const serverRows = ref<any[]>([]);
+const serverTotal = ref(0);
+const serverLoading = ref(false);
+const serverPage = ref(1);
+const serverPageSize = ref(10);
+const serverFilters = ref<Record<string, any>>({});
+
+async function loadServerRows() {
+  const fetcher = serverFetcher.value;
+  if (!fetcher) return;
+  serverLoading.value = true;
+  try {
+    const result = await fetcher({
+      ...serverFilters.value,
+      current: serverPage.value,
+      pageSize: serverPageSize.value,
+    });
+    serverRows.value = result.items;
+    serverTotal.value = result.total;
+  } finally {
+    serverLoading.value = false;
+  }
+}
+
+function handleServerSearch() {
+  serverPage.value = 1;
+  loadServerRows();
+}
+
+function handleServerReset() {
+  serverFilters.value = {};
+  serverPage.value = 1;
+  loadServerRows();
+}
+
+function handleServerPageChange(page: number, size: number) {
+  serverPage.value = page;
+  serverPageSize.value = size;
+  loadServerRows();
+}
+
+onMounted(() => {
+  if (serverFetcher.value) {
+    loadServerRows();
+  }
+});
 
 watch(
   baseConfig,
   (config) => {
     rows.value = config.rows.map((item) => ({ ...item }));
+    serverRows.value = [];
+    serverTotal.value = 0;
+    serverPage.value = 1;
+    serverFilters.value = {};
+    if (serverFetcher.value) {
+      loadServerRows();
+    }
   },
   { immediate: true },
 );
 
 const config = computed<ListPageConfig>(() => ({
   ...baseConfig.value,
-  rows: rows.value,
+  rows: serverFetcher.value ? serverRows.value : rows.value,
 }));
 
 function actionLabel(list: ActionItem[] | undefined, key: string) {
@@ -44,6 +113,10 @@ function actionLabel(list: ActionItem[] | undefined, key: string) {
 }
 
 function handleCreate() {
+  if (serverFetcher.value) {
+    message.info('该页面暂未提供新建表单，请在原站新建');
+    return;
+  }
   if (config.value.createPath) {
     router.push(config.value.createPath);
     return;
@@ -104,6 +177,23 @@ function handleToolbarAction(key: string, selectedRows: any[]) {
 }
 
 function handleRowAction(key: string, row: any) {
+  // 服务端分页页面：删除走真实接口
+  if (serverFetcher.value && key === 'delete') {
+    Modal.confirm({
+      cancelText: '取消',
+      content: '确定删除这条数据吗？删除后不可恢复。',
+      okText: '删除',
+      okType: 'danger',
+      onOk: async () => {
+        await deleteOnlinePrice(String(row.id));
+        message.success('删除成功');
+        await loadServerRows();
+      },
+      title: '删除确认',
+    });
+    return;
+  }
+
   if (key === 'edit' && config.value.editPath) {
     router.push({
       path: config.value.editPath.replace(':id', String(row.id)),
@@ -135,10 +225,16 @@ function handleRowAction(key: string, row: any) {
     return;
   }
 
-  message.success(`已打开${key === 'view' ? '查看' : '编辑'}：${row.name ?? row.sn ?? row.id}`);
+  message.success(
+    `已打开${key === 'view' ? '查看' : '编辑'}：${row.name ?? row.sn ?? row.id}`,
+  );
 }
 
 function handleRefresh() {
+  if (serverFetcher.value) {
+    loadServerRows();
+    return;
+  }
   message.success('刷新成功');
 }
 
@@ -152,7 +248,24 @@ function handleIconAction(key: string) {
 </script>
 
 <template>
+  <ServerListPage
+    v-if="serverFetcher"
+    v-model:filters="serverFilters"
+    v-model:page="serverPage"
+    v-model:page-size="serverPageSize"
+    :config="config"
+    :loading="serverLoading"
+    :total="serverTotal"
+    @action="handleHeaderAction"
+    @icon-action="handleIconAction"
+    @page-change="handleServerPageChange"
+    @refresh="handleRefresh"
+    @reset="handleServerReset"
+    @row-action="handleRowAction"
+    @search="handleServerSearch"
+  />
   <ListPageView
+    v-else
     :config="config"
     @action="handleHeaderAction"
     @icon-action="handleIconAction"
@@ -161,3 +274,5 @@ function handleIconAction(key: string) {
     @toolbar-action="handleToolbarAction"
   />
 </template>
+
+

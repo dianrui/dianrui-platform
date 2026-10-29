@@ -91,6 +91,7 @@ const showDot = computed(() =>
 
 const currentPlatform = computed(() => getStoredPlatform());
 const platformLabel = computed(() => getPlatformLabel(currentPlatform.value));
+const tenantName = computed(() => userStore.userInfo?.desc ?? '');
 const otherPlatform = computed(
   () =>
     PLATFORM_OPTIONS.find((item) => item.value !== currentPlatform.value) ??
@@ -218,7 +219,7 @@ watch(
     <template #logo-text>{{ platformLabel }}</template>
     <template #header-right-1>
       <span class="text-foreground/80 hidden px-2 text-sm lg:inline">
-        山西广粤新能源有限公司
+        {{ tenantName }}
       </span>
     </template>
     <template #user-dropdown>
@@ -226,7 +227,7 @@ watch(
         :avatar
         :menus
         :text="userStore.userInfo?.realName"
-        description="山西广粤新能源有限公司"
+        :description="tenantName"
         @logout="handleLogout"
         @clear-preferences-and-logout="handleLogout"
       />

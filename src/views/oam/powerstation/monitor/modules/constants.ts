@@ -57,16 +57,12 @@ export const DENSITY_LIST = [
 
 export type DensityKey = (typeof DENSITY_LIST)[number]['key'];
 
-export function alarmStateMeta(state?: string) {
-  switch (state) {
-    case 'Alarm': {
-      return { color: 'warning' as const, label: '告警' };
-    }
-    case 'Offline': {
-      return { color: 'default' as const, label: '离线' };
-    }
-    default: {
-      return { color: 'success' as const, label: '正常' };
-    }
-  }
+/**
+ * 设备头部状态标签：与原站 `/PowerStation/RealTimeMonitoring` 一致，
+ * 只区分「离线」与「正常」（原站 alarmstate === 'Offline' → 离线，其余 → 正常）。
+ */
+export function deviceHeaderStatus(state?: string) {
+  return state === 'Offline'
+    ? { color: 'error' as const, label: '离线' }
+    : { color: 'success' as const, label: '正常' };
 }

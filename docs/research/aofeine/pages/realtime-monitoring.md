@@ -74,8 +74,15 @@
   - 密度：宽松 / 中等 / 紧凑，切换表格行高。
   - 列设置：`列展示` + `重置`，可分别隐藏时间列与数值列。
   - 导出：下载 `导出YYYY-MM-DD.xls`（HTML 表格，Excel 可直接打开）。
-- 表格：`时间` + 指标列；发电量指标为三列 `时间 / 累计发电量 / 当日发电量`。表头浅蓝 `#d7e8ff`、居中、600；数据行居中；分页 10 / 20 / 50 / 100 条每页，`第 x-y 条/总共 n 条`。
-- 曲线：ECharts 折线，高 440px，图例在左上（累计发电量蓝、当日发电量绿），底部 dataZoom 滑块（细灰条，可拖拽），y 轴自适应。
+- 表格：`时间` + 指标列；多曲线指标（如「直流电压」）是**一条曲线一列**（`直流电压1 … 直流电压30`），按时间合并成行；单/双曲线指标（发电量）列为 `时间 / 累计发电量 / 当日发电量`。表头浅蓝 `#d7e8ff`、居中、600；时间列居中、数值列左对齐；分页 10 / 20 / 50 / 100 条每页，`第 x-y 条/总共 n 条`。
+- 曲线：Ant Design Charts（G2Plot）Line，画布 948×400，图例在左上，底部 slider 滑块，y 轴自适应；容器为 `padding:16px; border:1px solid #f0f0f0; border-radius:8px`。
+- **接口返回结构**（`getHistoryDev` / `getHistoryGaugeTable`）：
+
+  ```json
+  [{ "category": "直流电压1", "echartVOList": [{ "data": 0, "time": "2026-10-29 02:00:36" }] }]
+  ```
+
+  即按 `category` 分组的**多曲线数组**，不是扁平的 `{ time, value }` 列表。
 
 ## 本地实现
 
@@ -86,11 +93,9 @@
   - `modules/inverter-realtime.vue`：逆变器概要、直流/交流表、DC/AC 示意与 7 项统计。
   - `modules/history.vue`：指标页签、日期查询、导出/刷新/密度/列设置、表格分页、ECharts 曲线。
   - `modules/constants.ts`：18 / 13 项指标定义、密度、状态 Tag。
-- 接口层：`src/api/oam/powerstation/monitor.ts` 新增 `getPowerStationDeviceTree`、`getSiteTreeDeviceList`，历史数据复用已有的 `getHistoryDev` / `getHistoryGaugeTable`。
-- Mock：新增 `apps/backend-mock/utils/aofei-realtime-store.ts` 与
-  `api/aofei-power-station/PowerStation/power_station/getPowerStationDeviceTree.get.ts`、
-  `.../getSiteTreeDeviceList.get.ts`；数据接本项目电站（`aofeiStations`）与监测设备（`aofeiMonitorDevices`），并为每个电站补齐 4 块计量表 + 8 台逆变器，使树结构与源站一致。
-- 资产：`/sites/aofeine/assets/device-monitor/DC_AC.gif`（源站 `static/DC_AC.1789.gif`，240×64）。
+- 接口层：`src/api/oam/powerstation/monitor.ts` 提供 `getPowerStationDeviceTree`、`getSiteTreeDeviceList`、`getMonitorDeviceBySn`（设备头部型号/额定功率/有效利用时长）、`getRealTimeDev`、`getHistoryDev` / `getHistoryGaugeTable`；历史接口的返回类型为 `MonitorApi.HistorySeries[]`。
+- 账号/环境：`.env.development` 中 `VITE_NITRO_MOCK=false`，页面直连运维平台后端（`https://gfgj.aofeine.com`，经 Vite `/oam` 代理），不再使用 mock 数据。
+- 资产：`/sites/aofeine/assets/device-monitor/DC_AC.gif`（源站 `static/DC_AC.186db78f.gif`，240×64，字节一致）。
 - 复用：`@vben/common-ui` 的 `Page`、`@vben/plugins/echarts` 的 `EchartsUI/useEcharts`、`@vben/icons` 的 lucide 图标、Ant Design Vue 的 Tree / Descriptions / Tabs / Table / Dropdown / Popover 等；未修改共享组件或主题。
 
 ## 交互
@@ -124,21 +129,49 @@
 
 ## 仍存在的 gap
 
-1. **数据规模**：源站账号下有 16 个省、354 个电站；本地 mock 为项目既有 10 个电站，并按电站补齐 4 块计量表 + 8 台逆变器。电站名/设备名为本地 mock 数据，非源站 1:1。
-2. **设备类型**：源站树中还存在「气象站」，本页只处理计量表与逆变器（其余类型不展示，避免出现未验证的界面）。
-3. **导出格式**：源站导出 `.xls` 由后端生成；本页在前端用 HTML 表格生成同名 `.xls`，字段与表格一致。
-4. **峰值数据**：源站实时值来自真实采集；本地由 mock 按 SN 生成，数值随时间小幅变化，仅用于演示。
-5. **历史曲线细节**：源站图表配色/间距无法逐像素比对（canvas 渲染），本页按图例色（`#1890ff` / `#52c41a`）、400px 高度、底部滑块还原。
-6. **移动端**：源站未做响应式，本页做了堆叠适配（见上）。
+1. **设备类型**：源站树中还存在「气象站」，本页只处理计量表与逆变器（其余类型不展示，避免出现未验证的界面）。
+2. **导出格式**：源站导出 `.xls` 由前端把表格 DOM 转成 HTML 表格；本页同样在前端生成同名 `.xls`，字段与表格一致（多曲线指标导出全部曲线列）。
+3. **历史曲线实现**：源站用 Ant Design Charts（G2Plot）Line + slider；本页用 ECharts 折线 + dataZoom 滑块还原，配色取 G2Plot 默认色板（`#5B8FF9` / `#5AD8A6` …），图例、坐标轴文案与高度一致，栅格/间距无法逐像素比对。
+4. **多曲线列宽**：源站 30 条曲线时把列挤到 30px，表头文字竖排；本页改为固定列宽 + 横向滚动，保证表头可读（有意偏离源站）。
+5. **移动端**：源站未做响应式，本页做了堆叠适配（见上）。
+
+## 修复记录（2026-10-30）
+
+针对「运维平台 / 实时监测」页的回归问题，对照源站 chunk（`p__PowerStation__RealTimeMonitoring__index.*.async.js`）与真实接口响应逐项修复：
+
+1. **设备型号不显示（`-`）**
+   - 原因：设备树叶子节点（`getSiteTreeDeviceList`）只返回 `sn / regionname / typeName / alarmState`，没有 `model / value / effective`；卡片直接读叶子字段，所以型号恒为 `-`、额定功率恒为 `0W`。
+   - 修复：选中设备时按 `sn` 请求 `getDeviceBySn`，用返回的 `model / value / effective / alarmstate` 渲染头部；额定输出功率按原站拼成 `value + "W"`。切换设备时同步刷新，失败时回落 `-`。
+   - 状态 Tag 同步原站规则：`Offline` → 离线（红），其余 → 正常（绿）。
+
+2. **逆变器实时数据字段错位**
+   - 直流 20 路：`dcVoltage["1"…"20"]` → `dcVoltage.u1…u20`、`dcCurrent.i1…i20`（并对 `pvNU / pvNI` 做兜底）。
+   - 转换效率：顶层 `tf` → `transFactor.tf`（保留顶层兜底）。
+   - 总有功功率：原站直接用 `power.p`，不再 ×1000。
+   - 0 值不追加单位（原站 `u ? 'V' : ''`），避免出现 `0V / 0A`。
+   - 布局改为原站结构：`Descriptions(column=4)` 概要行 + 300px 直流表 / 240px DC-AC 示意 / 300px 交流表（`space-around`，窄屏收窄、≤1100px 堆叠）。
+
+3. **历史监控没有数据**
+   - 原因：接口返回 `[{ category, echartVOList: [{ data, time }] }]` 多曲线结构，旧代码按 `[{ time, value }]` 使用，`time`/`value` 都是 `undefined`，表格空白、曲线无点。
+   - 修复：接口类型改为 `HistorySeries[]`；按 `category` 生成表格列（`时间` + 每条曲线一列），按 `time` 合并行；曲线按 `category` 生成多条 series，图例/滑块/400px 高度对齐源站。
+   - 同步修正共用该接口的「设备监测」历史页（用 `flattenHistorySeries` 拍平为单曲线）。
+
+4. **背景卡片统一（表格 + 图表 / 实时数据）**
+   - 需求：总表与逆变器的历史监控里，表格和图表要用同一个背景卡片；实时数据也要用同一个背景卡片。
+   - 实现：抽出与计量表实时数据一致的「灰底卡片」（`#f5f5f5`、`border-radius: 10px`、`padding: 15px`、内部 `gap: 16px`）：
+     - 实时数据（逆变器）：直流表 / DC-AC 示意 / 交流表三张白色卡片放在同一张灰底卡片上（`.inverter-bg`）。
+     - 历史监控：表格（白色卡片）与曲线（白色卡片）放在同一张灰底卡片上（`.history-bg`），两者间距 16px。
+     - 计量表实时数据的四张电量卡本就使用该灰底卡片，因此两个设备类型、两个页签视觉完全一致。
+   - 内部白色卡片统一为 `background:#fff; border:1px solid rgb(5 5 5 / 6%); border-radius:6px`，与计量表卡片一致。
 
 ## 验证
 
-- `pnpm typecheck`：本页目录（`src/views/oam/powerstation/monitor/**`、`src/api/oam/powerstation/monitor.ts`、`apps/backend-mock/utils/aofei-realtime-store.ts`）无错误。
-- `pnpm build`：通过（`✓ built in 6.31s`；仓库内其他模块的既有类型告警不影响构建）。
-- Playwright（本地 `http://localhost:5670`，运维平台，1600×1000 / 1024×800 / 1920×1080 / 390×844）实测：
-  - 默认进入「杭州滨江屋顶分布式电站 → 01号计量表」，四张电量卡与抄表时间正常；上月与当前数值不同。
-  - 展开「逆变器」并选择「01号逆变器」→ 实时数据三栏、20 路 PV、AB/BC/CA、7 项统计正常，额定输出功率与型号匹配。
-  - 历史监控：13 / 18 个指标页签可切换；表格列与查询参数（`deviceParameterEnum` / `startTime=YYYY-MM-DD 00:00:00` / `endTime=YYYY-MM-DD 23:59:59`）正确；分页 10→20 条、翻页、密度（行高 46→52）、列设置隐藏时间列、导出 `导出2026-10-28.xls` 均可用。
-  - 搜索「宁波」只剩对应省/市/电站；清空后恢复全量树。
-  - 移动端 390：无页面级横向溢出，设备信息单列，历史页签与图表可用。
-  - 全流程无 console error、无 pageerror、无 4xx 接口。
+- `pnpm typecheck`：本次改动文件（`src/api/oam/powerstation/monitor.ts`、`src/views/oam/powerstation/monitor/**`、`src/views/oam/powerstation/device-monitor/modules/history.vue`）无错误。
+- `pnpm build`：通过。
+- Playwright（本地 `http://127.0.0.1:5666`，运维平台，1600×1000 / 1280×900 / 390×844，真实后端）实测：
+  - 首屏进入「安徽安庆市国建悦美光伏电站 → AF01001410（计量表）」：型号 `移轩红外抄表`、SN 正确。
+  - 展开「逆变器 → 1号逆变器」：型号 `AF华为协议API`、额定 `100000W`、有效利用时长 `2.19`；概要 `转换效率 0% / 机身温度 30°C / 设备状态 40960`；20 路 PV、AB/BC/CA、7 项统计与源站一致。
+  - 历史监控：发电量 → `时间 / 累计发电量 / 当日发电量`，行数 300+ 且有值；直流电压 → `时间 + 直流电压1…30`，横向滚动、表头可读，曲线 30 条且白天 600~700V；设备状态/温度等单曲线指标正常。
+  - 列设置隐藏时间列、重置、密度、导出 `导出YYYY-MM-DD.xls`、分页（10/20/50/100）均可用；「更多」下拉可切到溢出的指标。
+  - 1280 / 390：无页面级横向溢出，逆变器三栏收窄（1280）或堆叠（390），设备信息 2 / 1 列。
+  - 全流程无 console error、无 pageerror。

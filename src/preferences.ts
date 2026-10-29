@@ -22,6 +22,8 @@ export const overridesPreferences = defineOverridesPreferences({
     defaultHomePath: '/PowerStation/powerStationList',
     enableCheckUpdates: false,
     enableCopyPreferences: false,
+    // aofeine 后端没有 refresh token 接口，token 过期直接重新登录
+    enableRefreshToken: false,
     enablePreferences: false,
     layout: 'sidebar-nav',
     name: '光伏智能管家',

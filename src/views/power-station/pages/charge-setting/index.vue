@@ -5,7 +5,7 @@ import type { Rule } from 'ant-design-vue/es/form';
 
 import type { FilterField, ListPageConfig, RowAction } from '../../components/types';
 
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 
 import {
   Button,
@@ -23,6 +23,14 @@ import {
 import dayjs from 'dayjs';
 
 import ListPageView from '../../components/list-page-view.vue';
+import {
+  boolOf,
+  fetchAllChargeSettings,
+  fetchChargeSettingDetail,
+  loadSettlementOrganizations,
+  mapChargeSetting,
+  saveChargeSetting,
+} from './api';
 
 defineOptions({ name: 'PowerStationChargeSetting' });
 
@@ -84,18 +92,8 @@ const SETTLEMENT_TYPE_OPTIONS = (
 
 /* --------------------------------- 基础数据 -------------------------------- */
 
-const TOTAL_ROWS = 182;
 
-interface Organization {
-  name: string;
-  uuid: string;
-}
 
-const ORGANIZATIONS: Organization[] = [
-  { name: '山西广粤新能源有限公司', uuid: 'ORG-1001' },
-  { name: '山西广粤新能源有限公司太原分公司', uuid: 'ORG-1002' },
-  { name: '山西广粤新能源有限公司晋中分公司', uuid: 'ORG-1003' },
-];
 
 /** 源站「开发渠道」取 PowerStationChannel 接口，克隆环境用固定选项 */
 const CHANNELS = ['自主开发', '合作开发', '渠道代理'] as const;
@@ -103,37 +101,9 @@ const CHANNELS = ['自主开发', '合作开发', '渠道代理'] as const;
 /** 源站「电价类型」取电价配置，克隆环境沿用本地电价配置页的两部制/单一制 */
 const ELECTRICITY_TYPES = ['两部制', '单一制'] as const;
 
-const CUSTOMERS = [
-  '同至人实业集团有限公司',
-  '新丽都教育科技（太原）有限公司',
-  '山西晋源物流园有限公司',
-  '太原钢城建材有限公司',
-  '晋中清众数据科技有限公司',
-  '山西和利科技印务有限责任公司',
-  '太原智造产业园运营管理有限公司',
-  '山西中科美锦氢能科技有限公司',
-] as const;
 
-const PROJECTS = [
-  '同至人屋顶分布式光伏项目',
-  '新丽都三期分布式光伏项目',
-  '晋源物流园屋顶光伏项目',
-  '钢城建材厂区光伏项目',
-] as const;
 
 /** 源站首屏 10 条电站名称，逐条取自证据 */
-const EVIDENCE_STATIONS = [
-  '同至人光伏电站3#逆变器',
-  '同至人项目6#变2号逆变器',
-  '同至人项目6#变3号逆变器',
-  '同至人光伏电站1#逆变器',
-  '同至人光伏电站2#逆变器',
-  '同至人项目6#变1号逆变器',
-  '新丽都学校110KW',
-  '新丽都三期项目B6屋顶110KW',
-  '新丽都三期项目B5屋顶110KW',
-  '新丽都三期项目B4屋顶110KW',
-] as const;
 
 interface AgeDiscount {
   /** 执行时间段（弹窗内用月份区间选择器） */
@@ -184,7 +154,7 @@ interface ChargeSettingRow {
   hasAdditionalSubsidies: TriState;
   /** 账单推送超时自动确认 */
   hasStipulation7DayConfirmation: TriState;
-  id: number;
+  id: string;
   /** 补贴电价（元/kWh） */
   localSubsidies?: number;
   /** 结算组织 */
@@ -211,163 +181,49 @@ interface ChargeSettingRow {
   unifiedPrice?: number;
 }
 
-function pick<T>(list: readonly T[], index: number): T {
-  return list[index % list.length] as T;
-}
 
 /** 开关列取值：未配置为 “-”，其余为 “是/否” */
-function triState(dash: boolean, negative: boolean): TriState {
-  if (dash) {
-    return '-';
-  }
-  return negative ? '否' : '是';
-}
 
-function stationName(serial: number): string {
-  const power = 80 + ((serial * 3) % 6) * 10;
-  switch (serial % 5) {
-    case 0: {
-      return `同至人光伏电站${serial}#逆变器`;
-    }
-    case 1: {
-      return `同至人项目6#变${serial}号逆变器`;
-    }
-    case 2: {
-      return `新丽都三期项目B${serial}屋顶${power}KW`;
-    }
-    case 3: {
-      return `新丽都二期项目A${serial}屋顶${power}KW`;
-    }
-    default: {
-      return `同至人项目7#变${serial}号逆变器`;
-    }
-  }
-}
 
-function createPriceConfig(serial: number): ElectricityPriceConfig {
-  return {
-    additionalFees: 0.0235,
-    flatConfig: 0.68 + (serial % 3) * 0.02,
-    month: '2025-10',
-    peakConfig: 1.02 + (serial % 4) * 0.03,
-    tipConfig: 1.18 + (serial % 2) * 0.04,
-    valleyConfig: 0.33 + (serial % 3) * 0.02,
-    whetherToExecute: serial % 4 === 0 ? '否' : '是',
-  };
-}
 
 /**
  * 构造 182 条计费设置数据：
  * 前 10 条按源站首屏还原（除电站名称外均为未配置的 “-”），
  * 其余 172 条补齐原站计费设置页的全部字段，便于筛选、设置与保存演示。
  */
-function createRows(): ChargeSettingRow[] {
-  const rows: ChargeSettingRow[] = EVIDENCE_STATIONS.map((station, index) => ({
-    billServiceCharge: '-',
-    channel: '-',
-    concatno: '-',
-    contact: '-',
-    contractNo: '-',
-    disCountMethod: '-',
-    electricityPriceChargeMode: '-',
-    hasAdditionalSubsidies: '-',
-    hasStipulation7DayConfirmation: '-',
-    id: index + 1,
-    organization: '-',
-    paymentStatement: '-',
-    powerStationId: `PS-${String(1001 + index)}`,
-    projectcode: '-',
-    projectname: '-',
-    station,
-    taxpayerNum: '-',
-  }));
 
-  const generatedCount = TOTAL_ROWS - rows.length;
 
-  for (let index = 0; index < generatedCount; index += 1) {
-    const serial = index + EVIDENCE_STATIONS.length + 1;
-    const organization = pick(ORGANIZATIONS, serial);
-    const mode = pick(
-      Object.keys(CHARGE_MODE_LABELS) as ChargeModeKey[],
-      serial,
-    );
-    const discount: DiscountKey = serial % 3 === 0 ? 'Absorption' : 'Age';
-    const configured = serial % 11 !== 6;
+const rows = ref<ChargeSettingRow[]>([]);
+const pageLoading = ref(false);
 
-    rows.push({
-      absorptionDiscounts:
-        discount === 'Absorption'
-          ? [
-              { disCount: 100, id: `${serial}-b1`, maxValue: 30, minValue: 0 },
-              { disCount: 95, id: `${serial}-b2`, maxValue: 60, minValue: 30 },
-              { disCount: 90, id: `${serial}-b3`, maxValue: 100, minValue: 60 },
-            ]
-          : undefined,
-      ageDiscounts:
-        discount === 'Age'
-          ? [
-              {
-                disCount: 100,
-                endMonth: '2024-12',
-                id: `${serial}-a1`,
-                startMonth: '2024-01',
-              },
-              {
-                disCount: 95,
-                endMonth: '2025-12',
-                id: `${serial}-a2`,
-                startMonth: '2025-01',
-              },
-            ]
-          : undefined,
-      billServiceCharge: triState(serial % 13 === 7, serial % 7 === 4),
-      channel: pick(CHANNELS, serial),
-      concatno: configured ? `KH${String(100_000 + serial * 7)}` : '-',
-      contact: configured ? pick(CUSTOMERS, serial) : '-',
-      contractNo: configured
-        ? `HT-${2023 + (serial % 3)}-${String(1000 + serial)}`
-        : '-',
-      disCountMethod: discount,
-      electricityPriceChargeMode: mode,
-      electricityType:
-        mode === 'TouPrice' ? pick(ELECTRICITY_TYPES, serial) : undefined,
-      hasAdditionalSubsidies: triState(serial % 9 === 5, serial % 5 === 3),
-      hasStipulation7DayConfirmation: serial % 4 === 0 ? '否' : '是',
-      id: serial,
-      localSubsidies: 0.03 + (serial % 5) * 0.01,
-      organization: organization.name,
-      organUuid: organization.uuid,
-      paymentStatement:
-        serial % 6 === 0
-          ? '-'
-          : '电费按月结算，收到账单后 10 个工作日内付款。',
-      powerStationId: `PS-${String(1000 + serial)}`,
-      priceConfig:
-        mode === 'UNIQUE_TIME_DIVISION' ? createPriceConfig(serial) : undefined,
-      projectcode: configured ? `PRJ-${String(2000 + serial)}` : '-',
-      projectname: configured ? pick(PROJECTS, serial) : '-',
-      settlementType: pick(
-        Object.keys(SETTLEMENT_TYPE_LABELS) as SettlementTypeKey[],
-        serial,
-      ),
-      station: stationName(serial),
-      taxpayerNum: configured ? `91140100MA${String(100_000 + serial)}X` : '-',
-      unifiedPrice:
-        mode === 'UnifiedPrice' ? 0.58 + (serial % 4) * 0.05 : undefined,
-    });
+/** 拉取真实计费设置（该账号 182 条，页面仍按本地分页/筛选展示） */
+async function loadRows() {
+  pageLoading.value = true;
+  try {
+    const result = await fetchAllChargeSettings();
+    rows.value = result.items as unknown as ChargeSettingRow[];
+  } finally {
+    pageLoading.value = false;
   }
-
-  return rows;
 }
 
-const INITIAL_ROWS = createRows();
+/** 真实结算组织（接口加载后回填） */
+const organizations = ref<Array<{ label: string; uuid: string }>>([]);
 
-const rows = ref<ChargeSettingRow[]>(INITIAL_ROWS.map((row) => ({ ...row })));
+onMounted(async () => {
+  pageLoading.value = true;
+  const [pageResult, organizationList] = await Promise.all([
+    fetchAllChargeSettings().catch(() => ({ items: [] as any[] })),
+    loadSettlementOrganizations().catch(() => []),
+  ]);
+  rows.value = pageResult.items as unknown as ChargeSettingRow[];
+  organizations.value = organizationList;
+  pageLoading.value = false;
+});
 
-const organizationOptions = ORGANIZATIONS.map((item) => ({
-  label: item.name,
-  value: item.uuid,
-}));
+const organizationOptions = computed(() =>
+  organizations.value.map((item) => ({ label: item.label, value: item.uuid })),
+);
 
 const channelOptions = CHANNELS.map((value) => ({ label: value, value }));
 
@@ -376,18 +232,19 @@ const electricityTypeOptions = ELECTRICITY_TYPES.map((value) => ({
   value,
 }));
 
-const stationFilterOptions = INITIAL_ROWS.map((row) => ({
-  label: row.station,
-  value: row.station,
-}));
+const stationFilterOptions = computed(() =>
+  Array.from(new Set(rows.value.map((row) => row.station)))
+    .filter((name) => name && name !== '-')
+    .map((name) => ({ label: name, value: name })),
+);
 
-const filters: FilterField[] = [
+const filters = computed<FilterField[]>(() => [
   {
     key: 'organization',
     label: '结算组织',
-    options: ORGANIZATIONS.map((item) => ({
-      label: item.name,
-      value: item.name,
+    options: organizations.value.map((item) => ({
+      label: item.label,
+      value: item.label,
     })),
     placeholder: '请选择',
     type: 'select',
@@ -395,7 +252,7 @@ const filters: FilterField[] = [
   {
     key: 'station',
     label: '电站',
-    options: stationFilterOptions,
+    options: stationFilterOptions.value,
     placeholder: '请选择电站',
     type: 'select',
   },
@@ -413,7 +270,7 @@ const filters: FilterField[] = [
     placeholder: '请选择',
     type: 'select',
   },
-];
+]);
 
 const rowActions: RowAction[] = [{ key: 'setting', label: '设置' }];
 
@@ -511,7 +368,7 @@ const scrollX = computed(
 
 const config = computed<ListPageConfig>(() => ({
   columns: columns.value,
-  filters,
+  filters: filters.value,
   pageSize: 10,
   rowActions,
   rowKey: 'id',
@@ -626,9 +483,13 @@ function yesNoOf(value: TriState): YesNoValue | undefined {
 }
 
 async function openSetting(row: ChargeSettingRow) {
+  const detail = await fetchChargeSettingDetail(row.id).catch(() => null);
+  if (detail) {
+    Object.assign(row, mapChargeSetting(detail), { raw: detail });
+  }
   editingRow.value = row;
-  const organization = ORGANIZATIONS.find(
-    (item) => item.name === row.organization,
+  const organization = organizations.value.find(
+    (item) => item.label === row.organization,
   );
 
   Object.assign(form, {
@@ -748,11 +609,11 @@ async function submitSetting() {
     return;
   }
 
-  const organization = ORGANIZATIONS.find(
+  const organization = organizations.value.find(
     (item) => item.uuid === form.organUuid,
   );
 
-  row.organization = organization?.name ?? '-';
+  row.organization = organization?.label ?? '-';
   row.organUuid = organization?.uuid;
   row.channel = form.channel || '-';
   row.contractNo = form.contractNo.trim() || '-';
@@ -799,8 +660,57 @@ async function submitSetting() {
         }))
       : undefined;
 
+  const raw = (row as any).raw ?? {};
+  const payload: Record<string, any> = {
+    ...raw,
+    absorptionDiscountVOS:
+      row.disCountMethod === 'Absorption'
+        ? (row.absorptionDiscounts ?? []).map((item) => ({
+            disCount: item.disCount,
+            maxValue: item.maxValue,
+            minValue: item.minValue,
+          }))
+        : [],
+    ageDiscountsVOS:
+      row.disCountMethod === 'Age'
+        ? (row.ageDiscounts ?? []).map((item) => ({
+            disCount: item.disCount,
+            endMonth: item.endMonth,
+            startMonth: item.startMonth,
+          }))
+        : [],
+    billServiceCharge: boolOf(row.billServiceCharge),
+    concatno: clean(row.concatno),
+    contact: clean(row.contact),
+    contractNo: clean(row.contractNo),
+    disCountMethod: clean(row.disCountMethod) || undefined,
+    electricityPriceChargeMode:
+      clean(row.electricityPriceChargeMode) || undefined,
+    electricityType: row.electricityType,
+    hasAdditionalSubsidies: boolOf(row.hasAdditionalSubsidies),
+    hasStipulation7DayConfirmation: boolOf(
+      row.hasStipulation7DayConfirmation,
+    ),
+    id: row.id,
+    localSubsidies: row.localSubsidies,
+    organUuid: row.organUuid,
+    paymentStatement: clean(row.paymentStatement),
+    projectcode: clean(row.projectcode),
+    projectname: clean(row.projectname),
+    settlementType: row.settlementType,
+    taxpayerNum: clean(row.taxpayerNum),
+    unifiedPrice: row.unifiedPrice,
+  };
+
+  try {
+    await saveChargeSetting(payload);
+    message.success(`「${row.station}」计费设置已保存`);
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  }
+
   editOpen.value = false;
-  message.success(`「${row.station}」计费设置已保存`);
+  await loadRows();
 }
 
 /* --------------------------- 独立分时电价配置弹窗 --------------------------- */
@@ -1596,3 +1506,6 @@ function handleRowAction(key: string, row: ChargeSettingRow) {
   }
 }
 </style>
+
+
+

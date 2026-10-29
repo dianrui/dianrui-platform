@@ -7,8 +7,9 @@ import type {
   ListPageConfig,
   RowAction,
 } from '../../components/types';
+import type { OngridQuery, OngridRow } from './api';
 
-import { computed, h, reactive, ref } from 'vue';
+import { computed, h, nextTick, onMounted, reactive, ref } from 'vue';
 
 import { Info } from '@vben/icons';
 
@@ -26,43 +27,24 @@ import {
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import ListPageView from '../../components/list-page-view.vue';
+import ServerListPage from '../charge-aging/server-list-page.vue';
+import {
+  batchConfirmOngridStatement,
+  calculateElectricityCharge,
+  computeDiffRatio,
+  confirmOngridStatement,
+  generateOngridStatement,
+  queryOngridPage,
+  querySettlementOrganizations,
+  querySiteOptions,
+  saveOngridStatement,
+  updateOngridStatement,
+} from './api';
 
 defineOptions({ name: 'PowerStationChargeOngrid' });
 
 type OngridStatus = '已确认' | '未确认';
 
-interface OngridRow {
-  buyerName: string;
-  currentReading: number;
-  diffRatio: number;
-  id: number;
-  /** 统计月份，格式 YYYY-MM */
-  month: string;
-  netFee: number;
-  plantCode: string;
-  previousReading: number;
-  province: string;
-  /** 综合倍率 */
-  ratio: number;
-  remark: string;
-  sellerName: string;
-  settlementOrg: string;
-  station: string;
-  status: OngridStatus;
-  supplyEnergy: number;
-  totalEnergy: number;
-  totalFee: number;
-}
-
-const SETTLEMENT_ORGS = ['山西广粤新能源有限公司'] as const;
-const STATION_OPTIONS = [
-  { label: '山西和利科技印务有限责任公司', province: '山西省' },
-  { label: '清众数谷', province: '山西省' },
-  { label: '中天钢铁集团（南通）有限公司', province: '江苏省' },
-  { label: '江苏永钢集团有限公司', province: '江苏省' },
-  { label: '苏州协鑫光伏科技有限公司', province: '江苏省' },
-] as const;
 const PROVINCE_OPTIONS = ['山西省', '江苏省'] as const;
 
 const ENERGY_FORMATTER = new Intl.NumberFormat('zh-CN', {
@@ -75,14 +57,6 @@ const MONEY_FORMATTER = new Intl.NumberFormat('zh-CN', {
 const PERCENT_FORMATTER = new Intl.NumberFormat('zh-CN', {
   maximumFractionDigits: 2,
 });
-
-/** 差异比例 =（合计电量 - 供电电量）/ 合计电量 */
-function computeDiffRatio(totalEnergy: number, supplyEnergy: number) {
-  const total = Number(totalEnergy) || 0;
-  const supply = Number(supplyEnergy) || 0;
-  if (total <= 0) return 0;
-  return Number((((total - supply) / total) * 100).toFixed(2));
-}
 
 function formatEnergy(value: number) {
   const num = Number(value) || 0;
@@ -113,245 +87,15 @@ function dashText(value: null | number | string | undefined) {
   return text === '' ? '-' : text;
 }
 
-function emptyToEmpty(value: string) {
-  return value === '-' ? '' : value;
-}
+const loading = ref(false);
+const rows = ref<OngridRow[]>([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = ref(10);
+const filterModel = ref<Record<string, any>>({});
 
-/** 源站首屏两条记录，字段逐条对齐截图 */
-const SEED_ROWS: OngridRow[] = [
-  {
-    buyerName: '',
-    currentReading: 3.71,
-    diffRatio: 0,
-    id: 1,
-    month: '2025-08',
-    netFee: 0,
-    plantCode: '',
-    previousReading: 0,
-    province: '山西省',
-    ratio: 800,
-    remark: '',
-    sellerName: '',
-    settlementOrg: '山西广粤新能源有限公司',
-    station: '山西和利科技印务有限责任公司',
-    status: '未确认',
-    supplyEnergy: 2968.08,
-    totalEnergy: 2968.08,
-    totalFee: 0,
-  },
-  {
-    buyerName: '',
-    currentReading: 0,
-    diffRatio: 0,
-    id: 2,
-    month: '2025-07',
-    netFee: 0,
-    plantCode: '',
-    previousReading: 0,
-    province: '山西省',
-    ratio: 1,
-    remark: '',
-    sellerName: '',
-    settlementOrg: '山西广粤新能源有限公司',
-    station: '山西和利科技印务有限责任公司',
-    status: '未确认',
-    supplyEnergy: 0,
-    totalEnergy: 0,
-    totalFee: 0,
-  },
-];
-
-interface HistorySeed {
-  buyerName?: string;
-  currentReading: number;
-  month: string;
-  netFee: number;
-  plantCode?: string;
-  previousReading: number;
-  province: string;
-  ratio: number;
-  remark?: string;
-  sellerName?: string;
-  station: string;
-  status: OngridStatus;
-  supplyEnergy: number;
-  totalEnergy: number;
-  totalFee: number;
-}
-
-/** 历史记录：用于演示「已确认」状态、状态筛选、分页与批量确认 */
-const HISTORY_SEEDS: HistorySeed[] = [
-  {
-    buyerName: '国网山西省电力公司',
-    currentReading: 12.48,
-    month: '2025-06',
-    netFee: 1892.35,
-    plantCode: 'AF02030287',
-    previousReading: 3.71,
-    province: '山西省',
-    ratio: 800,
-    sellerName: '山西和利科技印务有限责任公司',
-    remark: '',
-    station: '山西和利科技印务有限责任公司',
-    status: '未确认',
-    supplyEnergy: 2921.4,
-    totalEnergy: 2968.05,
-    totalFee: 2101.5,
-  },
-  {
-    buyerName: '国网山西省电力公司',
-    currentReading: 6.92,
-    month: '2025-05',
-    netFee: 2013.68,
-    plantCode: 'AF02030287',
-    previousReading: 0,
-    province: '山西省',
-    ratio: 800,
-    sellerName: '山西和利科技印务有限责任公司',
-    station: '山西和利科技印务有限责任公司',
-    status: '已确认',
-    supplyEnergy: 3104.22,
-    totalEnergy: 3152.9,
-    totalFee: 2236.31,
-  },
-  {
-    currentReading: 48.35,
-    month: '2025-04',
-    netFee: 1786.02,
-    previousReading: 12.4,
-    province: '山西省',
-    ratio: 400,
-    station: '清众数谷',
-    status: '已确认',
-    supplyEnergy: 2684.16,
-    totalEnergy: 2701.05,
-    totalFee: 1984.47,
-  },
-  {
-    currentReading: 33.71,
-    month: '2025-03',
-    netFee: 1902.44,
-    previousReading: 9.82,
-    province: '山西省',
-    ratio: 400,
-    station: '清众数谷',
-    status: '已确认',
-    supplyEnergy: 2871.53,
-    totalEnergy: 2871.53,
-    totalFee: 2113.82,
-  },
-  {
-    currentReading: 21.06,
-    month: '2025-02',
-    netFee: 1544.9,
-    previousReading: 6.14,
-    province: '江苏省',
-    ratio: 2000,
-    station: '中天钢铁集团（南通）有限公司',
-    status: '已确认',
-    supplyEnergy: 2380.75,
-    totalEnergy: 2396.42,
-    totalFee: 1716.55,
-  },
-  {
-    currentReading: 15.38,
-    month: '2025-01',
-    netFee: 1612.71,
-    previousReading: 4.97,
-    province: '江苏省',
-    ratio: 2000,
-    station: '中天钢铁集团（南通）有限公司',
-    status: '未确认',
-    supplyEnergy: 2503.18,
-    totalEnergy: 2503.18,
-    totalFee: 1791.9,
-  },
-  {
-    currentReading: 9.44,
-    month: '2024-12',
-    netFee: 1220.36,
-    previousReading: 2.05,
-    province: '江苏省',
-    ratio: 1500,
-    station: '江苏永钢集团有限公司',
-    status: '已确认',
-    supplyEnergy: 1882.64,
-    totalEnergy: 1901.07,
-    totalFee: 1355.96,
-  },
-  {
-    currentReading: 7.12,
-    month: '2024-11',
-    netFee: 1104.58,
-    previousReading: 1.68,
-    province: '江苏省',
-    ratio: 1500,
-    station: '江苏永钢集团有限公司',
-    status: '已确认',
-    supplyEnergy: 1703.29,
-    totalEnergy: 1703.29,
-    totalFee: 1227.31,
-  },
-  {
-    currentReading: 4.86,
-    month: '2024-10',
-    netFee: 1348.72,
-    previousReading: 0,
-    province: '江苏省',
-    ratio: 1200,
-    station: '苏州协鑫光伏科技有限公司',
-    status: '未确认',
-    supplyEnergy: 2094.83,
-    totalEnergy: 2126.4,
-    totalFee: 1498.58,
-  },
-  {
-    currentReading: 2.37,
-    month: '2024-09',
-    netFee: 1264.19,
-    previousReading: 0,
-    province: '江苏省',
-    ratio: 1200,
-    station: '苏州协鑫光伏科技有限公司',
-    status: '未确认',
-    supplyEnergy: 1963.55,
-    totalEnergy: 1988.02,
-    totalFee: 1404.66,
-  },
-];
-
-function createRows(): OngridRow[] {
-  const rows: OngridRow[] = SEED_ROWS.map((row) => ({ ...row }));
-
-  HISTORY_SEEDS.forEach((seed) => {
-    rows.push({
-      buyerName: emptyToEmpty(seed.buyerName ?? ''),
-      currentReading: seed.currentReading,
-      diffRatio: computeDiffRatio(seed.totalEnergy, seed.supplyEnergy),
-      id: rows.length + 1,
-      month: seed.month,
-      netFee: seed.netFee,
-      plantCode: emptyToEmpty(seed.plantCode ?? ''),
-      previousReading: seed.previousReading,
-      province: seed.province,
-      ratio: seed.ratio,
-      remark: emptyToEmpty(seed.remark ?? ''),
-      sellerName: emptyToEmpty(seed.sellerName ?? ''),
-      settlementOrg: SETTLEMENT_ORGS[0],
-      station: seed.station,
-      status: seed.status,
-      supplyEnergy: seed.supplyEnergy,
-      totalEnergy: seed.totalEnergy,
-      totalFee: seed.totalFee,
-    });
-  });
-
-  return rows;
-}
-
-function sortRows(list: OngridRow[]) {
-  return [...list].sort((a, b) => b.month.localeCompare(a.month) || b.id - a.id);
-}
+const organizationOptions = ref<Array<{ label: string; value: string }>>([]);
+const siteOptions = ref<Array<{ label: string; value: string }>>([]);
 
 const STATUS_STYLES: Record<OngridStatus, { dot: string; text: string }> = {
   未确认: { dot: '#ff4d4f', text: '#cf1322' },
@@ -519,27 +263,30 @@ const COLUMN_OPTIONS = [
 
 const DEFAULT_VISIBLE_KEYS = COLUMN_OPTIONS.map((column) => column.key);
 
-const filters: FilterField[] = [
+const filters = computed<FilterField[]>(() => [
   {
-    fieldName: 'settlementOrg',
+    fieldName: 'settlementuuid',
     key: 'settlementOrg',
     label: '结算组织',
-    options: SETTLEMENT_ORGS.map((item) => ({ label: item, value: item })),
+    options: organizationOptions.value,
     placeholder: '请选择结算组织',
     type: 'select',
   },
   {
-    fieldName: 'station',
+    fieldName: 'siteuuid',
     key: 'station',
     label: '电站',
-    options: STATION_OPTIONS.map((item) => ({
-      label: item.label,
-      value: item.label,
-    })),
+    options: siteOptions.value,
     placeholder: '请选择电站',
     type: 'select',
   },
-  { fieldName: 'month', key: 'month', label: '月份', placeholder: '请选择月份', type: 'month' },
+  {
+    fieldName: 'month',
+    key: 'month',
+    label: '月份',
+    placeholder: '请选择月份',
+    type: 'month',
+  },
   {
     fieldName: 'province',
     key: 'province',
@@ -553,20 +300,68 @@ const filters: FilterField[] = [
     key: 'status',
     label: '状态',
     options: [
-      { label: '未确认', value: '未确认' },
-      { label: '已确认', value: '已确认' },
+      { label: '未确认', value: 'unconfirmed' },
+      { label: '已确认', value: 'confirmed' },
     ],
     placeholder: '请选择',
     type: 'select',
   },
-];
+]);
+
+/** 筛选条件 -> 接口查询参数 */
+function buildQuery(): OngridQuery {
+  const query: OngridQuery = {
+    current: page.value,
+    pageSize: pageSize.value,
+  };
+  const { settlementOrg, station, month, province, status } = filterModel.value;
+  if (settlementOrg) query.settlementuuid = String(settlementOrg);
+  if (station) query.siteuuid = String(station);
+  if (month) query.month = dayjs(month).format('YYYY-MM');
+  if (province) query.province = String(province);
+  if (status) query.status = String(status);
+  return query;
+}
+
+async function fetchRows(tips = false) {
+  loading.value = true;
+  try {
+    const result = await queryOngridPage(buildQuery());
+    rows.value = result.items;
+    total.value = result.total;
+    if (tips) message.success('刷新成功');
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    loading.value = false;
+  }
+}
+
+function handleSearch() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handleReset() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handlePageChange(nextPage: number, nextSize: number) {
+  if (nextSize !== pageSize.value) {
+    pageSize.value = nextSize;
+    page.value = 1;
+  } else {
+    page.value = nextPage;
+  }
+  fetchRows();
+}
 
 const rowActions: RowAction[] = [
   { key: 'edit', label: '编辑' },
   { key: 'confirm', label: '确认' },
 ];
 
-const rows = ref<OngridRow[]>(createRows());
 const visibleKeys = ref<string[]>([...DEFAULT_VISIBLE_KEYS]);
 
 const columns = computed<TableColumnsType>(() =>
@@ -578,15 +373,15 @@ const columns = computed<TableColumnsType>(() =>
 const scrollX = computed(
   () =>
     columns.value.reduce(
-      (total, column) => total + (Number((column as any).width) || 100),
+      (sum, column) => sum + (Number((column as any).width) || 100),
       0,
     ) + 128,
 );
 
 const config = computed<ListPageConfig>(() => ({
   columns: columns.value,
-  filters,
-  pageSize: 10,
+  filters: filters.value,
+  pageSize: pageSize.value,
   rowActions,
   rowKey: 'id',
   rows: rows.value,
@@ -598,17 +393,6 @@ const config = computed<ListPageConfig>(() => ({
     { key: 'batch-confirm', label: '批量确认' },
   ],
 }));
-
-function nextId() {
-  return rows.value.reduce((max, row) => Math.max(max, row.id), 0) + 1;
-}
-
-function updateStatus(ids: number[]) {
-  const target = new Set(ids);
-  rows.value = rows.value.map((row) =>
-    target.has(row.id) ? { ...row, status: '已确认' as OngridStatus } : row,
-  );
-}
 
 function handleRowAction(key: string, row: OngridRow) {
   if (key === 'edit') {
@@ -626,9 +410,14 @@ function handleRowAction(key: string, row: OngridRow) {
       cancelText: '取消',
       content: `确定确认「${row.station}」${row.month} 的上网电量结算记录吗？`,
       okText: '确认',
-      onOk: () => {
-        updateStatus([row.id]);
-        message.success('确认成功');
+      onOk: async () => {
+        try {
+          await confirmOngridStatement(row);
+          message.success('确认成功');
+          await fetchRows();
+        } catch {
+          // 错误提示已由请求拦截器统一处理
+        }
       },
       title: '确认结算记录',
     });
@@ -658,9 +447,14 @@ function handleToolbarAction(key: string, selected: OngridRow[]) {
     cancelText: '取消',
     content: `已选择 ${selected.length} 条记录，其中 ${pending.length} 条可确认，是否继续？`,
     okText: '批量确认',
-    onOk: () => {
-      updateStatus(pending.map((row) => row.id));
-      message.success(`已确认 ${pending.length} 条记录`);
+    onOk: async () => {
+      try {
+        await batchConfirmOngridStatement(pending.map((row) => row.id));
+        message.success(`已确认 ${pending.length} 条记录`);
+        await fetchRows();
+      } catch {
+        // 错误提示已由请求拦截器统一处理
+      }
     },
     title: '批量确认',
   });
@@ -670,7 +464,9 @@ function handleToolbarAction(key: string, selected: OngridRow[]) {
 
 const editorOpen = ref(false);
 const editorMode = ref<'create' | 'edit'>('create');
-const editorId = ref<null | number>(null);
+const editingRow = ref<null | OngridRow>(null);
+const generatedRaw = ref<Record<string, any> | null>(null);
+const saving = ref(false);
 const formRef = ref<any>(null);
 
 const formState = reactive({
@@ -680,11 +476,9 @@ const formState = reactive({
   netFee: 0 as any,
   plantCode: '',
   previousReading: 0 as any,
-  province: undefined as string | undefined,
   ratio: 1 as any,
   remark: '',
   sellerName: '',
-  settlementOrg: SETTLEMENT_ORGS[0] as string | undefined,
   station: undefined as string | undefined,
   supplyEnergy: 0 as any,
   totalEnergy: 0 as any,
@@ -720,11 +514,9 @@ function resetFormState() {
     netFee: 0,
     plantCode: '',
     previousReading: 0,
-    province: undefined,
     ratio: 1,
     remark: '',
     sellerName: '',
-    settlementOrg: SETTLEMENT_ORGS[0],
     station: undefined,
     supplyEnergy: 0,
     totalEnergy: 0,
@@ -735,11 +527,13 @@ function resetFormState() {
 function openEditor(row?: OngridRow) {
   if (!row) {
     editorMode.value = 'create';
-    editorId.value = null;
+    editingRow.value = null;
+    generatedRaw.value = null;
     resetFormState();
   } else {
     editorMode.value = 'edit';
-    editorId.value = row.id;
+    editingRow.value = row;
+    generatedRaw.value = row.raw ?? null;
     Object.assign(formState, {
       buyerName: row.buyerName,
       currentReading: row.currentReading,
@@ -747,26 +541,84 @@ function openEditor(row?: OngridRow) {
       netFee: row.netFee,
       plantCode: row.plantCode,
       previousReading: row.previousReading,
-      province: row.province || undefined,
       ratio: row.ratio,
       remark: row.remark,
       sellerName: row.sellerName,
-      settlementOrg: row.settlementOrg || SETTLEMENT_ORGS[0],
-      station: row.station,
+      station: row.siteUuid || undefined,
       supplyEnergy: row.supplyEnergy,
       totalEnergy: row.totalEnergy,
       totalFee: row.totalFee,
     });
   }
   editorOpen.value = true;
+  nextTick(() => formRef.value?.clearValidate?.());
 }
 
-/** 电站带出默认省份，减少手工录入 */
-function handleStationChange(value: any) {
-  const matched = STATION_OPTIONS.find((item) => item.label === value);
-  if (matched) {
-    formState.province = matched.province;
+/**
+ * 新建时按「电站 + 月份」调用生成接口，自动带出合计电量、倍率、示数与电费；
+ * 后端返回 -1 表示该月份不可生成（如早于建站时间），用 msg 提示。
+ */
+async function applyGenerate() {
+  if (editorMode.value !== 'create') return;
+  const siteUuid = formState.station;
+  const month = formState.month;
+  if (!siteUuid || !month) return;
+
+  try {
+    const result = await generateOngridStatement({
+      siteuuid: siteUuid,
+      statisticstime: month.format('YYYY-MM'),
+    });
+    if (!result) return;
+    if (!result.ok) {
+      generatedRaw.value = null;
+      message.warning(result.message);
+      return;
+    }
+    const row = result.row;
+    generatedRaw.value = row.raw;
+    Object.assign(formState, {
+      buyerName: row.buyerName,
+      currentReading: row.currentReading,
+      month: row.month ? dayjs(`${row.month}-01`) : month,
+      netFee: row.netFee,
+      plantCode: row.plantCode,
+      previousReading: row.previousReading,
+      ratio: row.ratio,
+      remark: row.remark,
+      sellerName: row.sellerName,
+      station: siteUuid,
+      supplyEnergy: row.supplyEnergy,
+      totalEnergy: row.totalEnergy,
+      totalFee: row.totalFee,
+    });
+    nextTick(() => formRef.value?.clearValidate?.(['totalEnergy']));
+  } catch {
+    generatedRaw.value = null;
   }
+}
+
+/** 合计电量变化后按电站电价重算电费 */
+async function handleTotalEnergyChange() {
+  const siteUuid = formState.station;
+  if (!siteUuid) return;
+  try {
+    const result = await calculateElectricityCharge({
+      electricitysum: Number(formState.totalEnergy) || 0,
+      siteuuid: siteUuid,
+    });
+    formState.totalFee = result.totalFee;
+    formState.netFee = result.netFee;
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  }
+}
+
+function stationNameOf(siteUuid?: string) {
+  if (!siteUuid) return '';
+  return (
+    siteOptions.value.find((item) => item.value === siteUuid)?.label ?? ''
+  );
 }
 
 async function handleEditorSubmit() {
@@ -776,63 +628,53 @@ async function handleEditorSubmit() {
     return;
   }
 
-  const totalEnergy = Number(formState.totalEnergy) || 0;
-  const supplyEnergy = Number(formState.supplyEnergy) || 0;
   const month = formState.month ? formState.month.format('YYYY-MM') : '';
-
   if (!month) {
     message.warning('请选择统计月份');
     return;
   }
 
-  const duplicate = rows.value.some(
-    (row) =>
-      row.id !== editorId.value &&
-      row.station === formState.station &&
-      row.month === month,
-  );
-  if (duplicate) {
-    message.warning('该电站该月份的结算记录已存在');
-    return;
-  }
+  const totalEnergy = Number(formState.totalEnergy) || 0;
+  const supplyEnergy = Number(formState.supplyEnergy) || 0;
 
-  const payload: Omit<OngridRow, 'id' | 'status'> = {
-    buyerName: formState.buyerName.trim(),
-    currentReading: Number(formState.currentReading) || 0,
-    diffRatio: computeDiffRatio(totalEnergy, supplyEnergy),
-    month,
-    netFee: Number(formState.netFee) || 0,
-    plantCode: formState.plantCode.trim(),
-    previousReading: Number(formState.previousReading) || 0,
-    province: formState.province ?? '',
-    ratio: Number(formState.ratio) || 0,
-    remark: formState.remark.trim(),
-    sellerName: formState.sellerName.trim(),
-    settlementOrg: formState.settlementOrg ?? SETTLEMENT_ORGS[0],
-    station: formState.station ?? '',
-    supplyEnergy,
-    totalEnergy,
-    totalFee: Number(formState.totalFee) || 0,
+  const payload: Record<string, any> = {
+    aftertaxelectricitycharge: Number(formState.netFee) || 0,
+    currentperiodenergy: Number(formState.currentReading) || 0,
+    electricitybuyer: formState.buyerName.trim(),
+    electricitycharge: Number(formState.totalFee) || 0,
+    electricitysales: formState.sellerName.trim(),
+    electricitysum: totalEnergy,
+    multiplyingpower: Number(formState.ratio) || 0,
+    note: formState.remark.trim(),
+    powerplantsn: formState.plantCode.trim(),
+    priorperiodenergy: Number(formState.previousReading) || 0,
+    sitename: stationNameOf(formState.station),
+    siteuuid: formState.station,
+    statisticstime: month,
+    supplyelectricitysum: supplyEnergy,
   };
 
-  if (editorMode.value === 'create') {
-    rows.value = sortRows([
-      ...rows.value,
-      { ...payload, id: nextId(), status: '未确认' },
-    ]);
-    message.success('新建成功');
-  } else {
-    rows.value = sortRows(
-      rows.value.map((row) =>
-        row.id === editorId.value
-          ? { ...row, ...payload, status: row.status }
-          : row,
-      ),
-    );
-    message.success('保存成功');
+  saving.value = true;
+  try {
+    if (editorMode.value === 'create') {
+      await saveOngridStatement({
+        ...(generatedRaw.value ?? {}),
+        ...payload,
+        status: 'unconfirmed',
+      });
+      message.success('新建成功');
+      page.value = 1;
+    } else if (editingRow.value) {
+      await updateOngridStatement(editingRow.value, payload);
+      message.success('保存成功');
+    }
+    editorOpen.value = false;
+    await fetchRows();
+  } catch {
+    // 错误提示已由请求拦截器统一处理
+  } finally {
+    saving.value = false;
   }
-
-  editorOpen.value = false;
 }
 
 /* -------------------------------- 列设置 / 导出 ------------------------------- */
@@ -866,7 +708,20 @@ function resetColumnSetting() {
   draftKeys.value = [...DEFAULT_VISIBLE_KEYS];
 }
 
-function exportCsv() {
+/** 无导出接口：按当前筛选条件拉全量数据后导出 CSV */
+async function exportCsv() {
+  let exportRows: OngridRow[] = [];
+  try {
+    const result = await queryOngridPage({
+      ...buildQuery(),
+      current: 1,
+      pageSize: 500,
+    });
+    exportRows = result.items;
+  } catch {
+    return;
+  }
+
   const header = [
     '电站名称',
     '统计月份',
@@ -885,7 +740,7 @@ function exportCsv() {
     '备注',
   ];
 
-  const body = rows.value.map((row) => [
+  const body = exportRows.map((row) => [
     row.station,
     row.month,
     formatEnergy(row.totalEnergy),
@@ -920,27 +775,49 @@ function exportCsv() {
   link.download = `上网电量结算统计-${dayjs().format('YYYYMMDD-HHmmss')}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  message.success(`已导出 ${rows.value.length} 条数据`);
+  message.success(`已导出 ${exportRows.length} 条数据`);
 }
 
 function handleRefresh() {
-  rows.value = createRows();
-  message.success('刷新成功');
+  fetchRows(true);
 }
+
+onMounted(() => {
+  fetchRows();
+  querySettlementOrganizations()
+    .then((options) => {
+      organizationOptions.value = options;
+    })
+    .catch(() => {});
+  querySiteOptions()
+    .then((options) => {
+      siteOptions.value = options;
+    })
+    .catch(() => {});
+});
 </script>
 
 <template>
   <div class="ongrid-page">
-    <ListPageView
+    <ServerListPage
+      v-model:filters="filterModel"
+      v-model:page="page"
+      v-model:size="pageSize"
       :config="config"
+      :loading="loading"
+      :total="total"
       @icon-action="handleIconAction"
+      @page-change="handlePageChange"
       @refresh="handleRefresh"
+      @reset="handleReset"
       @row-action="handleRowAction"
+      @search="handleSearch"
       @toolbar-action="handleToolbarAction"
     />
 
     <Modal
       v-model:open="editorOpen"
+      :confirm-loading="saving"
       :title="editorTitle"
       :width="'min(760px, 94vw)'"
       destroy-on-close
@@ -960,10 +837,14 @@ function handleRefresh() {
           <Form.Item label="电站名称" name="station">
             <Select
               v-model:value="formState.station"
-              :options="STATION_OPTIONS.map((item) => ({ label: item.label, value: item.label }))"
+              :options="siteOptions"
               placeholder="请选择电站名称"
               show-search
-              @change="handleStationChange"
+              :filter-option="
+                (input: string, option: any) =>
+                  String(option?.label ?? '').includes(input)
+              "
+              @change="applyGenerate"
             />
           </Form.Item>
 
@@ -973,6 +854,7 @@ function handleRefresh() {
               class="w-full"
               picker="month"
               placeholder="请选择月份"
+              @change="applyGenerate"
             />
           </Form.Item>
 
@@ -983,6 +865,7 @@ function handleRefresh() {
               :precision="2"
               class="w-full"
               placeholder="请输入合计电量"
+              @change="handleTotalEnergyChange"
             />
           </Form.Item>
 
@@ -1061,11 +944,7 @@ function handleRefresh() {
       </Form>
     </Modal>
 
-    <Modal
-      v-model:open="columnSettingOpen"
-      :width="420"
-      title="列设置"
-    >
+    <Modal v-model:open="columnSettingOpen" :width="420" title="列设置">
       <p class="text-muted-foreground mb-3 text-sm">
         勾选需要在表格中展示的列，「操作」列为固定列。
       </p>

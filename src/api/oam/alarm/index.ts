@@ -69,24 +69,22 @@ export namespace AlarmApi {
   }
 }
 
-/** 分页查询告警分类列表（返回原始 body，保留 total） */
+/** 分页查询告警分类列表（返回原始 body，保留 total；原站为 GET，POST 会 405） */
 export async function getAlarmClassPage(
   params: AlarmApi.AlarmClassPageParams,
 ) {
-  return requestClient.post<AlarmApi.AlarmClassPageBody>(
-    ALARM_CLASS_URL,
+  return requestClient.get<AlarmApi.AlarmClassPageBody>(ALARM_CLASS_URL, {
     params,
-    { responseReturn: 'body' },
-  );
+    responseReturn: 'body',
+  });
 }
 
-/** 分页查询告警分类映射列表（返回原始 body，保留 total） */
+/** 分页查询告警分类映射列表（返回原始 body，保留 total；原站为 GET） */
 export async function getAlarmMappingPage(
   params: AlarmApi.AlarmMappingPageParams,
 ) {
-  return requestClient.post<AlarmApi.AlarmMappingPageBody>(
-    ALARM_MAPPING_URL,
+  return requestClient.get<AlarmApi.AlarmMappingPageBody>(ALARM_MAPPING_URL, {
     params,
-    { responseReturn: 'body' },
-  );
+    responseReturn: 'body',
+  });
 }

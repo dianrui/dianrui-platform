@@ -2,7 +2,7 @@
 import type { DevOpsApi } from '#/api/oam/devops';
 import type { UploadFile } from 'ant-design-vue';
 
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 
 import {
   Button,
@@ -14,16 +14,23 @@ import {
   Upload,
 } from 'ant-design-vue';
 
-import { getWorkOrderDetail, saveWorkOrder } from '#/api/oam/devops';
+import { getWorkOrderDetail, getInspectionCheckResultDict, updateInspectionOrder } from '#/api/oam/devops';
 
-import { checkResultOptions, workOrderStateLabel } from '../work-order-meta';
+import { workOrderStateLabel } from '../work-order-meta';
 
 defineOptions({ name: 'InspectionEditModal' });
+
+interface CheckResultOption {
+  id: number;
+  label: string;
+  value: string;
+}
 
 interface EditItem {
   attachmentUrlList: string[];
   checkItem: string;
-  checkResult: null | string;
+  checkResultCode: null | string;
+  checkResultId: null | number;
   checkResultRemark: string;
   checkType: string;
   files: UploadFile[];
@@ -54,32 +61,78 @@ const form = reactive({
 
 const editItems = ref<EditItem[]>([]);
 
+/**
+ * 检查结果选项来自字典 order_inspection_item_check_result：
+ * normal(正常, id=1) / exception(异常, id=2)。保存时提交的是字典 id。
+ */
+const checkResultOptions = ref<CheckResultOption[]>([
+  { id: 1, label: '正常', value: 'normal' },
+  { id: 2, label: '异常', value: 'exception' },
+]);
+
+async function loadCheckResultOptions() {
+  try {
+    const dict = await getInspectionCheckResultDict();
+    const list = (dict?.valueList ?? []).map((item) => ({
+      id: item.id,
+      label: item.desc,
+      value: item.code,
+    }));
+    if (list.length > 0) {
+      checkResultOptions.value = list;
+    }
+  } catch {
+    // 字典不可用时沿用默认两项
+  }
+}
+
 const canSubmit = computed(() => Boolean(detail.value?.id));
 
 function close() {
   emit('update:open', false);
 }
 
+function optionByCode(code?: null | string) {
+  return checkResultOptions.value.find((option) => option.value === code);
+}
+
+function resolveCheckResultCode(item: DevOpsApi.InspectionItem) {
+  if (item.checkResultCode) {
+    return item.checkResultCode;
+  }
+  if (item.checkResult === '正常') {
+    return 'normal';
+  }
+  if (item.checkResult === '异常') {
+    return 'exception';
+  }
+  return null;
+}
+
 function resetFromDetail(row: DevOpsApi.WorkOrderRow) {
   form.contactOwner = row.contactOwner ?? '';
   form.contactPhone = row.contactPhone ?? '';
   form.remark = row.remark ?? '';
-  editItems.value = (row.itemList ?? []).map((item) => ({
-    attachmentUrlList: item.attachmentUrlList ?? [],
-    checkItem: item.checkItem ?? '',
-    checkResult: item.checkResult ?? null,
-    checkResultRemark: item.checkResultRemark ?? '',
-    checkType: item.checkType ?? '',
-    files: (item.showUrlList ?? []).map((url, index) => ({
-      name: `附件${index + 1}`,
-      status: 'done',
-      uid: `${item.id}-${index}`,
-      url,
-    })) as UploadFile[],
-    id: item.id,
-    remark: item.remark ?? '',
-    showUrlList: item.showUrlList ?? [],
-  }));
+  editItems.value = (row.itemList ?? []).map((item) => {
+    const checkResultCode = resolveCheckResultCode(item);
+    return {
+      attachmentUrlList: item.attachmentUrlList ?? [],
+      checkItem: item.checkItem ?? '',
+      checkResultCode,
+      checkResultId: item.checkResultId ?? optionByCode(checkResultCode)?.id ?? null,
+      checkResultRemark: item.checkResultRemark ?? '',
+      checkType: item.checkType ?? '',
+      files: (item.showUrlList ?? []).map((url, index) => ({
+        name: `附件${index + 1}`,
+        status: 'done',
+        uid: `${item.id}-${index}`,
+        url,
+      })) as UploadFile[],
+      id: item.id,
+      remark: item.remark ?? '',
+      showUrlList: item.showUrlList ?? [],
+    };
+  });
 }
 
 async function load() {
@@ -89,7 +142,10 @@ async function load() {
   loading.value = true;
   detail.value = null;
   try {
-    const row = await getWorkOrderDetail(props.order.id);
+    const row = await getWorkOrderDetail(
+      props.order.id,
+      props.order.workOrderType || 'INSPECTION_ORDER',
+    );
     detail.value = row;
     resetFromDetail(row);
   } catch {
@@ -102,8 +158,9 @@ async function load() {
 }
 
 function handleCheckResult(item: EditItem, value: string) {
-  item.checkResult = value;
-  if (value !== '异常') {
+  item.checkResultCode = value;
+  item.checkResultId = optionByCode(value)?.id ?? null;
+  if (value !== 'exception') {
     item.checkResultRemark = '';
   }
 }
@@ -113,7 +170,8 @@ async function submit() {
     return;
   }
   const exception = editItems.value.find(
-    (item) => item.checkResult === '异常' && !item.checkResultRemark.trim(),
+    (item) =>
+      item.checkResultCode === 'exception' && !item.checkResultRemark.trim(),
   );
   if (exception) {
     message.warning(`「${exception.checkItem}」检查结果为异常，请填写异常原因`);
@@ -121,30 +179,19 @@ async function submit() {
   }
   saving.value = true;
   try {
-    await saveWorkOrder({
+    await updateInspectionOrder({
       contactOwner: form.contactOwner,
       contactPhone: form.contactPhone,
       id: detail.value.id,
       itemList: editItems.value.map((item) => ({
-        attachmentUrlList: item.files.map((file) => file.name),
-        checkItem: item.checkItem,
-        checkResult: item.checkResult,
-        checkResultCode:
-          item.checkResult === '异常'
-            ? 'exception'
-            : item.checkResult === '正常'
-              ? 'normal'
-              : null,
-        checkResultRemark: item.checkResultRemark,
-        checkType: item.checkType,
+        // 附件保持服务端返回值，避免提交本地文件名
+        attachmentUrlList: item.attachmentUrlList,
+        checkResultId: item.checkResultId,
+        checkResultRemark:
+          item.checkResultCode === 'exception' ? item.checkResultRemark : '',
         id: item.id,
-        remark: item.remark,
-        showUrlList: item.files
-          .map((file) => file.url || '')
-          .filter(Boolean),
       })),
       remark: form.remark,
-      workOrderName: detail.value.workOrderName,
     });
     message.success('保存成功');
     emit('update:open', false);
@@ -155,6 +202,8 @@ async function submit() {
     saving.value = false;
   }
 }
+
+onMounted(loadCheckResultOptions);
 
 watch(
   () => props.open,
@@ -278,13 +327,13 @@ watch(
                   <td>
                     <Select
                       :options="checkResultOptions"
-                      :value="item.checkResult || undefined"
+                      :value="item.checkResultCode || undefined"
                       placeholder="请选择检查结果"
                       size="small"
                       @change="(value) => handleCheckResult(item, String(value))"
                     />
                     <Input
-                      v-if="item.checkResult === '异常'"
+                      v-if="item.checkResultCode === 'exception'"
                       v-model:value="item.checkResultRemark"
                       class="exception-input"
                       placeholder="请填写异常原因"

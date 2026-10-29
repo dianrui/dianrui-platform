@@ -8,8 +8,11 @@ import type {
   ListPageConfig,
   RowAction,
 } from '../../components/types';
+import type { AccountQuery, AccountRow, RoleOption, SiteOption } from './api';
 
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+
+import { useUserStore } from '@vben/stores';
 
 import {
   Button,
@@ -25,85 +28,39 @@ import {
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import ListPageView from '../../components/list-page-view.vue';
+import ServerListPage from '../../components/server-list-page.vue';
+import {
+  checkLoginAvailable,
+  createAccount,
+  deleteAccount,
+  getAccountDetail,
+  queryAccountRoles,
+  queryAccountSites,
+  queryAccounts,
+  resetAccountPassword,
+  updateAccount,
+} from './api';
 
 defineOptions({ name: 'PowerStationSystemAccount' });
 
-/** 登录机构：源站右上角、表格「能源公司」列均为该机构 */
-const COMPANY = '山西广粤新能源有限公司';
-/** 演示账号的手机号码（不使用任何真实登录凭据） */
-const REAL_PHONE = '13800138000';
+const userStore = useUserStore();
 
-/** 页签：按账号所属角色过滤，顺序与源站一致 */
-const ROLES = [
-  '系统管理员',
-  '基本角色',
-  '小程序用户',
-  '全部权限角色',
-  '仅发电量角色',
-] as const;
+/** 当前页账号（服务端分页，按页签角色 + 查询条件请求） */
+const rows = ref<AccountRow[]>([]);
+/** 角色页签：来自 accountManager/selectAllRole，顺序与源站一致 */
+const roles = ref<RoleOption[]>([]);
+/** 电站下拉：来自 accountManager/selectAllSite */
+const sites = ref<SiteOption[]>([]);
+/** 当前页签（角色名），切换时重新请求该角色下的账号 */
+const activeTab = ref('');
+/** 能源公司：取接口返回的 tenantName，兜底当前登录用户所属机构 */
+const tenantName = ref(userStore.userInfo?.desc ?? '');
 
-type Role = (typeof ROLES)[number];
-
-/** 电站下拉：源站真实电站名称（表格不展示电站列，仅用于筛选与新建） */
-const STATIONS = [
-  '清众数谷',
-  '山西和利科技印务有限责任公司',
-  '洪洞新丽都装饰城光伏电站(一期)',
-  '洪洞新丽都(1期)增容60kW',
-  '临汾锦悦城光伏电站',
-  '临汾锦悦城光伏电站(7号楼)',
-] as const;
-
-interface AccountRow {
-  /** 能源公司 */
-  company: string;
-  id: number;
-  /** 登陆账号 */
-  login: string;
-  /** 账号是否长期有效 */
-  longTerm: boolean;
-  /** 用户名称 */
-  name: string;
-  /** 手机号码 */
-  phone: string;
-  /** 所属角色 */
-  role: Role;
-  /** 所属电站：表格不展示，仅参与「电站」筛选 */
-  station: string;
-  /** 状态文案：源站该账号状态为空，表格显示「-」 */
-  state: '' | '停用' | '启用';
-  /** 状态筛选取值：源站状态列显示「-」，账号实际为启用 */
-  stateValue: '停用' | '启用';
-  /** 账号有效期：长期有效 / 2026-01-01 ~ 2026-12-31 */
-  validity: string;
-}
-
-/**
- * 源站该机构下只有 1 个账号（系统管理员），分页显示「第 1-1 条/总共 1 条」；
- * 其余角色页签在证据中为空，因此只在第一个页签放这条真实数据。
- */
-const SEED_ROWS: AccountRow[] = [
-  {
-    company: COMPANY,
-    id: 1,
-    login: REAL_PHONE,
-    longTerm: true,
-    name: COMPANY,
-    phone: REAL_PHONE,
-    role: '系统管理员',
-    station: '清众数谷',
-    state: '',
-    stateValue: '启用',
-    validity: '长期有效',
-  },
-];
-
-function createRows(): AccountRow[] {
-  return SEED_ROWS.map((row) => ({ ...row }));
-}
-
-const rows = ref<AccountRow[]>(createRows());
+const loading = ref(false);
+const filters = reactive<Record<string, any>>({});
+const page = ref(1);
+const pageSize = ref(10);
+const total = ref(0);
 
 /** 空值统一显示为「-」，与源站一致 */
 function dash(value: null | number | string | undefined) {
@@ -153,6 +110,7 @@ const BASE_COLUMNS: TableColumnsType = [
     width: 100,
   },
   {
+    customRender: ({ text }: any) => dash(text),
     dataIndex: 'validity',
     key: 'validity',
     title: '账号有效期',
@@ -190,9 +148,17 @@ const scrollX = computed(
     ) + 192,
 );
 
-const stationOptions = STATIONS.map((value) => ({ label: value, value }));
+/** 筛选「电站」下拉：真实电站名称（表格不展示电站列，仅用于筛选） */
+const stationFilterOptions = computed(() =>
+  sites.value.map((site) => ({ label: site.siteName, value: site.siteName })),
+);
 
-const filters: FilterField[] = [
+/** 新建/编辑弹窗的「所属电站」下拉：值为 siteUuid */
+const stationSelectOptions = computed(() =>
+  sites.value.map((site) => ({ label: site.siteName, value: site.siteUuid })),
+);
+
+const filtersFields = computed<FilterField[]>(() => [
   {
     fieldName: 'name',
     key: 'name',
@@ -222,11 +188,11 @@ const filters: FilterField[] = [
     fieldName: 'station',
     key: 'station',
     label: '电站',
-    options: stationOptions,
+    options: stationFilterOptions.value,
     placeholder: '请选择',
     type: 'select',
   },
-];
+]);
 
 const rowActions: RowAction[] = [
   { key: 'edit', label: '编辑' },
@@ -236,17 +202,16 @@ const rowActions: RowAction[] = [
 
 const config = computed<ListPageConfig>(() => ({
   columns: columns.value,
-  filters,
+  filters: filtersFields.value,
   headerActions: [{ key: 'create', label: '新建账号', type: 'primary' }],
-  pageSize: 10,
   rowActions,
   rowKey: 'id',
   rows: rows.value,
   scrollX: scrollX.value,
-  tabs: ROLES.map((role) => ({
+  tabs: roles.value.map((role) => ({
     field: 'role',
-    label: role,
-    value: role,
+    label: role.name,
+    value: role.name,
   })),
   title: '账号管理',
 }));
@@ -260,17 +225,19 @@ interface AccountForm {
   name: string;
   phone: string;
   range: [Dayjs, Dayjs] | undefined;
-  role: Role | undefined;
+  role: string | undefined;
   state: '停用' | '启用';
   station: string | undefined;
 }
 
 const editorOpen = ref(false);
 const editingRow = ref<AccountRow | null>(null);
+/** 编辑时 dataEcho 返回的完整数据，保存时用于保留页面未展示字段 */
+const editingDetail = ref<any>({});
 const formRef = ref<FormInstance>();
 
 const form = reactive<AccountForm>({
-  company: COMPANY,
+  company: '',
   login: '',
   longTerm: true,
   name: '',
@@ -281,7 +248,9 @@ const form = reactive<AccountForm>({
   station: undefined,
 });
 
-const roleOptions = ROLES.map((role) => ({ label: role, value: role }));
+const roleOptions = computed(() =>
+  roles.value.map((role) => ({ label: role.name, value: role.name })),
+);
 
 const validityRule: Rule = {
   validator: () => {
@@ -322,36 +291,30 @@ const editorTitle = computed(() =>
 );
 
 function resetForm() {
-  form.company = COMPANY;
+  form.company = tenantName.value || '-';
   form.login = '';
   form.longTerm = true;
   form.name = '';
   form.phone = '';
   form.range = undefined;
-  // 默认角色与第一个页签一致，新建后可在当前页签直接看到结果
-  form.role = ROLES[0];
+  // 默认角色与当前页签一致，新建后可在当前页签直接看到结果
+  form.role = activeTab.value || roles.value[0]?.name;
   form.state = '启用';
   form.station = undefined;
 }
 
-function parseRange(validity: string): [Dayjs, Dayjs] | undefined {
-  const [start, end] = validity.split('~').map((item) => item.trim());
-  if (!start || !end) return undefined;
-  const startDate = dayjs(start);
-  const endDate = dayjs(end);
-  if (!startDate.isValid() || !endDate.isValid()) return undefined;
-  return [startDate, endDate];
-}
-
-function formatRange(range: Dayjs[]) {
-  const [start, end] = range;
-  const startText = start?.format('YYYY-MM-DD') ?? '';
-  const endText = end?.format('YYYY-MM-DD') ?? '';
-  return startText && endText ? `${startText} ~ ${endText}` : '';
+/** 接口里的有效期是单个日期，页面用区间控件承载，编辑时两端取同一天 */
+function parseValidity(validity: string): [Dayjs, Dayjs] | undefined {
+  const text = validity.trim();
+  if (!text || text === '长期有效' || text === '-') return undefined;
+  const date = dayjs(text);
+  if (!date.isValid()) return undefined;
+  return [date, date];
 }
 
 async function openCreate() {
   editingRow.value = null;
+  editingDetail.value = {};
   resetForm();
   editorOpen.value = true;
   await nextTick();
@@ -360,15 +323,33 @@ async function openCreate() {
 
 async function openEdit(row: AccountRow) {
   editingRow.value = row;
-  form.company = row.company;
+
+  let detail: any = row.echo ?? {};
+  try {
+    detail = await getAccountDetail(row.id);
+  } catch {
+    // 详情失败时退回列表行（错误提示由请求拦截器统一处理）
+  }
+  if (!detail || typeof detail !== 'object') detail = {};
+  editingDetail.value = detail;
+
+  const roleIds: string[] = Array.isArray(detail.roleIds)
+    ? detail.roleIds.map(String)
+    : [];
+  const siteUuids: string[] = Array.isArray(detail.siteUuids)
+    ? detail.siteUuids.map(String)
+    : [];
+
+  form.company = row.company || '-';
   form.login = row.login;
   form.longTerm = row.longTerm;
   form.name = row.name;
   form.phone = row.phone;
-  form.range = row.longTerm ? undefined : parseRange(row.validity);
-  form.role = row.role;
+  form.range = row.longTerm ? undefined : parseValidity(row.validity);
+  form.role =
+    row.role || roles.value.find((role) => roleIds.includes(role.id))?.name;
   form.state = row.stateValue;
-  form.station = row.station || undefined;
+  form.station = siteUuids[0];
   editorOpen.value = true;
   await nextTick();
   formRef.value?.clearValidate();
@@ -382,41 +363,92 @@ async function submitEditor() {
   }
 
   const login = form.login.trim();
-  const duplicated = rows.value.some(
-    (row) => row.login === login && row.id !== editingRow.value?.id,
-  );
-  if (duplicated) {
-    message.error(`登陆账号「${login}」已存在，请更换`);
-    return;
+  const editing = editingRow.value;
+  const detail = editingDetail.value ?? {};
+  const roleName = form.role ?? '';
+  const roleId = roles.value.find((role) => role.name === roleName)?.id ?? '';
+
+  if (!editing) {
+    try {
+      const available = await checkLoginAvailable(login);
+      if (!available) {
+        message.error(`登陆账号「${login}」已存在，请更换`);
+        return;
+      }
+    } catch {
+      // 重复校验失败不阻断提交，是否重复最终由后端判定
+    }
   }
 
-  const validity = form.longTerm
-    ? '长期有效'
-    : formatRange(form.range as Dayjs[]);
+  // 页面只支持单角色/单主电站：仅在用户改动时收敛，避免覆盖账号已有的其他角色/电站
+  const currentRoleIds: string[] = Array.isArray(detail.roleIds)
+    ? detail.roleIds.map(String)
+    : [];
+  const roleIds = currentRoleIds.includes(roleId)
+    ? currentRoleIds
+    : roleId
+      ? [roleId]
+      : [];
 
-  const payload = {
-    company: form.company,
+  const station = form.station ?? '';
+  const currentSiteUuids: string[] = Array.isArray(detail.siteUuids)
+    ? detail.siteUuids.map(String)
+    : [];
+  const siteUuids = currentSiteUuids.includes(station)
+    ? currentSiteUuids
+    : station
+      ? [station]
+      : [];
+
+  const validityDate =
+    !form.longTerm && form.range?.[1]
+      ? form.range[1].format('YYYY-MM-DD')
+      : '';
+
+  const input = {
+    areaList: Array.isArray(detail.areaList) ? detail.areaList : [],
+    echo: detail,
+    id: editing?.id,
     login,
     longTerm: form.longTerm,
     name: form.name.trim(),
     phone: form.phone.trim(),
-    role: form.role as Role,
-    station: form.station ?? '',
+    roleIds,
+    siteUuidBlocklist: Array.isArray(detail.siteUuidBlocklist)
+      ? detail.siteUuidBlocklist
+      : [],
+    siteUuids,
     state: form.state,
-    stateValue: form.state,
-    validity,
+    validityDate,
   };
 
-  if (editingRow.value) {
-    Object.assign(editingRow.value, payload);
+  if (editing) {
+    try {
+      await updateAccount({ ...input, id: editing.id });
+    } catch {
+      // 错误提示由请求拦截器统一处理
+      return;
+    }
     message.success('账号已保存');
   } else {
-    const nextId = rows.value.reduce((max, row) => Math.max(max, row.id), 0) + 1;
-    rows.value.push({ id: nextId, ...payload });
-    message.success(`账号「${payload.name}」已创建，所属角色：${payload.role}`);
+    try {
+      await createAccount(input);
+    } catch {
+      // 错误提示由请求拦截器统一处理
+      return;
+    }
+    message.success(`账号「${input.name}」已创建，所属角色：${roleName}`);
   }
 
   editorOpen.value = false;
+
+  if (!editing && roleName && roleName !== activeTab.value) {
+    // 切到新账号所属角色页签，watch 会自动重新拉取
+    activeTab.value = roleName;
+    return;
+  }
+  page.value = 1;
+  await fetchRows();
 }
 
 /* -------------------------------- 重置密码 -------------------------------- */
@@ -424,6 +456,7 @@ async function submitEditor() {
 const resetOpen = ref(false);
 const resetTarget = ref<AccountRow | null>(null);
 const resetResultOpen = ref(false);
+const resetting = ref(false);
 const newPassword = ref('');
 
 function openResetPassword(row: AccountRow) {
@@ -431,23 +464,24 @@ function openResetPassword(row: AccountRow) {
   resetOpen.value = true;
 }
 
-function randomPassword() {
-  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
-  const digits = '23456789';
-  let password = '';
-  for (let index = 0; index < 6; index += 1) {
-    password += letters[Math.floor(Math.random() * letters.length)];
-  }
-  for (let index = 0; index < 4; index += 1) {
-    password += digits[Math.floor(Math.random() * digits.length)];
-  }
-  return password;
-}
+async function confirmResetPassword() {
+  const target = resetTarget.value;
+  if (!target) return;
 
-function confirmResetPassword() {
-  newPassword.value = randomPassword();
-  resetOpen.value = false;
-  resetResultOpen.value = true;
+  resetting.value = true;
+  try {
+    const password = await resetAccountPassword(target.id);
+    newPassword.value = password || '-';
+    resetOpen.value = false;
+    resetResultOpen.value = true;
+    if (!password) {
+      message.warning('密码已重置，但接口未返回新密码，请向用户提供初始密码');
+    }
+  } catch {
+    // 错误提示由请求拦截器统一处理
+  } finally {
+    resetting.value = false;
+  }
 }
 
 async function copyPassword() {
@@ -461,9 +495,18 @@ async function copyPassword() {
 
 /* -------------------------------- 行操作/删除 ------------------------------- */
 
-function removeRow(row: AccountRow) {
-  rows.value = rows.value.filter((item) => item.id !== row.id);
-  message.success(`已删除账号「${row.name}」`);
+async function removeRow(row: AccountRow) {
+  try {
+    await deleteAccount(row.id);
+  } catch {
+    // 错误提示由请求拦截器统一处理
+    return;
+  }
+  message.success(`已删除账号「${row.name || row.login}」`);
+  if (rows.value.length === 1 && page.value > 1) {
+    page.value -= 1;
+  }
+  await fetchRows();
 }
 
 function handleRowAction(key: string, row: AccountRow) {
@@ -480,7 +523,7 @@ function handleRowAction(key: string, row: AccountRow) {
   if (key === 'delete') {
     Modal.confirm({
       cancelText: '取消',
-      content: `确定删除账号「${row.name}」吗？删除后该账号将无法登录。`,
+      content: `确定删除账号「${row.name || row.login}」吗？删除后该账号将无法登录。`,
       okText: '删除',
       okType: 'danger',
       onOk: () => removeRow(row),
@@ -518,20 +561,118 @@ function resetColumnSetting() {
   draftKeys.value = [...DEFAULT_VISIBLE_KEYS];
 }
 
-function handleRefresh() {
-  rows.value = createRows();
+/* --------------------------------- 数据请求 -------------------------------- */
+
+/** 把页面筛选条件翻译成接口参数 */
+function buildQuery(): AccountQuery {
+  const query: AccountQuery = {
+    current: page.value,
+    pageSize: pageSize.value,
+  };
+
+  const name = String(filters.name ?? '').trim();
+  if (name) query.name = name;
+
+  const phone = String(filters.phone ?? '').trim();
+  if (phone) query.phone = phone;
+
+  if (filters.status === '启用') query.state = 'enable';
+  else if (filters.status === '停用') query.state = 'disable';
+
+  const station = String(filters.station ?? '').trim();
+  if (station) {
+    const site = sites.value.find((item) => item.siteName === station);
+    if (site) query.siteUuid = site.siteUuid;
+  }
+
+  return query;
+}
+
+async function fetchRows() {
+  const role = roles.value.find((item) => item.name === activeTab.value);
+  if (!role) {
+    rows.value = [];
+    total.value = 0;
+    return;
+  }
+
+  loading.value = true;
+  try {
+    const result = await queryAccounts(role.id, buildQuery());
+    rows.value = result.items;
+    total.value = result.total;
+    const company = result.items.find((row) => row.company !== '')?.company;
+    if (company) tenantName.value = company;
+  } catch {
+    // 错误提示由请求拦截器统一处理
+  } finally {
+    loading.value = false;
+  }
+}
+
+function handleSearch() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handleReset() {
+  page.value = 1;
+  fetchRows();
+}
+
+function handlePageChange(nextPage: number, nextSize: number) {
+  if (nextSize !== pageSize.value) {
+    pageSize.value = nextSize;
+    page.value = 1;
+  } else {
+    page.value = nextPage;
+  }
+  fetchRows();
+}
+
+async function handleRefresh() {
+  await fetchRows();
   message.success('刷新成功');
 }
+
+watch(activeTab, () => {
+  if (roles.value.length === 0) return;
+  page.value = 1;
+  fetchRows();
+});
+
+onMounted(async () => {
+  try {
+    const [roleList, siteList] = await Promise.all([
+      queryAccountRoles(),
+      queryAccountSites(),
+    ]);
+    roles.value = roleList;
+    sites.value = siteList;
+    if (activeTab.value) await fetchRows();
+  } catch {
+    // 错误提示由请求拦截器统一处理
+  }
+});
 </script>
 
 <template>
   <div class="account-page">
-    <ListPageView
+    <ServerListPage
+      v-model:active-tab="activeTab"
+      v-model:page="page"
+      v-model:page-size="pageSize"
       :config="config"
+      :filters="filters"
+      :loading="loading"
+      :total="total"
       @action="handleHeaderAction"
       @icon-action="handleIconAction"
+      @page-change="handlePageChange"
       @refresh="handleRefresh"
+      @reset="handleReset"
       @row-action="handleRowAction"
+      @search="handleSearch"
     />
 
     <Modal
@@ -616,7 +757,7 @@ function handleRefresh() {
         <Form.Item label="所属电站" name="station">
           <Select
             v-model:value="form.station"
-            :options="stationOptions"
+            :options="stationSelectOptions"
             allow-clear
             option-filter-prop="label"
             placeholder="请选择所属电站"
@@ -629,6 +770,7 @@ function handleRefresh() {
     <Modal
       v-model:open="resetOpen"
       cancel-text="取消"
+      :confirm-loading="resetting"
       :width="'min(480px, 94vw)'"
       ok-text="确认重置"
       title="重置密码"
@@ -636,7 +778,7 @@ function handleRefresh() {
       @ok="confirmResetPassword"
     >
       <p class="text-muted-foreground mb-3 text-sm">
-        重置后系统会生成随机初始密码，原密码立即失效。
+        重置后系统会生成新的初始密码，原密码立即失效。
       </p>
       <div class="reset-summary">
         <div class="reset-line">
@@ -851,3 +993,4 @@ function handleRefresh() {
   }
 }
 </style>
+

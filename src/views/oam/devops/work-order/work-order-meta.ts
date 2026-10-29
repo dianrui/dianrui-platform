@@ -24,15 +24,15 @@ export const workOrderStateColor: Record<string, string> = {
 };
 
 export const workOrderAuditLabel: Record<string, string> = {
-  NotAudit: '未审核',
-  NotPass: '已驳回',
-  Pass: '已通过',
+  NOT_PASS: '未通过',
+  PASS: '已通过',
+  PENDING_AUDIT: '待审核',
 };
 
 export const workOrderAuditColor: Record<string, string> = {
-  NotAudit: '#fa8c16',
-  NotPass: '#ff4d4f',
-  Pass: '#52c41a',
+  NOT_PASS: '#ff4d4f',
+  PASS: '#52c41a',
+  PENDING_AUDIT: '#fa8c16',
 };
 
 /** 巡检类型选项 */
@@ -47,10 +47,10 @@ export const inspectionTypeOptions = [
   '抄表器',
 ].map((value) => ({ label: value, value }));
 
-/** 检查结果选项 */
+/** 检查结果选项（对应字典 order_inspection_item_check_result 的 code） */
 export const checkResultOptions = [
-  { label: '正常', value: '正常' },
-  { label: '异常', value: '异常' },
+  { label: '正常', value: 'normal' },
+  { label: '异常', value: 'exception' },
 ];
 
 /** 屋顶结构选项 */

@@ -10,11 +10,12 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useWindowSize } from '@vueuse/core';
 import { Page } from '@vben/common-ui';
 import {
+  CircleAlert,
+  CircleCheckBig,
   Download as DownloadIcon,
   Pencil,
   RotateCw,
   Search,
-  CircleAlert,
 } from '@vben/icons';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
@@ -44,8 +45,9 @@ import {
   downloadCleaningExcel,
   getAreaSiteTree,
   getCleaningAreaPage,
+  getCleaningDailyPage,
+  getCleaningRecommendations,
   getCleaningSetting,
-  getCleaningSitePage,
   getCleaningStringPage,
   updateCleaningSetting,
 } from '#/api/oam/analysis';
@@ -57,7 +59,9 @@ interface RegionNode {
   count: number;
   isStation: boolean;
   key: string;
+  mustCount?: number;
   suggestCleaned?: boolean;
+  suggestCount?: number;
   title: string;
 }
 
@@ -67,28 +71,55 @@ const YESTERDAY = dayjs().subtract(1, 'day');
 
 /* ---------------------------------------------------------------- 地区树 */
 const rawTree = ref<AnalysisApi.AreaSiteNode[]>([]);
-const treeData = ref<RegionNode[]>([]);
+/** 建议清洗电站 uuid 集合（getRecommendationsGroup） */
+const recommendedSites = ref<Set<string>>(new Set());
 const expandedKeys = ref<string[]>([]);
 const selectedKeys = ref<string[]>([]);
 const treeKeyword = ref('');
 const treeLoading = ref(false);
 const regionName = ref('');
 const mode = ref<'region' | 'site'>('region');
-const selectedSite = ref<{ siteName: string; siteUuid: string }>();
+const selectedSite = ref<{
+  siteName: string;
+  siteUuid: string;
+  suggested?: boolean;
+}>();
 
-function toRegionNodes(nodes: AnalysisApi.AreaSiteNode[]): RegionNode[] {
+/**
+ * 生成地区树节点。
+ * 省/市级节点的 suggestCount 为下级电站中「建议清洗」的数量汇总，
+ * 电站节点 suggestCount 为 1/0，决定是否显示清洗图标。
+ */
+function toRegionNodes(
+  nodes: AnalysisApi.AreaSiteNode[],
+  suggested: Set<string>,
+): RegionNode[] {
   return nodes.map((node) => {
-    const children = node.children ? toRegionNodes(node.children) : [];
+    const children = node.children?.length
+      ? toRegionNodes(node.children, suggested)
+      : [];
+    const isStation = children.length === 0;
+    const suggestCount = isStation
+      ? suggested.has(node.uuid)
+        ? 1
+        : 0
+      : children.reduce((sum, child) => sum + (child.suggestCount ?? 0), 0);
     return {
       children,
-      count: Number(node.count ?? 0),
-      isStation: children.length === 0,
+      count: suggestCount,
+      isStation,
       key: node.uuid,
-      suggestCleaned: node.suggestCleaned === 'true',
+      mustCount: Number(node.mustCount ?? 0),
+      suggestCleaned: suggestCount > 0,
+      suggestCount,
       title: node.regionname,
     };
   });
 }
+
+const treeData = computed(() =>
+  toRegionNodes(rawTree.value, recommendedSites.value),
+);
 
 function collectExpandable(nodes: RegionNode[]): string[] {
   const keys: string[] = [];
@@ -127,11 +158,14 @@ const filteredTree = computed(() =>
 );
 
 const recommendedTotal = computed(() => {
+  if (recommendedSites.value.size > 0) {
+    return recommendedSites.value.size;
+  }
   let total = 0;
   const walk = (nodes: RegionNode[]) => {
     for (const node of nodes) {
       if (node.isStation) {
-        total += node.count > 0 ? 1 : 0;
+        total += node.suggestCount ?? 0;
       } else {
         walk(node.children ?? []);
       }
@@ -301,8 +335,8 @@ const cleanUnitPrice = computed(() => {
 const suggestionPollute = computed(() =>
   Number(latestDetailRow.value?.pollute ?? 0),
 );
-const suggestionRecommended = computed(
-  () => latestDetailRow.value?.suggestCleaned === 'true',
+const suggestionRecommended = computed(() =>
+  Boolean(selectedSite.value?.suggested),
 );
 const suggestionLevel = computed(() => {
   if (!suggestionRecommended.value) {
@@ -424,11 +458,11 @@ const detailColumns: TableColumnsType<AnalysisApi.CleaningDailyRow> = [
   },
   {
     align: 'center',
-    dataIndex: 'suggestCleaned',
+    dataIndex: 'achievementRate',
     fixed: 'right',
-    key: 'suggestCleaned',
-    title: '是否建议清洗',
-    width: 120,
+    key: 'achievementRate',
+    title: '达成率 (PR)',
+    width: 110,
   },
 ];
 
@@ -452,9 +486,13 @@ function formatMoney(value: number | string | undefined) {
 async function loadTree() {
   treeLoading.value = true;
   try {
-    const response = await getAreaSiteTree();
-    rawTree.value = response ?? [];
-    treeData.value = toRegionNodes(rawTree.value);
+    const endDate = YESTERDAY.format('YYYY-MM-DD');
+    const [list, recommended] = await Promise.all([
+      getAreaSiteTree({ endDate }),
+      getCleaningRecommendations({ date: endDate }).catch(() => ({})),
+    ]);
+    rawTree.value = list ?? [];
+    recommendedSites.value = new Set(Object.keys(recommended ?? {}));
     expandedKeys.value = collectExpandable(treeData.value);
   } finally {
     treeLoading.value = false;
@@ -491,35 +529,57 @@ async function loadSiteDetail() {
   }
   detailLoading.value = true;
   stringLoading.value = true;
+  const [start, end] = detailDateRange.value ?? [];
+  const startTime = (start ?? YESTERDAY).format('YYYY-MM-DD');
+  const endTime = (end ?? YESTERDAY).format('YYYY-MM-DD');
   try {
-    const [start, end] = detailDateRange.value ?? [];
-    const params = {
-      endTime: (end ?? YESTERDAY).format('YYYY-MM-DD'),
-      siteUuid: site.siteUuid,
-      startTime: (start ?? YESTERDAY).format('YYYY-MM-DD'),
-    };
-    const [dailyBody, settingBody, stringBody] = await Promise.all([
-      getCleaningSitePage({ ...params, current: 1, pageSize: 9999 }),
-      getCleaningSetting({
-        month: dayjs().format('YYYY-MM'),
+    // 逐日趋势用 dayMppt/site/page（powerStationPollute/page/site 对该账号恒返回空）
+    const [dailyResult, settingResult, stringResult] = await Promise.allSettled([
+      getCleaningDailyPage({
+        current: 1,
+        endDate: endTime,
+        pageSize: 9999,
         siteUuid: site.siteUuid,
+        startDate: startTime,
       }),
-      getCleaningStringPage({ ...params, current: 1, pageSize: 9999 }),
+      // month 不传，由后端返回当前月配置（传 yyyy-MM 会被判为参数有误）
+      getCleaningSetting({ siteUuid: site.siteUuid }),
+      getCleaningStringPage({
+        current: 1,
+        endTime,
+        pageSize: 9999,
+        siteUuid: site.siteUuid,
+        startTime,
+      }),
     ]);
-    detailRows.value = [...(dailyBody?.data ?? [])].sort((a, b) =>
-      a.countEndTime.localeCompare(b.countEndTime),
-    );
+
+    const dailyRows =
+      dailyResult.status === 'fulfilled' ? (dailyResult.value?.data ?? []) : [];
+    detailRows.value = dailyRows
+      .map((row) => ({
+        ...row,
+        countEndTime: row.countEndTime ?? row.date ?? '',
+        dateCleaned: row.dateCleaned ?? row.cleaned ?? false,
+        suggestCleaned: row.suggestCleaned ?? '',
+      }))
+      .sort((a, b) => String(a.countEndTime).localeCompare(String(b.countEndTime)));
+
     const latest = detailRows.value[detailRows.value.length - 1];
+    const settingBody =
+      settingResult.status === 'fulfilled' ? settingResult.value : null;
     setting.value = settingBody ?? {
-      installCapacity: latest?.installcapacity ?? 0,
+      installCapacity: Number(latest?.installcapacity ?? 0),
       lossEnergy: latest?.lossEnergy ?? 0,
       lossEnergyTotal: latest?.lossEnergyTotal ?? 0,
       month: dayjs().format('YYYY-MM'),
-      priceEnergy: latest?.priceEnergy ?? 0,
-      priceTotalClean: latest?.priceTotalClean ?? 0,
+      priceEnergy: Number(latest?.priceEnergy ?? 0),
+      priceTotalClean: Number(latest?.priceTotalClean ?? 0),
       siteUuid: site.siteUuid,
     };
-    stringGroups.value = stringBody?.data ?? [];
+    stringGroups.value =
+      stringResult.status === 'fulfilled'
+        ? (stringResult.value?.data ?? [])
+        : [];
     await nextTick();
     renderChart();
   } finally {
@@ -535,7 +595,7 @@ function handleTreeSelect(_keys: any[], info: any) {
     return;
   }
   if (node.isStation) {
-    openSite(node.key, node.title);
+    openSite(node.key, node.title, (node.suggestCount ?? 0) > 0);
     return;
   }
   mode.value = 'region';
@@ -545,8 +605,13 @@ function handleTreeSelect(_keys: any[], info: any) {
   loadRegionRows();
 }
 
-function openSite(siteUuid: string, siteName: string) {
-  selectedSite.value = { siteName, siteUuid };
+function openSite(siteUuid: string, siteName: string, suggested?: boolean) {
+  selectedSite.value = {
+    siteName,
+    siteUuid,
+    // 以「建议清洗电站清单」为准，列表行的 suggestCleaned 作为兜底
+    suggested: recommendedSites.value.has(siteUuid) || suggested === true,
+  };
   selectedKeys.value = [siteUuid];
   mode.value = 'site';
   detailTab.value = 'suggestion';
@@ -659,12 +724,6 @@ function buildChartOption() {
   const pollutionData = rows.map((row) =>
     (Number(row.pollute ?? 0) * 100).toFixed(0),
   );
-  const suggestData: Array<[number, number]> = [];
-  rows.forEach((row, index) => {
-    if (row.suggestCleaned === 'true') {
-      suggestData.push([index, Number(pollutionData[index])]);
-    }
-  });
   const cleanedIndexes = rows
     .map((row, index) => (row.dateCleaned ? index : -1))
     .filter((index) => index >= 0);
@@ -712,16 +771,6 @@ function buildChartOption() {
       symbolSize: 2,
       type: 'line',
       yAxisIndex: 2,
-    },
-    {
-      data: suggestData,
-      itemStyle: { color: '#FF0000' },
-      name: '建议清洗',
-      symbol: 'circle',
-      symbolSize: 8,
-      type: 'scatter',
-      yAxisIndex: 2,
-      zlevel: 10,
     },
   ];
   if (cleanedAreas.length > 0) {
@@ -983,7 +1032,7 @@ onMounted(async () => {
     <div class="cleaning-page">
       <aside class="cleaning-tree">
         <div class="tree-header">
-          <span class="tree-title">选择地区</span>
+          <span class="tree-title">选择电站</span>
           <div class="tree-actions">
             <Tooltip title="导出光伏电站清洗分析列表">
               <Button
@@ -1015,7 +1064,7 @@ onMounted(async () => {
         </Input>
 
         <div class="tree-tip">
-          建议清洗的电站数量：{{ recommendedTotal }} 个
+          建议清洗的电站数量：<b>{{ recommendedTotal }}</b> 个
         </div>
 
         <div class="tree-scroll">
@@ -1032,13 +1081,13 @@ onMounted(async () => {
                 <div class="tree-node-title">
                   <span class="tree-node-name">{{ node.title }}</span>
                   <span
-                    v-if="!node.isStation && node.count > 0"
+                    v-if="!node.isStation && (node.suggestCount ?? 0) > 0"
                     class="tree-count"
                   >
-                    {{ node.count }}
+                    {{ node.suggestCount }}
                   </span>
                   <img
-                    v-else-if="node.isStation && node.count > 0"
+                    v-else-if="node.isStation && (node.suggestCount ?? 0) > 0"
                     alt="建议清洗"
                     class="tree-brush"
                     src="/oam/cleaning/clean-brush.png"
@@ -1060,7 +1109,7 @@ onMounted(async () => {
                   <span class="suggestion-panel__count">{{ regionTotal }}</span>
                 </div>
                 <div class="suggestion-panel__sub">
-                  经系统评估，当前有 {{ regionTotal }} 个电站建议安排清洗
+                  共 {{ regionTotal }} 个电站，按电站污染度从高到低排序
                 </div>
               </div>
               <div class="suggestion-panel__meta">
@@ -1148,7 +1197,13 @@ onMounted(async () => {
                 <template v-if="column.key === 'siteName'">
                   <a
                     class="site-link"
-                    @click.prevent="openSite(record.siteUuid, record.siteName)"
+                    @click.prevent="
+                      openSite(
+                        record.siteUuid,
+                        record.siteName,
+                        record.suggestCleaned === 'true',
+                      )
+                    "
                   >
                     {{ record.siteName }}
                   </a>
@@ -1175,7 +1230,13 @@ onMounted(async () => {
                 <template v-else-if="column.key === 'action'">
                   <a
                     class="suggestion-action"
-                    @click.prevent="openSite(record.siteUuid, record.siteName)"
+                    @click.prevent="
+                      openSite(
+                        record.siteUuid,
+                        record.siteName,
+                        record.suggestCleaned === 'true',
+                      )
+                    "
                   >
                     查看清洗建议
                   </a>
@@ -1260,7 +1321,7 @@ onMounted(async () => {
                     <CircleAlert class="size-4" />
                     <span>累计损失电费：</span>
                     <span class="config-value" style="color: #3b82f6">
-                      {{ latestDetailRow?.lossIncomeTotal }}元
+                      {{ formatMoney(latestDetailRow?.lossIncomeTotal) }}元
                     </span>
                   </div>
                 </div>
@@ -1419,15 +1480,10 @@ onMounted(async () => {
                         </span>
                       </template>
                       <template v-else-if="column.key === 'suggestCleaned'">
-                        <span
-                          :class="
-                            record.suggestCleaned === 'true'
-                              ? 'text-[#F5222D]'
-                              : 'text-foreground'
-                          "
-                        >
-                          {{ record.suggestCleaned === 'true' ? '是' : '否' }}
-                        </span>
+                        <span class="text-foreground">-</span>
+                      </template>
+                      <template v-else-if="column.key === 'achievementRate'">
+                        {{ (Number(record.achievementRate ?? 0) * 100).toFixed(2) }}%
                       </template>
                     </template>
                   </Table>
@@ -1611,12 +1667,18 @@ onMounted(async () => {
 }
 
 .tree-tip {
-  padding: 4px 8px;
+  padding: 5px 10px;
   margin-bottom: 12px;
   font-size: 14px;
-  color: #1e1e1e;
-  background: #f0f0f0;
+  color: #fa8c16;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
   border-radius: 4px;
+}
+
+.tree-tip b {
+  font-weight: 600;
+  color: #f56c0b;
 }
 
 .tree-scroll {
@@ -1635,32 +1697,37 @@ onMounted(async () => {
 
 .tree-node-title {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   min-width: 0;
 }
 
 .tree-node-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.5;
+  white-space: normal;
+  word-break: break-all;
 }
 
 .tree-count {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  height: 18px;
+  padding: 0 5px;
   font-size: 12px;
-  line-height: 20px;
-  color: #fff;
-  background: #ff4d4f;
-  border-radius: 10px;
+  line-height: 18px;
+  color: #fa8c16;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  border-radius: 4px;
 }
 
 .tree-brush {
+  flex-shrink: 0;
   height: 15px;
 }
 

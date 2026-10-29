@@ -70,15 +70,12 @@
     "state": {
       "Unstarted": "未开始",
       "Processing": "处理中",
-      "PendingAudit": "待验收",
-      "Complete": "已完成",
-      "Pass": "通过",
-      "Notpass": "未通过"
+      "Complete": "已完成"
     },
     "audit": {
-      "Pass": "通过",
-      "NotAudit": "未审核",
-      "NotPass": "已驳回"
+      "PASS": "已通过",
+      "NOT_PASS": "未通过",
+      "PENDING_AUDIT": "待审核"
     }
   },
   "timeline": {

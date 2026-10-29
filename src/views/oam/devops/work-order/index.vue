@@ -27,16 +27,26 @@ import {
 
 import {
   appointWorkOrder,
-  auditWorkOrder,
+  auditInspectionOrder,
+  auditStringUphold,
   cancelWorkOrder,
   completeWorkOrder,
+  createBatchInspectionOrder,
+  createInspectionOrder,
   extendWorkOrder,
+  getInspectionTypeItems,
+  getInspectionTypeTree,
   getOperationManList,
   getResponsiblePersonList,
+  getRoofStructureDict,
   getWorkOrderPage,
   saveWorkOrder,
 } from '#/api/oam/devops';
-import { getPowerstationList } from '#/api/oam/powerstation/device';
+import { auditAlarmOrder } from '#/api/oam/devops/alarm';
+import {
+  getPowerstationList,
+  getStationAreaList,
+} from '#/api/oam/powerstation/device';
 import TableToolbar from '#/components/oam/table-toolbar/index.vue';
 import OamTablePageLayout from '#/views/oam/components/table-page-layout.vue';
 
@@ -74,30 +84,30 @@ const typeLabel: Record<string, string> = {
 
 const stateLabel: Record<string, string> = {
   Complete: '已完成',
-  PendingAudit: '待审核',
   Processing: '进行中',
   Unstarted: '未开始',
 };
 
 const stateColor: Record<string, string> = {
   Complete: '#52c41a',
-  PendingAudit: '#faad14',
   Processing: '#1890ff',
   Unstarted: '#8c8c8c',
 };
 
+/** 审核状态：原站枚举为 PENDING_AUDIT / PASS / NOT_PASS */
 const auditLabel: Record<string, string> = {
-  NotAudit: '未审核',
-  NotPass: '已驳回',
-  Pass: '已通过',
+  NOT_PASS: '未通过',
+  PASS: '已通过',
+  PENDING_AUDIT: '待审核',
 };
 
 const auditColor: Record<string, string> = {
-  NotAudit: '#fa8c16',
-  NotPass: '#ff4d4f',
-  Pass: '#52c41a',
+  NOT_PASS: '#ff4d4f',
+  PASS: '#52c41a',
+  PENDING_AUDIT: '#fa8c16',
 };
 
+/** 工单状态筛选项：后端的枚举只有这三个值（PendingAudit 会返回“参数有误”） */
 const stateOptions = Object.entries(stateLabel).map(([value, label]) => ({
   label,
   value,
@@ -116,77 +126,86 @@ const inspectionBatch = ref(false);
 const inspectionStationKeyword = ref('');
 const inspectionStationKeys = ref<string[]>([]);
 const inspectionRelatedOrder = ref<string>();
+/** 屋顶结构 dict id */
 const inspectionRoof = ref<string>();
 const inspectionSummary = ref('');
 const inspectionFiles = ref<any[]>([]);
 
-/** 新建巡检单：巡检类型（必填） */
 /** 新建巡检单：巡检项目查询关键字 */
 const inspectionProjectKeyword = ref('');
+/** 已选巡检项目（字典 id） */
 const inspectionProjects = ref<string[]>([]);
 
-/** 巡检类型 → 巡检项目（与原站字典 order_inspection_item 对齐） */
-const inspectionProjectMap: Record<string, string[]> = {
-  电站清洗: ['需要清洗'],
-  抄表器: ['需要抄表'],
-  协查: [
-    '其他',
-    '漏水',
-    '功率因素',
-    '并网柜跳闸',
-    '逆变器跳闸',
-    '通讯棒更换',
-    '业主拆装厂房',
-    '四可设备安装/调试',
-  ],
-  电站巡检: [
-    '光伏逆变器检查',
-    '光伏组件检查',
-    '桥架外观检查',
-    '光伏并网柜检查',
-    '直/交流电缆检查',
-    'mc4接头检查',
-  ],
-  漏水: ['漏水'],
-  功率因数: ['功率因素'],
-  厂房拆装: ['业主拆装厂房'],
-  数据补采: ['数据补采'],
-};
+/** 电站区域树（含省份 regionId，新建巡检单用） */
+const inspectionStations = ref<
+  Array<{ name: string; province: string; regionId: string; uuid: string }>
+>([]);
 
-/** 工作负责人 / 接单人选项（取值用姓名，提交时与原站一致） */
+/** 巡检类型（字典 order_inspection_item 一级节点） */
+const inspectionTypes = ref<
+  Array<{ code: string; desc: string; id: string }>
+>([]);
+
+/** 当前巡检类型下的巡检项目（字典 getKeyTree/{code}） */
+const inspectionItems = ref<Array<{ desc: string; id: string }>>([]);
+
+/** 没有预置巡检项目、需要自定义检查范围的类型（原站 addItemMap） */
+const CUSTOM_ITEM_TYPES = new Set(['owner_disassembles_factory', 'water_leakage']);
+
+/** 巡检类型选项：筛选与新建都用字典 code（后端按 code 过滤/存储） */
+const inspectionTypeSelectOptions = computed(() =>
+  inspectionTypes.value.length > 0
+    ? inspectionTypes.value.map((item) => ({
+        label: item.desc,
+        value: item.code,
+      }))
+    : inspectionTypeOptions.map((option) => ({
+        label: option.label,
+        value: option.value,
+      })),
+);
+
+/** 屋顶结构下拉（value 用字典 id） */
+const inspectionRoofSelectOptions = ref<Array<{ label: string; value: string }>>(
+  ['彩钢瓦', '水泥屋顶'].map((value, index) => ({
+    label: value,
+    value: String(index === 0 ? 19 : 63),
+  })),
+);
+
+const inspectionTypeLabel = computed(() => {
+  const code = editForm.inspectionType;
+  return (
+    inspectionTypes.value.find((item) => item.code === code)?.desc ??
+    code ??
+    ''
+  );
+});
+
+/** 工作负责人 / 接单人选项（value 用人员 uuid，新建巡检单提交需要） */
 const inspectionOwnerOptions = computed(() =>
   responsibleOptions.value.length > 0
-    ? responsibleOptions.value.map((option) => ({
+    ? responsibleOptions.value
+    : fallbackPersonOptions().map((option) => ({
         label: option.label,
-        value: option.label,
-      }))
-    : fallbackPersonOptions(),
+        value: option.value,
+      })),
 );
 
 const inspectionOperationManOptions = computed(() =>
   operationManOptions.value.length > 0
-    ? operationManOptions.value.map((option) => ({
+    ? operationManOptions.value
+    : fallbackPersonOptions().map((option) => ({
         label: option.label,
-        value: option.label,
-      }))
-    : fallbackPersonOptions(),
+        value: option.value,
+      })),
 );
 
-const inspectionRoofOptions = ['彩钢瓦', '混凝土', '其他'].map((value) => ({
-  label: value,
-  value,
-}));
-
 const inspectionProjectOptions = computed(() => {
-  const type = editForm.inspectionType;
-  if (!type) {
-    return [];
-  }
-  const list = inspectionProjectMap[type] ?? [type];
   const keyword = inspectionProjectKeyword.value.trim();
   return keyword
-    ? list.filter((project) => project.includes(keyword))
-    : list;
+    ? inspectionItems.value.filter((item) => item.desc.includes(keyword))
+    : inspectionItems.value;
 });
 
 const inspectionRelatedOptions = computed(() =>
@@ -200,7 +219,7 @@ const inspectionRelatedOptions = computed(() =>
 
 function inspectionStationTree() {
   const provinces = new Map<string, any>();
-  for (const station of stationList.value) {
+  for (const station of inspectionStations.value) {
     const province = station.province || '其他';
     if (!provinces.has(province)) {
       provinces.set(province, {
@@ -243,13 +262,13 @@ const allInspectionProjectsSelected = computed(() => {
   const options = inspectionProjectOptions.value;
   return (
     options.length > 0 &&
-    options.every((project) => inspectionProjects.value.includes(project))
+    options.every((project) => inspectionProjects.value.includes(project.id))
   );
 });
 
 function toggleInspectionProjects(checked: boolean) {
   inspectionProjects.value = checked
-    ? [...inspectionProjectOptions.value]
+    ? inspectionProjectOptions.value.map((project) => project.id)
     : [];
 }
 
@@ -463,19 +482,93 @@ function handleReset() {
 }
 
 async function loadStations() {
-  try {
-    const list = await getPowerstationList();
-    stationList.value = (list ?? []).map((item) => ({
+  const [stationsResult, areaResult] = await Promise.allSettled([
+    getPowerstationList(),
+    getStationAreaList(),
+  ]);
+
+  if (stationsResult.status === 'fulfilled') {
+    const list = stationsResult.value ?? [];
+    stationList.value = list.map((item) => ({
       name: item.name,
       province: item.province ?? '其他',
       uuid: item.uuid,
     }));
-    stationOptions.value = (list ?? []).map((item) => ({
+    stationOptions.value = list.map((item) => ({
       label: item.name,
       value: item.name,
     }));
-  } catch {
+  } else {
     stationOptions.value = [];
+  }
+
+  // 新建巡检单需要省份 regionId：原站用区域树接口
+  if (areaResult.status === 'fulfilled' && areaResult.value.length > 0) {
+    inspectionStations.value = areaResult.value;
+  } else {
+    inspectionStations.value = stationList.value.map((station) => ({
+      name: station.name,
+      province: station.province,
+      regionId: '',
+      uuid: station.uuid,
+    }));
+  }
+}
+
+/** 巡检类型 + 屋顶结构字典 */
+async function loadInspectionDictionaries() {
+  try {
+    const [typeTree, roofDict] = await Promise.all([
+      getInspectionTypeTree(),
+      getRoofStructureDict(),
+    ]);
+    const types = (typeTree?.children ?? []).map((item) => ({
+      code: String(item.code),
+      desc: String(item.desc),
+      id: String(item.id),
+    }));
+    if (types.length > 0) {
+      inspectionTypes.value = types;
+    }
+    const roofs = (roofDict?.valueList ?? []).map((item) => ({
+      label: item.desc,
+      value: String(item.id),
+    }));
+    if (roofs.length > 0) {
+      inspectionRoofSelectOptions.value = roofs;
+    }
+  } catch {
+    // 字典不可用时沿用内置选项
+  }
+}
+
+/** 切换巡检类型：按类型加载巡检项目（字典 getKeyTree/{code}） */
+async function loadInspectionItems(code?: string) {
+  inspectionProjectKeyword.value = '';
+  inspectionProjects.value = [];
+  inspectionItems.value = [];
+  if (!code) {
+    return;
+  }
+  const typeDesc =
+    inspectionTypes.value.find((item) => item.code === code)?.desc ?? code;
+  try {
+    const dict = await getInspectionTypeItems(code);
+    // 电站巡检的项目在 children 里，其余类型在 valueList 里
+    const raw =
+      dict?.children && dict.children.length > 0
+        ? dict.children
+        : (dict?.valueList ?? []);
+    inspectionItems.value = raw.map((item: any) => ({
+      desc: String(item.desc),
+      id: String(item.id),
+    }));
+  } catch {
+    inspectionItems.value = [];
+  }
+  // 漏水 / 厂房拆装没有预置项目，按原站约定自定义检查范围
+  if (inspectionItems.value.length === 0 && CUSTOM_ITEM_TYPES.has(code)) {
+    inspectionItems.value = [{ desc: typeDesc, id: `custom:${code}` }];
   }
 }
 
@@ -531,12 +624,11 @@ const editForm = reactive({
   workOrderType: 'INSPECTION_ORDER',
 });
 
-/** 切换巡检类型时清空已选巡检项目 */
+/** 切换巡检类型时按类型重新加载巡检项目 */
 watch(
   () => editForm.inspectionType,
-  () => {
-    inspectionProjectKeyword.value = '';
-    inspectionProjects.value = [];
+  (code) => {
+    loadInspectionItems(code ?? undefined);
   },
 );
 
@@ -580,6 +672,7 @@ function resetEditForm() {
   editForm.inspectionType = undefined;
   inspectionProjectKeyword.value = '';
   inspectionProjects.value = [];
+  inspectionItems.value = [];
   inspectionFiles.value = [];
 }
 
@@ -708,55 +801,25 @@ async function handleSave() {
   }
   editSaving.value = true;
   try {
-    const selectedStations = stationList.value.filter((station) =>
-      inspectionStationKeys.value.includes(`station:${station.uuid}`),
-    );
-    const now = new Date();
-    const pad2 = (value: number) => String(value).padStart(2, '0');
-    const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(
-      now.getDate(),
-    )}${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
-    const payload: any = isInspection.value
-      ? {
-          description: inspectionSummary.value,
-          remarkPrompt: inspectionSummary.value,
-          inspectionProjects: inspectionProjects.value,
-          inspectionType: editForm.inspectionType,
-          itemList: inspectionProjects.value.map((project) => ({
-            checkItem: project,
-            checkResult: null,
-            checkType: editForm.inspectionType,
-            remark: project === '其他' ? '具体问题请在摘要中填写' : '',
-          })),
-          relatedWorkOrder: inspectionRelatedOrder.value,
-          responsiblePerson: editForm.responsiblePerson,
-          operationMan: editForm.operationMan,
-          roofStructure: inspectionRoof.value,
-          siteName: selectedStations[0]?.name,
-          siteNames: selectedStations.map((station) => station.name),
-          siteUuids: selectedStations.map((station) => station.uuid),
-          workOrderName:
-            editForm.workOrderName ||
-            `巡检单-${selectedStations[0]?.province ?? ''}-${stamp}`,
-          workOrderState: 'Unstarted',
-          workOrderType: 'INSPECTION_ORDER',
-          attachmentIdList: inspectionFiles.value.map((file) => file.uid),
-        }
-      : {
-          actualProcessingEndTime: editForm.actualProcessingEndTime,
-          actualProcessingStartTime: editForm.actualProcessingStartTime,
-          description: editForm.description,
-          operationMan: editForm.operationMan,
-          responsiblePerson: editForm.responsiblePerson,
-          siteName: editForm.siteName,
-          workOrderName: editForm.workOrderName,
-          workOrderState: editForm.workOrderState,
-          workOrderType: fixedType.value || editForm.workOrderType,
-        };
-    if (editRow.value) {
-      payload.id = editRow.value.id;
+    if (isInspection.value) {
+      await submitInspectionOrder();
+    } else {
+      const payload: any = {
+        actualProcessingEndTime: editForm.actualProcessingEndTime,
+        actualProcessingStartTime: editForm.actualProcessingStartTime,
+        description: editForm.description,
+        operationMan: editForm.operationMan,
+        responsiblePerson: editForm.responsiblePerson,
+        siteName: editForm.siteName,
+        workOrderName: editForm.workOrderName,
+        workOrderState: editForm.workOrderState,
+        workOrderType: fixedType.value || editForm.workOrderType,
+      };
+      if (editRow.value) {
+        payload.id = editRow.value.id;
+      }
+      await saveWorkOrder(payload);
     }
-    await saveWorkOrder(payload);
     message.success('保存成功');
     createOpen.value = false;
     editOpen.value = false;
@@ -768,24 +831,118 @@ async function handleSave() {
   }
 }
 
+/**
+ * 新建巡检单：按原站 orderInspection/create 的入参提交
+ * （电站 uuid / 省份 regionId / 人员 uuid / 巡检项目字典 id）。
+ */
+async function submitInspectionOrder() {
+  const selectedStations = inspectionStations.value.filter((station) =>
+    inspectionStationKeys.value.includes(`station:${station.uuid}`),
+  );
+  const [primary, ...rest] = selectedStations;
+  if (!primary) {
+    message.warning('请选择电站');
+    return;
+  }
+  if (!editForm.inspectionType) {
+    message.warning('请选择巡检类型');
+    return;
+  }
+  if (!editForm.responsiblePerson || !editForm.operationMan) {
+    message.warning('请选择工作负责人与接单人');
+    return;
+  }
+  if (!primary.regionId) {
+    message.error('电站区域信息缺失，请刷新页面后重试');
+    return;
+  }
+
+  const type = inspectionTypes.value.find(
+    (item) => item.code === editForm.inspectionType,
+  );
+  const isCustomType = CUSTOM_ITEM_TYPES.has(String(editForm.inspectionType));
+  // 用完整项目列表过滤，避免被「巡检项目查询」关键字裁剪掉已选项
+  const selectedItems = inspectionItems.value.filter((item) =>
+    inspectionProjects.value.includes(item.id),
+  );
+
+  const payload: DevOpsApi.InspectionOrderCreatePayload = {
+    attachmentUrlList: [],
+    inspectionType: String(editForm.inspectionType),
+    lnkWorkOrderId: inspectionRelatedOrder.value ?? null,
+    operationManUuid: String(editForm.operationMan),
+    regionId: String(primary.regionId),
+    remarkPrompt: inspectionSummary.value,
+    responsiblePersonUuid: String(editForm.responsiblePerson),
+    roofStructureId: inspectionRoof.value ?? null,
+    siteName: primary.name,
+    siteUuid: primary.uuid,
+    siteUuidList: rest.map((station) => station.uuid),
+  };
+
+  if (isCustomType) {
+    // 漏水 / 厂房拆装：自定义检查范围（key 为巡检类型字典 id）
+    payload.addItemMap = {
+      [String(type?.id ?? '')]: selectedItems.map((item) => item.desc),
+    };
+  } else {
+    payload.itemIdList = inspectionProjects.value.map((id) => String(id));
+  }
+
+  if (payload.siteUuidList && payload.siteUuidList.length > 0) {
+    await createBatchInspectionOrder(payload);
+  } else {
+    await createInspectionOrder(payload);
+  }
+}
+
 /* ------------------------------------------------------------------ 审核 */
 
 const auditOpen = ref(false);
 const auditRow = ref<DevOpsApi.WorkOrderRow | null>(null);
 const auditing = ref(false);
+/** 审核备注（不通过时必填，与原站一致） */
+const auditRemark = ref('');
 
 function handleAudit(row: any) {
   auditRow.value = row;
+  auditRemark.value = '';
   auditOpen.value = true;
 }
 
-async function submitAudit(audit: 'Pass' | 'Reject') {
+/**
+ * 审核：原站 audit 取值 PASS / NOT_PASS（不是 Pass / Reject），走各自的审核接口。
+ */
+async function submitAudit(audit: 'NOT_PASS' | 'PASS') {
   if (!auditRow.value) {
+    return;
+  }
+  if (audit === 'NOT_PASS' && !auditRemark.value.trim()) {
+    message.warning('请填写审核备注');
     return;
   }
   auditing.value = true;
   try {
-    await auditWorkOrder({ audit, id: auditRow.value.id });
+    const row = auditRow.value;
+    if (row.workOrderType === 'INSPECTION_ORDER') {
+      await auditInspectionOrder({
+        audit,
+        auditRemark: auditRemark.value.trim(),
+        id: row.id,
+      });
+    } else if (row.workOrderType === 'STRING_UPHOLD_ORDER') {
+      await auditStringUphold({
+        audit,
+        auditRemark: auditRemark.value.trim(),
+        id: row.id,
+      });
+    } else {
+      await auditAlarmOrder({
+        audit: audit === 'PASS' ? 'PASS' : 'REJECT',
+        auditRemark: auditRemark.value.trim(),
+        id: row.id,
+      });
+    }
     message.success('审核完成');
     auditOpen.value = false;
     fetchRows();
@@ -1089,9 +1246,11 @@ function handleExport(row: any) {
 
 /* ------------------------------------------------------------------ 生命周期 */
 
-onMounted(async () => {
-  await loadStations();
-  await fetchRows();
+onMounted(() => {
+  // 列表优先渲染，电站 / 字典在后台补齐
+  fetchRows();
+  loadStations();
+  loadInspectionDictionaries();
 });
 
 watch(
@@ -1135,7 +1294,7 @@ watch(
             <Select
               v-model:value="filters.inspectionType"
               allow-clear
-              :options="inspectionTypeOptions"
+              :options="inspectionTypeSelectOptions"
               placeholder="请选择"
             />
           </FormItem>
@@ -1286,8 +1445,7 @@ watch(
               <Button
                 v-if="
                   fixedType !== 'STRING_UPHOLD_ORDER' &&
-                  (record.workOrderType === 'STRING_UPHOLD_ORDER' ||
-                    record.workOrderState === 'PendingAudit')
+                  record.workOrderAudit === 'PENDING_AUDIT'
                 "
                 size="small"
                 type="link"
@@ -1406,7 +1564,7 @@ watch(
               <Select
                 v-model:value="editForm.inspectionType"
                 allow-clear
-                :options="inspectionTypeOptions"
+                :options="inspectionTypeSelectOptions"
                 placeholder="请选择"
               />
             </FormItem>
@@ -1414,7 +1572,7 @@ watch(
               <Select
                 v-model:value="inspectionRoof"
                 allow-clear
-                :options="inspectionRoofOptions"
+                :options="inspectionRoofSelectOptions"
                 placeholder="请选择"
               />
             </FormItem>
@@ -1522,16 +1680,16 @@ watch(
                 class="inspection-check-all"
                 @change="handleInspectionAllProjects"
               >
-                {{ editForm.inspectionType }}
+                {{ inspectionTypeLabel }}
               </Checkbox>
               <CheckboxGroup v-model:value="inspectionProjects">
                 <div class="inspection-project-list">
                   <Checkbox
                     v-for="project in inspectionProjectOptions"
-                    :key="project"
-                    :value="project"
+                    :key="project.id"
+                    :value="project.id"
                   >
-                    {{ project }}
+                    {{ project.desc }}
                   </Checkbox>
                   <span
                     v-if="inspectionProjectOptions.length === 0"
@@ -1663,14 +1821,26 @@ watch(
           {{ auditRow.description || '-' }}
         </DescriptionsItem>
       </Descriptions>
+      <div class="mt-4">
+        <div class="mb-1 text-sm text-muted-foreground">
+          审核备注<span v-if="auditRemark.length === 0">（不通过时必填）</span>
+        </div>
+        <Input.TextArea
+          v-model:value="auditRemark"
+          :maxlength="200"
+          :rows="3"
+          placeholder="请输入审核备注"
+          show-count
+        />
+      </div>
       <template #footer>
-        <Button :loading="auditing" danger @click="submitAudit('Reject')">
+        <Button :loading="auditing" danger @click="submitAudit('NOT_PASS')">
           驳 回
         </Button>
         <Button
           :loading="auditing"
           type="primary"
-          @click="submitAudit('Pass')"
+          @click="submitAudit('PASS')"
         >
           审核通过
         </Button>

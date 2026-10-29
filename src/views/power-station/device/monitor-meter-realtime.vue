@@ -1,9 +1,10 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
-import { Card } from 'ant-design-vue';
+import { Card, Spin } from 'ant-design-vue';
 
-import { formatNumber, hashSeed, round } from './monitor-mock';
+import { fetchGaugeRealtime } from './monitor-api';
+import { formatNumber, round } from './monitor-mock';
 
 defineOptions({ name: 'MonitorMeterRealtime' });
 
@@ -14,82 +15,102 @@ const props = defineProps<{
 
 /** 真实页面计量表实时数据：上月正向 / 上月反向 / 当前正向 / 当前反向 */
 const groupDefs = [
-  { base: 11_800, key: 'lastForward', label: '上月正向' },
-  { base: 640, key: 'lastReverse', label: '上月反向' },
-  { base: 12_960, key: 'currentForward', label: '当前正向' },
-  { base: 720, key: 'currentReverse', label: '当前反向' },
-];
+  { key: 'lastForward', label: '上月正向' },
+  { key: 'lastReverse', label: '上月反向' },
+  { key: 'currentForward', label: '当前正向' },
+  { key: 'currentReverse', label: '当前反向' },
+] as const;
 
 const periodLabels = ['尖', '峰', '平', '谷'];
-const periodRatios = [0.18, 0.31, 0.29, 0.22];
 
-const groups = computed(() => {
-  const seed = hashSeed(props.sn);
-  return groupDefs.map((def, groupIndex) => {
-    const total =
-      def.base +
-      ((seed >> (groupIndex + 1)) % 720) +
-      (seed % 13) * 3.6;
-    let used = 0;
-    const items = periodLabels.map((label, index) => {
-      const isLast = index === periodLabels.length - 1;
-      const value = isLast
-        ? total - used
-        : total *
-          ((periodRatios[index] ?? 0.25) +
-            (((seed >> (index + groupIndex)) % 7) - 3) / 100);
-      used += value;
-      return { label, value: round(Math.max(value, 0), 1) };
-    });
+const loading = ref(false);
+const realtime = ref<null | {
+  currentForward: number[];
+  currentReverse: number[];
+  lastForward: number[];
+  lastReverse: number[];
+  time: string;
+}>(null);
 
+async function load(sn: string) {
+  if (!sn) {
+    realtime.value = null;
+    return;
+  }
+  loading.value = true;
+  try {
+    realtime.value = await fetchGaugeRealtime(sn);
+  } catch {
+    realtime.value = null;
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(() => load(props.sn));
+watch(
+  () => props.sn,
+  (sn) => load(sn),
+);
+
+const groups = computed(() =>
+  groupDefs.map((def) => {
+    const values = realtime.value?.[def.key] ?? [0, 0, 0, 0];
+    const items = periodLabels.map((label, index) => ({
+      label,
+      value: round(Number(values[index] ?? 0), 4),
+    }));
+    const total = items.reduce((sum, item) => sum + item.value, 0);
     return {
       items,
       label: def.label,
-      total: round(used, 1),
+      total: round(total, 4),
     };
-  });
-});
+  }),
+);
 </script>
 
 <template>
   <div class="meter-realtime">
     <div class="flex justify-end pb-3">
       <span class="text-muted-foreground text-sm">
-        抄表时间：{{ readTime }}
+        抄表时间：{{ realtime?.time || readTime }}
       </span>
     </div>
 
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Card
-        v-for="group in groups"
-        :key="group.label"
-        :bordered="false"
-        class="meter-card rounded-xl border border-border shadow-sm"
-        size="small"
-        :title="group.label"
-      >
-        <div
-          v-for="item in group.items"
-          :key="item.label"
-          class="flex items-baseline justify-between gap-3 py-1"
+    <Spin :spinning="loading">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card
+          v-for="group in groups"
+          :key="group.label"
+          :bordered="false"
+          class="meter-card rounded-xl border border-border shadow-sm"
+          size="small"
+          :title="group.label"
         >
-          <span class="text-muted-foreground text-sm">{{ item.label }}</span>
-          <span class="tabular-nums">{{ formatNumber(item.value) }}</span>
-        </div>
+          <div
+            v-for="item in group.items"
+            :key="item.label"
+            class="flex items-baseline justify-between gap-3 py-1"
+          >
+            <span class="text-muted-foreground text-sm">{{ item.label }}</span>
+            <span class="tabular-nums">{{ formatNumber(item.value) }}</span>
+          </div>
 
-        <div
-          class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2"
-        >
-          <span class="text-sm font-medium">有功总电量</span>
-          <span class="flex items-baseline gap-1">
-            <span class="text-lg font-semibold tabular-nums">
-              {{ formatNumber(group.total) }}
+          <div
+            class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2"
+          >
+            <span class="text-sm font-medium">有功总电量</span>
+            <span class="flex items-baseline gap-1">
+              <span class="text-lg font-semibold tabular-nums">
+                {{ formatNumber(group.total) }}
+              </span>
+              <span class="text-muted-foreground text-xs">kWh</span>
             </span>
-            <span class="text-muted-foreground text-xs">kWh</span>
-          </span>
-        </div>
-      </Card>
-    </div>
+          </div>
+        </Card>
+      </div>
+    </Spin>
   </div>
 </template>
 

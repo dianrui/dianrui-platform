@@ -5,7 +5,8 @@ import { requestClient } from '#/api/request';
  */
 
 const WORK_ORDER_URL = '/aofei-work-order/v2/workOrder/getWorkOrder';
-const MAINTENANCE_URL = '/aofei-work-order/WorkOrder/workOrder/list';
+const MAINTENANCE_URL = '/aofei-work-order/WorkOrder/workOrder/listRecord';
+const WORK_ORDER_DETAIL_URL = '/aofei-work-order/v2/workOrder';
 
 export namespace DevOpsApi {
   /** 巡检项目（巡检单详情） */
@@ -232,38 +233,161 @@ export namespace DevOpsApi {
     success: boolean;
     total: number;
   }
+
+  /** 巡检单检查项保存入参（原站 OrderInspectionUpdateDTO 的 itemList 元素） */
+  export interface InspectionUpdateItem {
+    /** 附件相对地址（保持详情里返回的值） */
+    attachmentUrlList?: string[];
+    /** 检查结果字典 id：正常 1 / 异常 2 */
+    checkResultId?: null | number;
+    /** 异常原因，仅检查结果为异常时提交 */
+    checkResultRemark?: string;
+    id: string;
+  }
+
+  /** 巡检单保存入参（POST /orderInspection/update） */
+  export interface InspectionOrderUpdatePayload {
+    cleanTimeEnd?: null | string;
+    /** 清洗开始时间，仅电站清洗类型使用 */
+    cleanTimeStart?: null | string;
+    contactOwner?: string;
+    contactPhone?: string;
+    id: string;
+    itemList: InspectionUpdateItem[];
+    remark?: string;
+  }
+
+  /** 巡检单审核入参（POST /orderInspection/audit） */
+  export interface InspectionOrderAuditPayload {
+    /** PASS 通过 / NOT_PASS 不通过 */
+    audit: 'NOT_PASS' | 'PASS';
+    /** 审核备注，不通过时必填 */
+    auditRemark?: string;
+    id: string;
+  }
+
+  /** 巡检单新建入参（POST /orderInspection/create） */
+  export interface InspectionOrderCreatePayload {
+    /** 自定义检查范围：巡检类型 id → 检查范围名称列表（漏水 / 厂房拆装） */
+    addItemMap?: Record<string, string[]>;
+    attachmentUrlList?: string[];
+    /** 巡检类型 dict code，如 assist_in_investigation */
+    inspectionType: string;
+    /** 巡检项目 dict id 列表 */
+    itemIdList?: string[];
+    /** 关联工单 */
+    lnkWorkOrderId?: null | string;
+    /** 接单人 uuid */
+    operationManUuid: string;
+    /** 省份区域 id（电站节点的 parentuuid） */
+    regionId: string;
+    /** 摘要 */
+    remarkPrompt?: string;
+    /** 工作负责人 uuid */
+    responsiblePersonUuid: string;
+    /** 屋顶结构 dict id */
+    roofStructureId?: null | string;
+    siteName: string;
+    siteUuid: string;
+    /** 批量新建时的其余电站 uuid */
+    siteUuidList?: string[];
+  }
+
+  /** 字典值 */
+  export interface DictValue {
+    code: string;
+    desc: string;
+    id: number;
+    remark?: null | string;
+  }
+
+  /** 字典 key（含字典值 / 子节点） */
+  export interface DictKey {
+    children?: DictNode[];
+    code: string;
+    desc: string;
+    id: number | string;
+    parentId?: number | string;
+    valueList?: DictValue[] | null;
+  }
+
+  /** 字典树节点 */
+  export interface DictNode {
+    children?: DictNode[] | null;
+    code: string;
+    desc: string;
+    id: number | string;
+    valueList?: DictValue[] | null;
+  }
 }
 
 /** 分页查询工单列表（返回原始 body，保留 total） */
 export async function getWorkOrderPage(params: DevOpsApi.WorkOrderPageParams) {
-  return requestClient.post<DevOpsApi.WorkOrderPageBody>(
-    WORK_ORDER_URL,
-    params,
-    { responseReturn: 'body' },
-  );
+  // 原站：GET + query（POST 会 405）；workOrderType 是枚举且必填，缺省会 500
+  return requestClient.get<DevOpsApi.WorkOrderPageBody>(WORK_ORDER_URL, {
+    params: { ...params, workOrderType: params.workOrderType || 'ALARM_LOSS_ORDER' },
+    responseReturn: 'body',
+  });
 }
 
 /** 分页查询巡检记录列表（返回原始 body，保留 total） */
 export async function getMaintenancePage(
   params: DevOpsApi.MaintenancePageParams,
 ) {
-  return requestClient.post<DevOpsApi.MaintenancePageBody>(
-    MAINTENANCE_URL,
+  // 原站为 GET，POST 会 405
+  return requestClient.get<DevOpsApi.MaintenancePageBody>(MAINTENANCE_URL, {
     params,
-    { responseReturn: 'body' },
-  );
+    responseReturn: 'body',
+  });
 }
 
-const WORK_ORDER_DETAIL_URL = '/aofei-work-order/v2/workOrder';
+/**
+ * 详情接口路径段
+ *
+ * 原站没有通用的 GET /v2/workOrder/{id}（会 404），详情按工单类型拆分：
+ *  - 巡检单     GET /v2/workOrder/orderInspection/{id}
+ *  - 告警消缺单 GET /v2/workOrder/orderInverterAlarm/{id}
+ *  - 组串维护单 GET /v2/workOrder/orderStringUphold/{id}
+ */
+const DETAIL_SEGMENT: Record<string, string> = {
+  ALARM_LOSS_ORDER: 'orderInverterAlarm',
+  INSPECTION_ORDER: 'orderInspection',
+  STRING_UPHOLD_ORDER: 'orderStringUphold',
+};
 
-/** 工单详情 */
-export async function getWorkOrderDetail(id: string) {
+/** 工单类型对应的详情路径段 */
+export function getDetailSegment(workOrderType?: null | string) {
+  return DETAIL_SEGMENT[String(workOrderType ?? '')] ?? '';
+}
+
+/** 工单详情（必须传工单类型，因为原站按类型分接口） */
+export async function getWorkOrderDetail(
+  id: string,
+  workOrderType?: null | string,
+) {
+  const segment = getDetailSegment(workOrderType);
+  if (!segment) {
+    throw new Error(`未知的工单类型：${workOrderType ?? '(空)'}`);
+  }
   return requestClient.get<DevOpsApi.WorkOrderRow>(
-    `${WORK_ORDER_DETAIL_URL}/${id}`,
+    `${WORK_ORDER_DETAIL_URL}/${segment}/${id}`,
   );
 }
 
-/** 新增/更新工单 */
+/** 巡检单详情 */
+export async function getInspectionOrderDetail(id: string) {
+  return requestClient.get<DevOpsApi.WorkOrderRow>(
+    `${WORK_ORDER_DETAIL_URL}/orderInspection/${id}`,
+  );
+}
+
+/**
+ * 新增/更新工单
+ *
+ * @deprecated 原站没有 `/v2/workOrder/save`（会 404）。请按工单类型改用
+ * `updateInspectionOrder` / `updateStringUphold` 等具体接口；本函数仅保留给
+ * 尚未接通的通用编辑页。
+ */
 export async function saveWorkOrder(data: DevOpsApi.WorkOrderPayload) {
   return requestClient.post<DevOpsApi.WorkOrderRow>(
     `${WORK_ORDER_DETAIL_URL}/save`,
@@ -271,7 +395,12 @@ export async function saveWorkOrder(data: DevOpsApi.WorkOrderPayload) {
   );
 }
 
-/** 审核工单（audit: Pass | Reject） */
+/**
+ * 审核工单
+ *
+ * @deprecated 原站没有 `/v2/workOrder/audit`（会 404）。请改用
+ * `auditInspectionOrder` / `auditStringUphold` / `auditAlarmOrder`。
+ */
 export async function auditWorkOrder(data: { audit: string; id: string }) {
   return requestClient.post<DevOpsApi.WorkOrderRow>(
     `${WORK_ORDER_DETAIL_URL}/audit`,
@@ -307,11 +436,11 @@ export async function extendWorkOrder(
   );
 }
 
-/** 取消工单 */
+/** 取消工单（原站入参是 { data: id }，不是 { id }） */
 export async function cancelWorkOrder(id: string) {
   return requestClient.post<DevOpsApi.WorkOrderRow>(
     `${WORK_ORDER_DETAIL_URL}/deleteWorkOrder`,
-    { id },
+    { data: id },
   );
 }
 
@@ -344,6 +473,108 @@ export async function updateStringUphold(
   return requestClient.post<DevOpsApi.StringUpholdDetail>(
     `${WORK_ORDER_DETAIL_URL}/orderStringUphold/update`,
     data,
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 巡检单：保存 / 审核 / 新建（原站 /v2/workOrder/save 等通用路径并不存在）    */
+/* -------------------------------------------------------------------------- */
+
+/** 保存巡检单：业主信息、检查结果、附件、备注（POST /orderInspection/update） */
+export async function updateInspectionOrder(
+  data: DevOpsApi.InspectionOrderUpdatePayload,
+) {
+  return requestClient.post<DevOpsApi.WorkOrderRow>(
+    `${WORK_ORDER_DETAIL_URL}/orderInspection/update`,
+    data,
+  );
+}
+
+/** 审核巡检单（POST /orderInspection/audit，audit 取值 PASS / NOT_PASS） */
+export async function auditInspectionOrder(
+  data: DevOpsApi.InspectionOrderAuditPayload,
+) {
+  return requestClient.post<DevOpsApi.WorkOrderRow>(
+    `${WORK_ORDER_DETAIL_URL}/orderInspection/audit`,
+    data,
+  );
+}
+
+/** 审核组串维护单（POST /orderStringUphold/audit） */
+export async function auditStringUphold(data: {
+  audit: 'NOT_PASS' | 'PASS';
+  auditRemark?: string;
+  id: string;
+}) {
+  return requestClient.post<DevOpsApi.WorkOrderRow>(
+    `${WORK_ORDER_DETAIL_URL}/orderStringUphold/audit`,
+    data,
+  );
+}
+
+/** 新建巡检单（POST /orderInspection/create） */
+export async function createInspectionOrder(
+  data: DevOpsApi.InspectionOrderCreatePayload,
+) {
+  return requestClient.post<DevOpsApi.WorkOrderRow>(
+    `${WORK_ORDER_DETAIL_URL}/orderInspection/create`,
+    data,
+  );
+}
+
+/** 批量新建巡检单（POST /orderInspection/create/batch） */
+export async function createBatchInspectionOrder(
+  data: DevOpsApi.InspectionOrderCreatePayload,
+) {
+  return requestClient.post<DevOpsApi.WorkOrderRow>(
+    `${WORK_ORDER_DETAIL_URL}/orderInspection/create/batch`,
+    data,
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 巡检单相关字典（巡检类型 / 巡检项目 / 检查结果 / 屋顶结构）                 */
+/* -------------------------------------------------------------------------- */
+
+const DICT_URL = '/aofei-system/system/dict';
+
+/** 巡检类型树（order_inspection_item 的一级节点） */
+export async function getInspectionTypeTree() {
+  return requestClient.get<DevOpsApi.DictNode>(
+    `${DICT_URL}/getKeyTreeByLevel`,
+    {
+      params: {
+        code: 'order_inspection_item',
+        level: 2,
+        needChildren: true,
+        needValue: false,
+      },
+    },
+  );
+}
+
+/**
+ * 指定巡检类型下的巡检项目
+ * 电站巡检的项目在 children 里，其余类型在 valueList 里；
+ * 漏水 / 厂房拆装没有预置项目，由用户自定义检查范围。
+ */
+export async function getInspectionTypeItems(code: string) {
+  return requestClient.get<DevOpsApi.DictKey>(
+    `${DICT_URL}/getKeyTree/${encodeURIComponent(code)}`,
+  );
+}
+
+/** 检查结果字典（order_inspection_item_check_result：normal / exception） */
+export async function getInspectionCheckResultDict() {
+  return requestClient.get<DevOpsApi.DictKey>(
+    `${DICT_URL}/getKey/order_inspection_item_check_result`,
+  );
+}
+
+/** 屋顶结构字典（roof_structure） */
+export async function getRoofStructureDict() {
+  return requestClient.get<DevOpsApi.DictKey>(
+    `${DICT_URL}/getKey/roof_structure`,
   );
 }
 

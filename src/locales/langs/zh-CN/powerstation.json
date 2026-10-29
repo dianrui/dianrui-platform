@@ -85,7 +85,34 @@
     "deviceName": "设备名称",
     "deviceType": "设备类型",
     "station": "所属电站",
-    "online": "状态"
+    "online": "状态",
+    "steps": {
+      "selectStation": "选择电站",
+      "getInverter": "获取逆变器",
+      "createInverter": "生成逆变器"
+    },
+    "tips": {
+      "selectStation": "请勾选您要创建设备的电站",
+      "selectInverter": "请勾选您要创建的设备",
+      "fetchedCount": "已获取{number}个设备",
+      "createdCount": "已成功创建{number}个设备",
+      "selected": "已选择 {number} 项"
+    },
+    "columns": {
+      "siteno": "电站编号",
+      "stationName": "电站名称",
+      "capacity": "装机容量（kwp）",
+      "address": "详细地址",
+      "chargeperson": "联系人",
+      "phone": "联系方式",
+      "station": "所属电站",
+      "deviceName": "设备名称",
+      "esn": "设备SN号",
+      "ratedPower": "额定输出功率（w）"
+    },
+    "prev": "上一步",
+    "finish": "完成",
+    "cancelSelection": "取消选择"
   },
   "menu": {
     "title": "设备列表"

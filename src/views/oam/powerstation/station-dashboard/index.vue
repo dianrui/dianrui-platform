@@ -1,10 +1,10 @@
 <script lang="ts" setup>
 import type { DashboardApi } from '#/api/oam/powerstation/dashboard';
-import type { MonitorApi } from '#/api/oam/powerstation/monitor';
 
 import type { EchartsUIType } from '@vben/plugins/echarts';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 
 import { Page, useVbenModal } from '@vben/common-ui';
 import { IconifyIcon, Pin, Plus, RotateCw } from '@vben/icons';
@@ -19,10 +19,12 @@ import {
   Menu,
   MenuItem,
   message,
-  Select,
+  Modal,
+  Spin,
   Table,
   TabPane,
   Tabs,
+  Textarea,
   Tree,
 } from 'ant-design-vue';
 
@@ -39,12 +41,20 @@ import {
   syncStationHistoryData,
   updateCleanLog,
 } from '#/api/oam/powerstation/dashboard';
-import { getMonitorDevicesByStation } from '#/api/oam/powerstation/monitor';
+import {
+  deleteStation,
+  getAbnormalTypes,
+  getSiteExceptionFactors,
+  saveSiteExceptionFactors,
+  syncStationDeviceSn,
+} from '#/api/oam/powerstation/station';
 import { $t } from '#/locales';
 
 import AofeiIcon from './components/aofei-icon.vue';
 
 defineOptions({ name: 'PowerStationDashboard' });
+
+const router = useRouter();
 
 const DM = 'powerstation.dashboard';
 const DEFAULT_STATION_UUID = 'ps-0006';
@@ -66,14 +76,12 @@ const cleanPageSize = 5;
 const powerTab = ref('station');
 const powerRange = ref<'day' | 'month'>('day');
 const cleanTab = ref('start');
-const inverterOptions = ref<Array<{ label: string; value: string }>>([]);
-const inverterSn = ref<string[]>([]);
 
 const historyPeriod = ref<'all' | 'month' | 'year'>('month');
-const historyMonth = ref('2026-10');
+const historyMonth = ref(today().slice(0, 7));
 const historyRows = ref<DashboardApi.HistoryRow[]>([]);
 const powerDate = ref(today());
-const powerMonth = ref('2026-10');
+const powerMonth = ref(today().slice(0, 7));
 
 const powerChartRef = ref<EchartsUIType>();
 const historyChartRef = ref<EchartsUIType>();
@@ -106,7 +114,8 @@ const stationTree = computed<StationTreeNode[]>(() => {
   const provinces = new Map<string, StationTreeNode>();
   for (const item of stations.value) {
     const province = item.province || '其他';
-    const city = CITY_BY_STATION[item.name] ?? '其他';
+    // 原站按「省-市」分组（provincecitydistrict），兼容旧数据的硬编码映射
+    const city = item.city || CITY_BY_STATION[item.name] || '其他';
     if (!provinces.has(province)) {
       provinces.set(province, {
         children: [],
@@ -128,7 +137,14 @@ const stationTree = computed<StationTreeNode[]>(() => {
       title: stationLabel(item.name),
     });
   }
-  return [...provinces.values()];
+  // 省、市按拼音排序，和原站一致
+  const sorted = [...provinces.values()].sort((a, b) =>
+    a.title.localeCompare(b.title, 'zh-CN'),
+  );
+  for (const province of sorted) {
+    province.children?.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+  }
+  return sorted;
 });
 
 function stationLabel(name: string) {
@@ -192,6 +208,214 @@ function handleRefreshStations() {
   message.success('刷新成功');
 }
 
+/** 电站写操作需要数字 id，详情未就绪时按 uuid 现取一次 */
+async function resolveStationId() {
+  if (station.value?.uuid === selectedUuid.value && station.value.id) {
+    return station.value.id;
+  }
+  if (!selectedUuid.value) {
+    return '';
+  }
+  const detail = await getStationByUuid(selectedUuid.value);
+  if (detail) {
+    station.value = detail;
+    return detail.id;
+  }
+  return '';
+}
+
+/** 操作 · 详情（源站跳转编辑页并带 look 模式，只读） */
+async function handleViewStation() {
+  const id = await resolveStationId();
+  if (!id) {
+    message.warning('电站信息加载中，请稍后再试');
+    return;
+  }
+  router.push({
+    path: `/PowerStation/powerStation/edit/${id}`,
+    query: { mode: 'look' },
+  });
+}
+
+/** 操作 · 编辑 */
+async function handleEditStation() {
+  const id = await resolveStationId();
+  if (!id) {
+    message.warning('电站信息加载中，请稍后再试');
+    return;
+  }
+  router.push(`/PowerStation/powerStation/edit/${id}`);
+}
+
+/** 操作 · 同步设备名称与SN号（源站 huawei_device/syncDeviceSn） */
+async function handleSyncDeviceSn() {
+  if (!selectedUuid.value) {
+    return;
+  }
+  const name = selectedStationName.value;
+  Modal.confirm({
+    cancelText: '取消',
+    content: `确定同步【${name}】的设备名称与SN号吗？`,
+    okText: '确定',
+    title: '提示',
+    async onOk() {
+      try {
+        const res = await syncStationDeviceSn({ siteUuid: selectedUuid.value });
+        if (res?.code === 200 && res?.msg === 'ok') {
+          message.success('同步成功');
+        } else {
+          message.error(res?.msg || '同步失败');
+        }
+      } catch {
+        message.error('同步失败');
+      }
+    },
+  });
+}
+
+/** 操作 · 删除电站，成功后刷新左侧电站树并选中相邻电站 */
+async function handleDeleteStation() {
+  const id = await resolveStationId();
+  if (!id) {
+    message.warning('电站信息加载中，请稍后再试');
+    return;
+  }
+  const name = selectedStationName.value;
+  Modal.confirm({
+    cancelText: '取消',
+    content: `确定删除电站「${name}」吗？删除后不可恢复。`,
+    okText: '删除',
+    okType: 'danger',
+    title: '提示',
+    async onOk() {
+      try {
+        const res = await deleteStation(id);
+        if (res?.code !== 200) {
+          message.error(res?.msg || '删除失败');
+          return;
+        }
+        message.success('删除成功');
+        await reloadStations();
+      } catch {
+        message.error('删除失败');
+      }
+    },
+  });
+}
+
+/* ------------------------------------------------------------ 情况说明 */
+
+const exceptionOpen = ref(false);
+const exceptionLoading = ref(false);
+const exceptionSaving = ref(false);
+const exceptionTypes = ref<Array<{ code: string; desc: string }>>([]);
+const exceptionRemarks = reactive<Record<string, string>>({});
+
+const exceptionRows = computed(() =>
+  exceptionTypes.value.map((type) => ({
+    ...type,
+    remark: exceptionRemarks[type.code] ?? '',
+  })),
+);
+
+function resetExceptionRemarks() {
+  for (const key of Object.keys(exceptionRemarks)) {
+    delete exceptionRemarks[key];
+  }
+}
+
+/** 操作 · 情况说明：类型取自 abnormal_type 字典，内容取 siteExceptionFactor/list */
+async function handleOpenException() {
+  if (!selectedUuid.value) {
+    return;
+  }
+  exceptionOpen.value = true;
+  exceptionLoading.value = true;
+  resetExceptionRemarks();
+  try {
+    const [types, factors] = await Promise.all([
+      getAbnormalTypes(),
+      getSiteExceptionFactors(selectedUuid.value),
+    ]);
+    exceptionTypes.value =
+      types.length > 0
+        ? types.map((item) => ({ code: item.code, desc: item.desc }))
+        : [
+            { code: 'POLLUTION', desc: '污染' },
+            { code: 'FAULT', desc: '故障' },
+            { code: 'CONFLICT', desc: '纠纷' },
+          ];
+    for (const item of factors ?? []) {
+      exceptionRemarks[item.exceptionFactor] = item.remark ?? '';
+    }
+  } catch {
+    message.error('加载情况说明失败');
+  } finally {
+    exceptionLoading.value = false;
+  }
+}
+
+/** 一键清除：只清空输入框，保存后即为空说明 */
+function handleClearExceptions() {
+  for (const type of exceptionTypes.value) {
+    exceptionRemarks[type.code] = '';
+  }
+}
+
+async function handleSaveException() {
+  if (!selectedUuid.value) {
+    return;
+  }
+  // 与原站一致：只提交有内容的行
+  const items = exceptionTypes.value
+    .map((type) => ({
+      exceptionFactor: type.code,
+      exceptionFactorDesc: type.desc,
+      remark: (exceptionRemarks[type.code] ?? '').trim(),
+      siteUuid: selectedUuid.value,
+    }))
+    .filter((item) => item.remark);
+  exceptionSaving.value = true;
+  try {
+    const res = await saveSiteExceptionFactors({
+      items,
+      siteUuid: selectedUuid.value,
+    });
+    if (res?.code !== 200) {
+      message.error(res?.msg || '保存失败');
+      return;
+    }
+    message.success('保存成功');
+    exceptionOpen.value = false;
+  } catch {
+    message.error('保存失败');
+  } finally {
+    exceptionSaving.value = false;
+  }
+}
+
+/** 重新拉取电站列表，保持当前选中项；选中项已删除时回退到第一座 */
+async function reloadStations() {
+  const list = (await getMonitorStationList()) ?? [];
+  stations.value = list;
+  if (list.length === 0) {
+    selectedUuid.value = '';
+    treeSelectedKeys.value = [];
+    return;
+  }
+  const next =
+    list.find((item) => item.uuid === selectedUuid.value) ?? list[0];
+  if (!next) {
+    return;
+  }
+  treeSelectedKeys.value = [`station:${next.uuid}`];
+  if (next.uuid === selectedUuid.value) {
+    await loadAll();
+  } else {
+    selectedUuid.value = next.uuid;
+  }
+}
+
 const selectedMeta = computed(
   () => stations.value.find((s) => s.uuid === selectedUuid.value) ?? null,
 );
@@ -223,6 +447,18 @@ function forecastLabel(day: DashboardApi.ForecastDay, index: number) {
   if (index === 1) return '明天';
   return day.weekday || String(day.date ?? '').slice(5);
 }
+
+/** 天气文案去掉「（白天）」「(夜间)」等括号后缀 */
+function weatherText(weather?: string) {
+  return String(weather ?? '')
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .trim();
+}
+
+/** 当前天气文案（已去掉括号后缀） */
+const currentWeatherText = computed(
+  () => weatherText(currentWeather.value?.weather) || '多云',
+);
 
 const kpiList = computed(() => [
   {
@@ -307,23 +543,28 @@ const historyStats = computed(() => {
 const cleanColumns = computed(() => [
   { dataIndex: 'startTime', title: $t(`${DM}.startTime`) },
   { dataIndex: 'endTime', title: $t(`${DM}.endTime`) },
+  { align: 'center' as const, dataIndex: 'operation', title: '', width: 40 },
 ]);
 
+/** 本地时区的今天（yyyy-MM-dd）；toISOString 是 UTC，凌晨 0-8 点会算成前一天 */
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-function weatherIcon(weather: string) {
-  if (weather.includes('雨')) {
+function weatherIcon(weather?: string) {
+  const text = String(weather ?? '');
+  if (text.includes('雨')) {
     return 'lucide:cloud-rain';
   }
-  if (weather.includes('雪')) {
+  if (text.includes('雪')) {
     return 'lucide:snowflake';
   }
-  if (weather.includes('阴')) {
+  if (text.includes('阴')) {
     return 'lucide:cloud';
   }
-  if (weather.includes('云')) {
+  if (text.includes('云')) {
     return 'lucide:cloud-sun';
   }
   return 'lucide:sun';
@@ -368,7 +609,18 @@ async function loadForecast() {
   if (!selectedUuid.value) {
     return;
   }
-  forecast.value = (await getForecast({ siteUuid: selectedUuid.value })) ?? [];
+  // 原站预报接口按经纬度查询，坐标取自电站列表
+  const target = stations.value.find((item) => item.uuid === selectedUuid.value);
+  if (!target?.latitude || !target?.longitude) {
+    forecast.value = [];
+    return;
+  }
+  forecast.value =
+    (await getForecast({
+      day: 7,
+      lat: target.latitude,
+      lng: target.longitude,
+    })) ?? [];
 }
 
 async function loadCleanLogs() {
@@ -384,17 +636,6 @@ async function loadCleanLogs() {
   cleanTotal.value = body?.total ?? 0;
 }
 
-async function loadInverters() {
-  if (!selectedUuid.value) {
-    return;
-  }
-  const devices = (await getMonitorDevicesByStation(selectedUuid.value)) ?? [];
-  inverterOptions.value = devices
-    .filter((d: MonitorApi.MonitorDevice) => d.deviceType === 'inverter')
-    .map((d: MonitorApi.MonitorDevice) => ({ label: d.name, value: d.sn }));
-  inverterSn.value = inverterOptions.value.map((item) => item.value);
-}
-
 async function loadPowerChart() {
   if (!selectedUuid.value) {
     return;
@@ -403,20 +644,16 @@ async function loadPowerChart() {
   const month = powerMonth.value || day.slice(0, 7);
   const startTime = powerRange.value === 'day' ? day : `${month}-01`;
   const endTime = powerRange.value === 'day' ? day : `${month}-31`;
-  const params = {
-    endTime,
-    powerStationUuid: selectedUuid.value,
-    startTime,
-    timeType: powerRange.value,
-  };
-  const list =
-    powerTab.value === 'station'
-      ? await getGeneratedPowerOfStation(params)
-      : undefined;
 
   if (powerTab.value === 'station') {
+    const list = await getGeneratedPowerOfStation({
+      endTime,
+      powerStationUuid: selectedUuid.value,
+      startTime,
+      timeType: powerRange.value,
+    });
     renderPowerChart({
-      grid: { bottom: 30, containLabel: true, left: 10, right: 20, top: 30 },
+      grid: { bottom: 30, containLabel: true, left: 30, right: 30, top: 30 },
       series: [
         {
           areaStyle: { opacity: 0.12 },
@@ -433,17 +670,15 @@ async function loadPowerChart() {
     return;
   }
 
-  const selected = inverterSn.value;
-  if (selected.length === 0) {
+  // 逆变器视图：接口一次返回该电站下全部逆变器的曲线，无需再按 SN 逐台查询
+  const seriesList = await getGeneratedPowerOfInverter({
+    powerStationUuid: selectedUuid.value,
+    time: startTime,
+  });
+  if (seriesList.length === 0) {
     renderPowerChart({ series: [], xAxis: { data: [], type: 'category' } });
     return;
   }
-  const results = await Promise.all(
-    selected.map((sn) =>
-      getGeneratedPowerOfInverter({ ...params, inverterSn: sn }),
-    ),
-  );
-  const labels = results[0]?.map((p) => p.time) ?? [];
   const palette = [
     '#1677ff',
     '#13c2c2',
@@ -455,27 +690,41 @@ async function loadPowerChart() {
     '#2f54eb',
     '#a0d911',
     '#fa541c',
+    '#08979c',
+    '#7cb305',
+    '#d48806',
+    '#c41d7f',
+    '#531dab',
+    '#096dd9',
+    '#389e0d',
+    '#d46b08',
+    '#ad2102',
+    '#237804',
   ];
-  const labelOf = (sn: string) =>
-    inverterOptions.value.find((item) => item.value === sn)?.label ?? sn;
+  // 时间轴取第一条有数据的曲线，避免某台逆变器无数据时 x 轴为空
+  const axisSeries =
+    seriesList.find((item) => (item.plist ?? []).length > 0) ?? seriesList[0];
   renderPowerChart({
-    grid: { bottom: 30, containLabel: true, left: 10, right: 20, top: 46 },
+    grid: { bottom: 30, containLabel: true, left: 30, right: 30, top: 46 },
     legend: {
-      data: selected.map(labelOf),
+      data: seriesList.map((item) => item.inverterName),
       top: 4,
       type: 'scroll',
     },
-    series: selected.map((sn, index) => ({
-      data: (results[index] ?? []).map((p) => p.actualPower),
+    series: seriesList.map((item, index) => ({
+      data: (item.plist ?? []).map((p) => p.actualPower),
       itemStyle: { color: palette[index % palette.length] },
       lineStyle: { width: 2 },
-      name: labelOf(sn),
+      name: item.inverterName,
       showSymbol: false,
       smooth: true,
       type: 'line',
     })),
     tooltip: { trigger: 'axis' },
-    xAxis: { data: labels, type: 'category' },
+    xAxis: {
+      data: (axisSeries?.plist ?? []).map((p) => p.time),
+      type: 'category',
+    },
     yAxis: { name: 'kW', type: 'value' },
   });
 }
@@ -484,20 +733,24 @@ async function loadHistoryChart() {
   if (!selectedUuid.value) {
     return;
   }
-  const type = historyPeriod.value === 'year' ? 'month' : 'day';
-  let list =
+  // 原站契约：月视图 dateTime=YYYY-MM、年/全部视图 dateTime=YYYY，
+  // granularity 与页签一致（month | year | all）
+  const period = historyPeriod.value;
+  const dateTime =
+    period === 'month' ? historyMonth.value : historyMonth.value.slice(0, 4);
+
+  const rows =
     (await getPowerGenerationHistory({
+      dateTime,
+      granularity: period,
       powerStationUuid: selectedUuid.value,
-      type,
     })) ?? [];
-  if (historyPeriod.value === 'month') {
-    const monthKey = historyMonth.value.slice(5);
-    list = list.filter(
-      (row) =>
-        String(row.date).startsWith(historyMonth.value) ||
-        String(row.date).startsWith(monthKey),
-    );
-  }
+
+  // month 视图的 date 只有「日」，补成 YYYY-MM-DD 便于展示
+  const list = rows.map((row) => ({
+    ...row,
+    date: period === 'month' ? `${dateTime}-${row.date}` : row.date,
+  }));
   historyRows.value = list;
 
   const labels = list.map((r) => r.date);
@@ -527,10 +780,11 @@ async function loadHistoryChart() {
     tooltip: { trigger: 'axis' },
     xAxis: {
       axisLabel: {
-        formatter: (value: string) =>
-          historyPeriod.value === 'all'
-            ? String(value).slice(5)
-            : String(value).slice(-2),
+        formatter: (value: string) => {
+          if (period === 'month') return String(value).slice(-2);
+          if (period === 'year') return `${Number(value)}月`;
+          return String(value);
+        },
       },
       data: labels,
       type: 'category',
@@ -547,7 +801,6 @@ async function loadAll() {
     loadEnergy(),
     loadForecast(),
     loadCleanLogs(),
-    loadInverters(),
   ]);
   await Promise.all([loadPowerChart(), loadHistoryChart()]);
 }
@@ -574,8 +827,8 @@ const [CleanModal, cleanModalApi] = useVbenModal({
   title: $t(`${DM}.cleaningSetting`),
 });
 
-function handleEditClean(row?: DashboardApi.CleanLogRow) {
-  cleanModalRow.value = row ?? null;
+function handleEditClean(row?: Record<string, any>) {
+  cleanModalRow.value = (row ?? null) as DashboardApi.CleanLogRow | null;
   cleanModalValues.value = {
     endTime: row?.endTime ?? '',
     startTime: row?.startTime ?? '',
@@ -608,7 +861,17 @@ function handleSync() {
   syncModalApi.open();
 }
 
-watch(selectedUuid, () => {
+watch(selectedUuid, (uuid) => {
+  if (!uuid) {
+    station.value = null;
+    dayStat.value = null;
+    energy.value = null;
+    forecast.value = [];
+    cleanRows.value = [];
+    cleanTotal.value = 0;
+    historyRows.value = [];
+    return;
+  }
   loadAll();
 });
 
@@ -622,12 +885,6 @@ watch(powerRange, () => {
 
 watch([powerDate, powerMonth], () => {
   loadPowerChart();
-});
-
-watch(inverterSn, () => {
-  if (powerTab.value === 'inverter') {
-    loadPowerChart();
-  }
 });
 
 watch(historyPeriod, () => {
@@ -712,11 +969,23 @@ onMounted(async () => {
                 <Button class="operation-btn" size="small">操作</Button>
                 <template #overlay>
                   <Menu>
-                    <MenuItem key="sync" @click="handleSync">
+                    <MenuItem key="detail" @click="handleViewStation">
+                      详情
+                    </MenuItem>
+                    <MenuItem key="edit" @click="handleEditStation">
+                      编辑
+                    </MenuItem>
+                    <MenuItem key="exception" @click="handleOpenException">
+                      情况说明
+                    </MenuItem>
+                    <MenuItem key="sync-device" @click="handleSyncDeviceSn">
+                      同步设备名称与SN号
+                    </MenuItem>
+                    <MenuItem key="sync-history" @click="handleSync">
                       同步逆变器历史数据
                     </MenuItem>
-                    <MenuItem key="clean" @click="handleEditClean()">
-                      清洗时间配置
+                    <MenuItem key="delete" danger @click="handleDeleteStation">
+                      删除
                     </MenuItem>
                   </Menu>
                 </template>
@@ -735,10 +1004,10 @@ onMounted(async () => {
             <span class="weather-hero__date">{{ weatherDate }}</span>
             <IconifyIcon
               class="weather-hero__icon"
-              :icon="weatherIcon(currentWeather?.weather || '多云')"
+              :icon="weatherIcon(currentWeatherText)"
             />
             <span class="weather-hero__text">
-              {{ currentWeather?.weather || '多云' }}
+              {{ currentWeatherText }}
             </span>
             <span class="weather-hero__temp">{{ weatherTemp }}</span>
           </div>
@@ -818,11 +1087,10 @@ onMounted(async () => {
                   </span>
                   <IconifyIcon
                     class="forecast-day__icon"
-                    :icon="weatherIcon(day.weather)"
+                    :icon="weatherIcon(weatherText(day.weather) || '多云')"
                   />
-                  <span class="forecast-day__weather">{{ day.weather }}</span>
-                  <span class="forecast-day__temp">
-                    {{ day.low }}~{{ day.high }}℃
+                  <span class="forecast-day__weather">
+                    {{ weatherText(day.weather) }}
                   </span>
                 </div>
               </div>
@@ -863,7 +1131,20 @@ onMounted(async () => {
                 :scroll="{ y: 96 }"
                 row-key="id"
                 size="small"
-              />
+              >
+                <template #bodyCell="{ column, record }">
+                  <template v-if="column.dataIndex === 'operation'">
+                    <Button
+                      size="small"
+                      title="清洗时间配置"
+                      type="text"
+                      @click="handleEditClean(record)"
+                    >
+                      <IconifyIcon icon="lucide:settings" />
+                    </Button>
+                  </template>
+                </template>
+              </Table>
             </Card>
           </div>
         </div>
@@ -921,16 +1202,6 @@ onMounted(async () => {
               <TabPane key="station" tab="电站" />
               <TabPane key="inverter" tab="逆变器" />
             </Tabs>
-            <Select
-              v-if="powerTab === 'inverter'"
-              v-model:value="inverterSn"
-              allow-clear
-              :max-tag-count="2"
-              mode="multiple"
-              :options="inverterOptions"
-              class="inverter-select"
-              placeholder="请选择逆变器"
-            />
           </div>
           <EchartsUI ref="powerChartRef" height="300px" />
         </Card>
@@ -993,6 +1264,48 @@ onMounted(async () => {
         </div>
       </div>
     </SyncModal>
+
+    <Modal
+      v-model:open="exceptionOpen"
+      :confirm-loading="exceptionSaving"
+      :width="820"
+      cancel-text="取消"
+      ok-text="确定"
+      title="情况说明"
+      @ok="handleSaveException"
+    >
+      <Spin :spinning="exceptionLoading">
+        <div class="exception-table">
+          <div class="exception-head">
+            <span class="exception-type">问题类型</span>
+            <span class="exception-desc">
+              说明
+              <Button
+                class="exception-clear"
+                type="link"
+                @click="handleClearExceptions"
+              >
+                一键清除
+              </Button>
+            </span>
+          </div>
+          <div
+            v-for="row in exceptionRows"
+            :key="row.code"
+            class="exception-row"
+          >
+            <span class="exception-type">{{ row.desc }}</span>
+            <span class="exception-desc">
+              <Textarea
+                v-model:value="exceptionRemarks[row.code]"
+                :rows="3"
+                placeholder="请输入"
+              />
+            </span>
+          </div>
+        </div>
+      </Spin>
+    </Modal>
   </Page>
 </template>
 
@@ -1420,11 +1733,6 @@ onMounted(async () => {
   color: #8c8c8c;
 }
 
-.forecast-day__temp {
-  font-size: 11px;
-  color: #595959;
-}
-
 .clean-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1515,8 +1823,53 @@ onMounted(async () => {
   width: 130px;
 }
 
-.inverter-select {
-  width: 300px;
+.exception-table {
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+}
+
+.exception-head,
+.exception-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+
+.exception-head {
+  align-items: center;
+  color: hsl(var(--foreground));
+  background: linear-gradient(90deg, #dbeafe 0%, #eff6ff 100%);
+}
+
+.exception-row + .exception-row {
+  border-top: 1px solid hsl(var(--border));
+}
+
+.exception-head .exception-desc {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-weight: 500;
+}
+
+.exception-type {
+  padding: 12px;
+  font-size: 14px;
+  text-align: center;
+}
+
+.exception-desc {
+  min-width: 0;
+  padding: 12px 16px;
+}
+
+.exception-clear {
+  height: auto;
+  padding: 0 4px;
+}
+
+.exception-table :deep(.ant-input) {
+  resize: vertical;
 }
 
 @media (max-width: 1200px) {

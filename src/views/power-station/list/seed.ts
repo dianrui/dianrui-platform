@@ -48,6 +48,8 @@ export interface PowerStation {
   stationType: '' | StationType;
   /** 并网点电压，如 380V、10kV，未设置时为空字符串 */
   voltage: string;
+  /** 原站电站唯一标识（UUID），同步设备等接口需要 */
+  uuid: string;
 }
 
 type StationSeedRow = [
@@ -271,6 +273,7 @@ export const powerStations: PowerStation[] = STATION_SEED.map((row, index) => ({
   siteno: row[1],
   stationType: row[14],
   voltage: row[8],
+  uuid: '',
 }));
 
 export interface StationPageParams {

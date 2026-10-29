@@ -1,39 +1,68 @@
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue';
-import dayjs from 'dayjs';
-import { useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
 
 import { Button, Empty, message } from 'ant-design-vue';
+import dayjs from 'dayjs';
+import { useRoute, useRouter } from 'vue-router';
 
+import type { Bill } from './api';
+
+import { buildBillDetailRecord, loadOrganizations, saveBillPdf } from './api';
 import BillDocument from './bill-document.vue';
+import { findEnergyRecord } from './billing-lookup';
 import { downloadElementAsPdf, safeFilename } from './energy-pdf';
 
 defineOptions({ name: 'ChargeBillingDetail' });
 
 const router = useRouter();
-const bill = ref<any>(null);
+const route = useRoute();
+const bill = ref<Bill | null>(null);
 const documentRef = ref<HTMLElement>();
 const downloading = ref(false);
+const loading = ref(true);
 
-onMounted(() => {
+function readFallback() {
   try {
     const raw = sessionStorage.getItem('bill-detail-record');
-    bill.value = raw ? JSON.parse(raw) : null;
+    const parsed = raw ? JSON.parse(raw) : null;
+    const id = String(route.params.id ?? '');
+    if (!parsed) return null;
+    return String(parsed.id) === id ? parsed : null;
   } catch {
-    bill.value = null;
+    return null;
+  }
+}
+
+onMounted(async () => {
+  const id = String(route.params.id ?? '');
+  const fallback = readFallback();
+  try {
+    const [organizations] = await Promise.all([
+      loadOrganizations().catch(() => []),
+    ]);
+    bill.value = await buildBillDetailRecord(
+      id,
+      fallback,
+      organizations[0]?.label ?? '',
+    );
+  } catch {
+    bill.value = fallback;
+  } finally {
+    loading.value = false;
   }
 });
 
 function formatPeriod(value: string) {
+  if (!value) return '-';
   const start = dayjs(`${value}-01`);
   return `${start.format('YYYY-MM-DD')} 至 ${start.endOf('month').format('YYYY-MM-DD')}`;
 }
 
 function generatedAtText() {
-  if (bill.value?.generatedAt) {
-    return bill.value.generatedAt;
+  if (bill.value?.createTime) {
+    return bill.value.createTime;
   }
   return bill.value?.month
     ? dayjs(`${bill.value.month}-01`).add(1, 'month').format('YYYY-MM-DD 10:00')
@@ -45,53 +74,52 @@ function openEnergy() {
   if (!current) {
     return;
   }
+  if (current.energyId) {
+    router.push({
+      name: 'ChargeEnergyDetail',
+      params: { id: current.energyId },
+    });
+    return;
+  }
   let energy: any;
   try {
     const stored = JSON.parse(
       sessionStorage.getItem('charge-energy-records') || '[]',
     );
-    energy = stored.find(
-      (item: any) =>
-        item.station === current.station && item.monthValue === current.month,
-    );
+    energy = findEnergyRecord(stored, current.station, current.month);
   } catch {
     energy = undefined;
   }
-  if (!energy) {
-    energy = {
-      alarm: '正常',
-      checkedAt: current.confirmTime || '',
-      checker: current.confirmer || '',
-      generatedAt: current.generatedAt || current.confirmTime || '',
-      id: `energy-${current.month}-${current.station}`,
-      inverterGeneration: Number(current.total || 0),
-      monthValue: current.month,
-      onGrid: Number(current.flat || 0),
-      organization: current.organization,
-      selfUse: Number(current.peak || 0),
-      station: current.station,
-      status: current.status === '已确认' ? '核对无误' : '等待核对',
-    };
+  if (!energy?.id) {
+    message.info('该账单尚未关联用电量确认单');
+    return;
   }
   sessionStorage.setItem('energy-detail-record', JSON.stringify(energy));
   router.push({ name: 'ChargeEnergyDetail', params: { id: energy.id } });
 }
 
 async function downloadPdf() {
-  if (!bill.value || !documentRef.value || downloading.value) {
+  if (!bill.value || downloading.value) {
     return;
   }
   downloading.value = true;
+  const filename = safeFilename(
+    `${bill.value.station}-${bill.value.month}-节能电费账单.pdf`,
+  );
   try {
-    await downloadElementAsPdf(
-      documentRef.value,
-      safeFilename(
-        `${bill.value.station}-${bill.value.month}-节能电费账单.pdf`,
-      ),
-    );
+    await saveBillPdf(bill.value.id, filename);
     message.success('PDF 已开始下载');
   } catch {
-    message.error('PDF 下载失败');
+    if (!documentRef.value) {
+      message.error('PDF 下载失败');
+      return;
+    }
+    try {
+      await downloadElementAsPdf(documentRef.value, filename);
+      message.success('PDF 已开始下载');
+    } catch {
+      message.error('PDF 下载失败');
+    }
   } finally {
     downloading.value = false;
   }
@@ -113,20 +141,22 @@ async function downloadPdf() {
         </Button>
       </div>
 
-      <div v-if="bill" class="bill-detail-meta">
-        <div><span>生成时间：</span>{{ generatedAtText() }}</div>
-        <div><span>统计时段：</span>{{ formatPeriod(bill.month) }}</div>
-        <div><span>核对人：</span>{{ bill.confirmer || '-' }}</div>
-        <div><span>核对时间：</span>{{ bill.confirmTime || '-' }}</div>
-        <div class="bill-energy-link">
-          <span>用电量确认单：</span>
-          <a @click="openEnergy">{{ bill.station }}用电量确认单</a>
+      <template v-if="bill">
+        <div class="bill-detail-meta">
+          <div><span>生成时间：</span>{{ generatedAtText() }}</div>
+          <div><span>统计时段：</span>{{ formatPeriod(bill.month) }}</div>
+          <div><span>核对人：</span>{{ bill.confirmer || '-' }}</div>
+          <div><span>核对时间：</span>{{ bill.confirmTime || '-' }}</div>
+          <div class="bill-energy-link">
+            <span>用电量确认单：</span>
+            <a @click="openEnergy">{{ bill.station }}用电量确认单</a>
+          </div>
         </div>
-      </div>
-      <div v-if="bill" ref="documentRef" class="bill-detail-document">
-        <BillDocument :bill="bill" />
-      </div>
-      <Empty v-else description="未找到电费账单" />
+        <div ref="documentRef" class="bill-detail-document">
+          <BillDocument :bill="bill" />
+        </div>
+      </template>
+      <Empty v-else-if="!loading" description="未找到电费账单" />
     </div>
   </Page>
 </template>
@@ -182,4 +212,5 @@ async function downloadPdf() {
 .bill-energy-link a {
   color: #1677ff;
   cursor: pointer;
-}</style>
+}
+</style>

@@ -6,6 +6,7 @@ import { requestClient } from '#/api/request';
 
 const BASE = '/aofei-power-station/PowerStation/device_management';
 const STRING_BASE = '/aofei-power-station/PowerStation/string_management';
+const STRING_DETAIL_BASE = '/aofei-power-station/PowerStation/StringDetail';
 
 export namespace DeviceApi {
   /** 设备类型（dynamictype） */
@@ -123,6 +124,78 @@ export namespace DeviceApi {
     remark?: string;
     sn?: string;
     stringCapacity?: number;
+  }
+
+  /** 组串信息页 / StringDetail/getDeviceList 行 */
+  export interface StringDeviceRow {
+    deviceName: string;
+    siteName: string;
+    sn: string;
+    usageStatus?: string;
+    uuid: string;
+  }
+
+  /** 组串信息页设备分页响应 */
+  export interface StringDevicePage {
+    code: number;
+    data: StringDeviceRow[];
+    msg: string;
+    success: boolean;
+    total: number;
+  }
+
+  /** StringDetail 组串明细行 */
+  export interface StringDetailItem {
+    cellQuantity?: null | string;
+    coefficient?: null | number | string;
+    deviceName?: string;
+    fillFactor?: null | string;
+    gridConnectionDate?: null | string;
+    groupStringOrientation?: null | string;
+    id: string;
+    id2?: null | string;
+    maxModulePower?: null | number | string;
+    maxPowerTemperatureCoefficient?: null | string;
+    maxWorkTemperature?: null | string;
+    minWorkTemperature?: null | string;
+    moduleDegradationRateFromSecondYear?: null | string;
+    moduleDegradationRateInFirstYear?: null | string;
+    moduleManufacturer?: null | string;
+    moduleModel?: null | string;
+    moduleOpenCircuitVoltage?: null | number | string;
+    moduleQuantity?: null | number | string;
+    moduleShortCircuitCurrent?: null | number | string;
+    moduleType?: null | string;
+    nominalModuleEfficiency?: null | string;
+    northSouthSlope?: null | string;
+    openCircuitVoltageTemperatureCoefficient?: null | string;
+    optimalModuleOperatingCurrent?: null | number | string;
+    optimalModuleOperatingVoltage?: null | number | string;
+    pvIndex: string;
+    pvType?: null | string;
+    remark?: null | string;
+    shortCircuitCurrentTemperatureCoefficient?: null | string;
+    siteName?: string;
+    sn: string;
+    stringCapacity?: null | number | string;
+    [key: string]: any;
+  }
+
+  /** 疑似配置异常组串行 */
+  export interface ConfigErrorItem extends StringDetailItem {
+    chargeperson?: string;
+    dcCurrent?: null | number | string;
+    moduleType?: null | string;
+    siteUuid?: string;
+  }
+
+  /** 疑似配置异常组串分页响应（原站 total 与 data.length 一致） */
+  export interface ConfigErrorPage {
+    code: number;
+    data: ConfigErrorItem[];
+    msg: string;
+    success: boolean;
+    total: number | null;
   }
 
   /** 字典项 */
@@ -245,9 +318,168 @@ export async function getDeviceByIot(id: string) {
   );
 }
 
-/** 电站选项列表 */
+/** 电站选项列表（原站无 /powerstation_management/list，改用电站分页接口取全量） */
 export async function getPowerstationList() {
+  const body = await requestClient.get<{ data: any[] }>(
+    '/aofei-power-station/PowerStation/power_station/page',
+    { params: { current: 1, pageSize: 500 }, responseReturn: 'body' },
+  );
+  return (body?.data ?? []).map((row: any) => ({
+    latitude: row.latitude,
+    longitude: row.longitude,
+    name: row.name,
+    province: row.provincecitydistrict,
+    uuid: row.uuid,
+  }));
+}
+
+/** 电站区域树节点（getAreaTreePowerStationList） */
+export interface StationAreaNode {
+  children?: null | StationAreaNode[];
+  id: string;
+  parentuuid: string;
+  path: string;
+  pathDesc: string;
+  /** 节点名称：省份级为省份名，电站级为电站全名 */
+  regionname: string;
+  uuid: string;
+}
+
+/** 电站区域树（原站新建巡检单选择电站的接口，电站节点带省份 regionId） */
+export async function getStationAreaTree() {
+  return requestClient.get<StationAreaNode[]>(
+    '/aofei-power-station/PowerStation/power_station/getAreaTreePowerStationList',
+    { params: { areaLevel: 1, stringHealthBatchId: '' } },
+  );
+}
+
+/**
+ * 扁平化电站区域树，只保留电站节点：
+ * uuid = 电站 uuid，regionId = 省份 uuid（parentuuid），用于新建巡检单。
+ */
+export async function getStationAreaList() {
+  const tree = (await getStationAreaTree()) ?? [];
+  const list: Array<{
+    name: string;
+    province: string;
+    regionId: string;
+    uuid: string;
+  }> = [];
+  for (const province of tree) {
+    for (const station of province.children ?? []) {
+      list.push({
+        name: station.regionname,
+        province: province.regionname,
+        regionId: station.parentuuid,
+        uuid: station.uuid,
+      });
+    }
+  }
+  return list;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 组串信息（与原站 /PowerStation/string 保持一致）                            */
+/* -------------------------------------------------------------------------- */
+
+/** 组串信息页设备分页（原站 StringDetail/getDeviceList） */
+export async function getStringDevicePage(params: {
+  current: number;
+  pageSize: number;
+  sn?: string;
+  uuid?: string;
+}) {
+  return requestClient.get<DeviceApi.StringDevicePage>(
+    `${STRING_DETAIL_BASE}/getDeviceList`,
+    { params, responseReturn: 'body' },
+  );
+}
+
+/** 单个逆变器的组串明细（原站 StringDetail/v2/getStringDetailList） */
+export async function getStringDetailList(sn: string) {
+  return requestClient.get<DeviceApi.StringDetailItem[]>(
+    `${STRING_DETAIL_BASE}/v2/getStringDetailList`,
+    { params: { sn } },
+  );
+}
+
+/** 单条组串明细（编辑页） */
+export async function getStringDetail(id: string) {
+  return requestClient.get<DeviceApi.StringDetailItem>(
+    `${STRING_DETAIL_BASE}/getStringDetail`,
+    { params: { id } },
+  );
+}
+
+/** 更新单条组串明细（编辑页） */
+export async function updateStringDetail(data: DeviceApi.StringDetailItem) {
+  return requestClient.post<any>(`${STRING_DETAIL_BASE}/updateStringDetail`, data, {
+    responseReturn: 'body',
+  });
+}
+
+/** 删除单条组串明细 */
+export async function deleteStringDetail(data: {
+  id: string;
+  id2?: null | string;
+}) {
+  return requestClient.post<any>(
+    `${STRING_DETAIL_BASE}/v2/deleteStringDetail/${data.id}`,
+    data,
+    { responseReturn: 'body' },
+  );
+}
+
+/** 疑似配置异常组串列表（原站忽略分页，返回全量） */
+export async function getStringConfigError(params?: {
+  chargeperson?: string;
+  configuredDcCurrent?: number;
+  filterError?: boolean;
+  notConfiguredDcCurrent?: number;
+  siteUuid?: string;
+  sns?: string;
+}) {
+  return requestClient.get<DeviceApi.ConfigErrorPage>(
+    `${STRING_BASE}/configError`,
+    { params, responseReturn: 'body', timeout: 60_000 },
+  );
+}
+
+/** 导出疑似配置异常组串（xlsx） */
+export async function exportStringConfigError(params?: {
+  chargeperson?: string;
+  configuredDcCurrent?: number;
+  filterError?: boolean;
+  notConfiguredDcCurrent?: number;
+  siteUuid?: string;
+  sns?: string;
+}) {
+  return requestClient.download<Blob>(`${STRING_BASE}/configError/export`, {
+    params,
+    timeout: 60_000,
+  });
+}
+
+/** 批量同步逆变器组串配置 */
+export async function batchSyncStringConfig(snList: string[]) {
+  return requestClient.post<any>(
+    `${STRING_BASE}/getBatchStringConfigByFunsionSolar`,
+    { snList },
+    { responseReturn: 'body' },
+  );
+}
+
+/** 运维经理（负责人）选项 */
+export async function getResponsiblePersons() {
+  return requestClient.get<Array<{ fullName: string; id: string }>>(
+    '/aofei-power-station/powerStationProductionPlanning/list/responsiblePerson',
+    { params: { filtered: true } },
+  );
+}
+
+/** 当前账号可见电站（原站组串页电站下拉） */
+export async function getAllSites() {
   return requestClient.get<
-    Array<{ latitude?: number; longitude?: number; name: string; province?: string; uuid: string }>
-  >('/aofei-power-station/PowerStation/powerstation_management/list');
+    Array<{ siteName: string; siteUuid: string; [key: string]: any }>
+  >('/aofei-system/accountManager/selectAllSite');
 }

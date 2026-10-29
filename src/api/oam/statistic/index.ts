@@ -16,27 +16,34 @@ export namespace StatisticApi {
     total: number;
   }
 
-  /** 发电量统计行（按小时统计） */
-  export interface PowerGenerationRow {
-    powerstationname: string;
-    /** 统计日期 yyyy-MM-dd */
+  /** 发电量统计 · 单个时段电量（time 的含义随 granularity 变化） */
+  export interface PowerGenerationBucket {
+    /** 统计周期：day -> yyyy-MM-dd，month -> yyyy-M，year -> yyyy */
     date: string;
-    /** 0-23 时发电量，下标即小时 */
-    hours: number[];
-    /** 总发电量(kWh) */
-    totalGeneration: number;
-    [key: string]: any;
+    powerstationname: string;
+    /** 日视图 0-23 时，月视图 1-31 日，年视图 1-12 月 */
+    time: string;
+    /** 该时段发电量(kWh) */
+    dph: number;
   }
 
-  /** 发电量分页/筛选参数 */
+  /** 发电量统计 · 一个电站一个周期的数据（原站 dphVo 结构） */
+  export interface PowerGenerationGroup {
+    /** 该周期合计发电量(kWh) */
+    dph: number;
+    dphVo: PowerGenerationBucket[];
+  }
+
+  /** 发电量查询参数（与原站「统计报表 · 发电量统计」一致） */
   export interface PowerGenerationParams {
-    current: number;
-    pageSize: number;
-    powerstationname?: string[] | string;
-    /** 日期区间，格式随 unit 变化 */
-    date?: [string, string] | string;
     /** 统计单位：日 / 月 / 年 */
-    unit?: 'day' | 'month' | 'year';
+    granularity: 'day' | 'month' | 'year';
+    /** 开始日期 yyyy-MM-dd */
+    startTime: string;
+    /** 结束日期 yyyy-MM-dd */
+    endTime: string;
+    /** 电站 uuid，多个用英文逗号分隔 */
+    powerstationuuidlist: string;
   }
 
   /** 发电曲线 */
@@ -166,14 +173,19 @@ export namespace StatisticApi {
   }
 }
 
-/** 发电量统计分页查询（返回原始 body，保留 total） */
-export async function getPowerGenerationPage(
+/**
+ * 发电量统计（原站 GET /Statistic/PowerGeneration/getPowerGeneration）
+ * 注意：
+ *  - 原站页面进入时若未选电站不会发请求；后端在缺电站时返回 500。
+ *  - 该接口按电站逐个统计，实测单站日/月约 1s、单站年约 5s、多站年可到 10s 以上，
+ *    所以这里把超时从默认 10s 放宽到 120s，避免大范围查询被误判为失败。
+ */
+export async function getPowerGeneration(
   params: StatisticApi.PowerGenerationParams,
 ) {
-  return requestClient.post<StatisticApi.PageBody<StatisticApi.PowerGenerationRow>>(
-    `${BASE}/PowerGeneration/page`,
-    params,
-    { responseReturn: 'body' },
+  return requestClient.get<StatisticApi.PowerGenerationGroup[]>(
+    `${BASE}/PowerGeneration/getPowerGeneration`,
+    { params, timeout: 120_000 },
   );
 }
 
@@ -212,40 +224,51 @@ export async function getSitesByProvince(province: string) {
   );
 }
 
-/** 告警统计分页查询（返回原始 body，保留 total） */
+/** 告警统计分页查询（返回原始 body，保留 total；原站为 GET，POST 会 405） */
 export async function getAlarmStatPage(params: StatisticApi.AlarmStatParams) {
-  return requestClient.post<StatisticApi.PageBody<StatisticApi.AlarmStatRow>>(
+  return requestClient.get<StatisticApi.PageBody<StatisticApi.AlarmStatRow>>(
     `${BASE}/Alarm/GetAlarmInfo`,
-    params,
-    { responseReturn: 'body' },
+    { params, responseReturn: 'body' },
   );
 }
 
-/** 工单统计分页查询（返回原始 body，保留 total） */
+/** 工单统计分页查询（返回原始 body，保留 total；原站为 GET） */
 export async function getWorkOrderStatPage(
   params: StatisticApi.WorkOrderStatParams,
 ) {
-  return requestClient.post<
+  return requestClient.get<
     StatisticApi.PageBody<StatisticApi.WorkOrderStatRow>
-  >(`${BASE}/WorkOrder/GetWorkOrderStatistic`, params, {
+  >(`${BASE}/WorkOrder/GetWorkOrderStatistic`, {
+    params,
     responseReturn: 'body',
   });
 }
 
-/** 收益统计分页查询（返回原始 body，保留 total） */
+/** 收益统计分页查询（返回原始 body，保留 total；原站为 GET） */
 export async function getEarningPage(params: StatisticApi.EarningParams) {
-  return requestClient.post<StatisticApi.PageBody<StatisticApi.EarningRow>>(
+  return requestClient.get<StatisticApi.PageBody<StatisticApi.EarningRow>>(
     `${BASE}/Earning/getEarning`,
-    params,
-    { responseReturn: 'body' },
+    { params, responseReturn: 'body' },
   );
 }
 
-/** 减排统计分页查询（返回原始 body，保留 total） */
+/** 减排统计分页查询（返回原始 body，保留 total；原站为 GET）
+ *  granularity / startTime / endTime / district 为必填，缺省由后端抛 500，这里补默认值
+ */
 export async function getEmissionPage(params: StatisticApi.EmissionParams) {
-  return requestClient.post<StatisticApi.PageBody<StatisticApi.EmissionRow>>(
+  const now = new Date();
+  const year = now.getFullYear();
+  return requestClient.get<StatisticApi.PageBody<StatisticApi.EmissionRow>>(
     `${BASE}/EmissionReduction/getEmissionReduction`,
-    params,
-    { responseReturn: 'body' },
+    {
+      params: {
+        granularity: 'month',
+        startTime: `${year}-01-01`,
+        endTime: `${year}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+        district: '',
+        ...params,
+      },
+      responseReturn: 'body',
+    },
   );
 }

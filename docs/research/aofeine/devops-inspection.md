@@ -74,17 +74,28 @@
 
 ## 五、接口（与原站路径一致）
 
-| 用途 | 源站接口 | 本地 Mock |
-| --- | --- | --- |
-| 列表 | `POST /aofei-work-order/v2/workOrder/getWorkOrder` | `getWorkOrder.post.ts`（新增 `inspectionType` 过滤） |
-| 详情 | `GET /aofei-work-order/v2/workOrder/{id}` | `[id].get.ts` |
-| 保存 | `POST /aofei-work-order/v2/workOrder/save` | `save.post.ts`（支持业主信息、备注、itemList） |
-| 转派 | `POST /aofei-work-order/v2/workOrder/appointWorkOrder` | `appointWorkOrder.post.ts` |
-| 延期 | `POST /aofei-work-order/v2/workOrder/extension` | `extension.post.ts` |
-| 取消 | `POST /aofei-work-order/v2/workOrder/deleteWorkOrder` | `deleteWorkOrder.post.ts` |
-| 人员 | `GET .../getResponsiblePerson`、`GET .../getOperationMan` | 同名文件 |
+> 2026-10-30 用真实账号对 gfgj 后端逐条核对后修正：原表里的「详情 / 保存 / 审核」路径并不存在，
+> 真机点「查看」会 `GET /v2/workOrder/{id}` → **404**。修正如下。
 
-巡检类型与检查结果字典对齐源站 `order_inspection_item`、`order_inspection_item_check_result`；巡检单 mock 数据补充 `inspectionType`、`contactOwner`、`contactPhone`、`appointTime`、`roofStructure`、`remarkPrompt`、`remark`、`itemList`。
+| 用途 | 源站接口（已实测） | 说明 |
+| --- | --- | --- |
+| 列表 | `GET /aofei-work-order/v2/workOrder/getWorkOrder` | query：`current`、`pageSize`、`workOrderType`（枚举必填）、`workOrderName`、`siteName`、`inspectionType`（**字典 code**）、`workOrderState`（`Unstarted`/`Processing`/`Complete`）、`workOrderAudit`（`PENDING_AUDIT`/`PASS`/`NOT_PASS`） |
+| 详情 | `GET /aofei-work-order/v2/workOrder/orderInspection/{id}` | 按类型分接口：告警消缺单 `orderInverterAlarm/{id}`、组串维护单 `orderStringUphold/{id}`；没有通用 `/{id}` |
+| 保存 | `POST /aofei-work-order/v2/workOrder/orderInspection/update` | `{id, contactOwner, contactPhone, remark, cleanTimeStart?, cleanTimeEnd?, itemList:[{id, checkResultId, attachmentUrlList, checkResultRemark}]}`；`checkResultId` 是字典 id（正常 1 / 异常 2），不是 `normal`/`exception` 字符串 |
+| 审核 | `POST /aofei-work-order/v2/workOrder/orderInspection/audit` | `{id, audit, auditRemark}`，`audit` 取值 `PASS` / `NOT_PASS`（不通过时 `auditRemark` 必填） |
+| 新建 | `POST /aofei-work-order/v2/workOrder/orderInspection/create` | `{siteUuid, siteName, regionId, siteUuidList, inspectionType(字典 code), responsiblePersonUuid, operationManUuid, roofStructureId, lnkWorkOrderId, remarkPrompt, itemIdList, addItemMap, attachmentUrlList}`；批量走 `.../create/batch` |
+| 转派 | `POST /aofei-work-order/v2/workOrder/appointWorkOrder` | `{id, userUuid, operationManUuid}` |
+| 延期 | `POST /aofei-work-order/v2/workOrder/extension` | `{id, extensionStartTime, extensionEndTime, extensionRemark}` |
+| 取消 | `POST /aofei-work-order/v2/workOrder/deleteWorkOrder` | 入参是 `{ data: id }`，传 `{id}` 会报「data不能为null」 |
+| 人员 | `GET .../getResponsiblePerson`、`GET .../getOperationMan` | 返回 `{fullName, uuid}`，提交用 `uuid` |
+| 电站树 | `GET /aofei-power-station/PowerStation/power_station/getAreaTreePowerStationList?areaLevel=1` | 省份节点 → 电站节点；电站节点 `parentuuid` 即新建巡检单要的 `regionId` |
+| 字典 | `GET /aofei-system/system/dict/getKey/order_inspection_item_check_result`、`getKey/roof_structure`、`getKeyTreeByLevel?code=order_inspection_item`、`getKeyTree/{巡检类型 code}` | 检查结果、屋顶结构、巡检类型、各类型巡检项目 |
+
+巡检类型与检查结果字典对齐源站 `order_inspection_item`、`order_inspection_item_check_result`；
+`inspectionType` 提交与筛选都用字典 **code**（如 `assist_in_investigation`），返回体里的 `inspectionType` 是中文名。
+
+**枚举对齐**：`workOrderState` 只有 `Unstarted` / `Processing` / `Complete`（传 `PendingAudit` 会「参数有误」）；
+「待审核」是 `workOrderAudit=PENDING_AUDIT`，审核操作按钮也按它显示，而不是按工单状态。
 
 ## 六、验证
 
@@ -92,3 +103,14 @@
 - 新建巡检单：未选电站时工作负责人禁用；选择巡检类型后巡检项目按类型展开并可查询/全选；未填必填项提交会被拦截；提交后列表首行出现 `巡检单-浙江省-20261028221023`，查看弹窗的巡检类型与 6 条巡检项目与所选一致。
 - 编辑保存后重新打开查看弹窗可见业主名 / 电话 / 检查结果 / 备注更新；转派后负责人、接单人更新；延期后查看弹窗显示延期时间与原因；取消后列表行数减一；导出下载 `巡检单-XXX.pdf`。
 - 未覆盖：源站「转派」依赖区域人员接口（`regionId`），本地 Mock 返回全量人员；附件上传仅保留文件名，不落存储。
+
+### 2026-10-30 真机回归（gfgj 后端，账号 13723611072）
+
+截图：`shots/local-view-live.png`、`shots/local-edit-live.png`、`shots/local-audit-live.png`、`shots/local-create-live.png`。
+
+- 查看：`GET .../orderInspection/2115653865307213826` → 200，弹窗展示电站、负责人、业主名/电话、派单时间、巡检类型、摘要与巡检项目，与原站一致。
+- 编辑：详情 200；检查结果下拉来自字典（正常/异常）；异常未填原因被拦截；提交 `POST .../orderInspection/update` 返回 200（原样提交，数据未损坏）。
+- 审核：`workOrderAudit=PENDING_AUDIT` 筛选出 2 条，按钮出现；未填备注驳回被拦截；通过请求体 `{"audit":"PASS","auditRemark":"...","id":"..."}`。
+- 新建：选电站 + 协查 + 全选项目后，请求体为 `{"inspectionType":"assist_in_investigation","regionId":"4","siteUuid":"...","itemIdList":["55",...,"62"],...}`（为避免污染线上数据，仅拦截抓包未真实提交）。
+- 取消：请求体 `{"data":"2115653865307213826"}`（仅抓包未真实提交）。
+- 遗留：通用编辑页 `edit.vue`（`/DevOps/workOrderNew/alarmEdit`、`inspectionEdit` 等）仍是占位表单，`saveWorkOrder` 指向的 `/v2/workOrder/save` 原站并不存在，保存仍会失败；巡检单请走列表里的「编辑」弹窗。

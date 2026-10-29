@@ -5,7 +5,6 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { useVbenModal } from '@vben/common-ui';
-import { useUserStore } from '@vben/stores';
 
 import {
   Button,
@@ -19,6 +18,7 @@ import {
   Modal as AntModal,
   Select,
   Table,
+  Tabs,
   Tag,
 } from 'ant-design-vue';
 
@@ -31,7 +31,6 @@ import {
   getDeviceTypes,
   getPowerstationList,
 } from '#/api/oam/powerstation/device';
-import { getHuaweiDevices } from '#/api/oam/powerstation/huawei';
 import { $t } from '#/locales';
 
 import StringConfigModalComponent from './modules/string-config-modal.vue';
@@ -39,9 +38,6 @@ import StringConfigModalComponent from './modules/string-config-modal.vue';
 defineOptions({ name: 'PowerStationDevice' });
 
 const router = useRouter();
-const userStore = useUserStore();
-
-const isOam = () => (userStore.userInfo as any)?.platform === 'oam';
 
 const activeType = ref('Inverter');
 const deviceTypes = ref<Array<{ name: string; title: string }>>([]);
@@ -96,91 +92,124 @@ const tableTypes = computed(() =>
     : [
         { name: 'Inverter', title: '逆变器' },
         { name: 'GaugeTable', title: '计量表' },
-        { name: 'WeatherStation', title: '气象站' },
+        { name: 'MeteorologicalStation', title: '气象站' },
+        { name: 'MunicipalElectricityMonitoring', title: '市电监测' },
+        { name: 'Camera', title: '摄像头' },
+        { name: 'DryBrushRobot', title: '干刷机器人' },
       ],
 );
 
-const deviceTypeOptions = computed(() =>
-  tableTypes.value.map((item) => ({
-    label: item.title,
-    value: item.name,
-  })),
+/** 设备类型页签，与源站一致放在表格卡顶部，不再使用筛选下拉 */
+const typeTabs = computed(() =>
+  tableTypes.value.map((item) => ({ key: item.name, label: item.title })),
 );
 
+const isInverter = computed(() => activeType.value === 'Inverter');
+const isGauge = computed(() => activeType.value === 'GaugeTable');
+
+/** 源站创建时间 / 更换时间只展示到日期 */
+function formatDate(value?: string) {
+  return value ? String(value).slice(0, 10) : '-';
+}
+
 const visibleColumnKeys = ref<string[]>([
-  'id',
   'sn',
+  'esnCode',
   'name',
   'powerStationName',
   'modelname',
   'alarmstate',
   'usagestatus',
-  'createdDate',
+  'createddate',
   'offlinetime',
+  'changeddate',
 ]);
 
 const columns = computed<any[]>(() => {
   const cols: any[] = [
     {
-      dataIndex: 'id',
-      key: 'id',
-      title: 'ID',
-      width: 110,
-    },
-    {
       dataIndex: 'sn',
+      ellipsis: true,
       key: 'sn',
-      title: $t('powerstation.list.sn'),
-      width: 160,
+      // 源站：逆变器页签首列表头为 ID，其余设备类型为 设备SN号
+      title: isInverter.value ? 'ID' : $t('powerstation.list.sn'),
+      width: 150,
     },
+    ...(isInverter.value
+      ? [
+          {
+            customRender: ({ text }: any) => text || '-',
+            dataIndex: 'esnCode',
+            ellipsis: true,
+            key: 'esnCode',
+            title: $t('powerstation.list.sn'),
+            width: 120,
+          },
+        ]
+      : []),
     {
       dataIndex: 'name',
+      ellipsis: true,
       key: 'name',
       title: $t('powerstation.list.name'),
-      width: 140,
+      width: 90,
     },
     {
       dataIndex: 'powerStationName',
       key: 'powerStationName',
       ellipsis: true,
       title: $t('powerstation.list.powerstation'),
-      width: 220,
+      width: 165,
     },
     {
       dataIndex: 'modelname',
       key: 'modelname',
       title: $t('powerstation.list.model'),
-      width: 190,
+      width: 110,
     },
     {
       dataIndex: 'alarmstate',
       key: 'alarmstate',
       title: $t('powerstation.list.state'),
-      width: 100,
+      width: 80,
     },
     {
       dataIndex: 'usagestatus',
       key: 'usagestatus',
       title: $t('powerstation.list.state'),
+      width: 80,
+    },
+    {
+      customRender: ({ text }: any) => formatDate(text),
+      dataIndex: 'createddate',
+      key: 'createddate',
+      title: $t('powerstation.list.createdDate'),
       width: 100,
     },
     {
-      dataIndex: 'createdDate',
-      key: 'createdDate',
-      title: $t('powerstation.list.createdDate'),
-      width: 170,
-    },
-    {
+      customRender: ({ record }: any) =>
+        record.alarmstate === 'Offline' ? record.offlinetime || '-' : '-',
       dataIndex: 'offlinetime',
       key: 'offlinetime',
       title: `${$t('powerstation.enum.alarmstate.Offline')}${$t('powerstation.list.time')}`,
       width: 170,
     },
+    ...(isGauge.value
+      ? [
+          {
+            customRender: ({ text }: any) => formatDate(text),
+            dataIndex: 'changeddate',
+            key: 'changeddate',
+            title: $t('powerstation.list.changeDate'),
+            width: 100,
+          },
+        ]
+      : []),
     {
       dataIndex: 'operation',
       key: 'operation',
       title: $t('powerstation.list.operation'),
-      width: 180,
+      width: 190,
     },
   ];
   return cols.filter(
@@ -219,13 +248,17 @@ async function loadDevices() {
     const body = await getDevicePage({
       alarmstate: filters.alarmstate,
       current: page.current,
-      id: filters.id || undefined,
       isVirtually: filters.isVirtually,
       name: filters.name || undefined,
       pageSize: page.pageSize,
       powerStationName: filters.powerStationName,
       province: filters.province || undefined,
-      title: activeType.value,
+      // 原站「ID」筛选实际按设备编号（sn）查询，不是内部主键 id
+      sn: filters.id || undefined,
+      // 原站按设备类型的中文标题过滤（Inverter -> 逆变器），传英文 code 会查不到数据
+      title:
+        tableTypes.value.find((item) => item.name === activeType.value)?.title ??
+        activeType.value,
     });
     rows.value = body?.data ?? [];
     page.total = body?.total ?? 0;
@@ -271,15 +304,8 @@ function handleEdit(row: any) {
   router.push(`/PowerStation/device/edit/${row.id}`);
 }
 
-async function handleGetInverter() {
-  const hide = message.loading('正在获取逆变器数据...', 0);
-  try {
-    const list = await getHuaweiDevices();
-    message.success(`已获取 ${list?.length ?? 0} 台逆变器`);
-    await loadDevices();
-  } finally {
-    hide();
-  }
+function handleGetInverter() {
+  router.push('/PowerStation/huawei/device');
 }
 
 function handleDelete(row: any) {
@@ -313,21 +339,26 @@ function handleBatchStringConfig() {
     message.warning('请先勾选需要配置的逆变器');
     return;
   }
-  stringConfigModalApi.setData({ sns: [...checkedSns.value] }).open();
+  // 勾选保存的是内部 id，组串接口需要设备编号（sn）
+  const sns = rows.value
+    .filter((row) => checkedSns.value.includes(String(row.id)))
+    .map((row) => row.sn);
+  stringConfigModalApi.setData({ sns }).open();
 }
 
 const columnSettingOpen = ref(false);
 const draftKeys = ref<Array<boolean | number | string>>([]);
 const ALL_COLUMN_KEYS = [
-  'id',
   'sn',
+  'esnCode',
   'name',
   'powerStationName',
   'modelname',
   'alarmstate',
   'usagestatus',
-  'createdDate',
+  'createddate',
   'offlinetime',
+  'changeddate',
 ];
 const OPTIONAL_COLUMNS = computed(() =>
   columns.value
@@ -407,7 +438,7 @@ onMounted(async () => {
   <OamTablePageLayout :title="$t('menu.PowerStation.PowerStationDevice')">
     <StringConfigModal />
     <template #extra>
-      <Button v-if="isOam()" class="mr-2" @click="handleGetInverter">
+      <Button class="mr-2" @click="handleGetInverter">
         {{ $t('powerstation.list.getInverter') }}
       </Button>
       <Button type="primary" @click="handleNew">
@@ -416,17 +447,8 @@ onMounted(async () => {
     </template>
 
     <template #filters>
-      <!-- 筛选区 -->
+      <!-- 筛选区（设备类型改为表格卡顶部页签，不再占用筛选项） -->
       <Form class="filter-form" layout="inline">
-        <FormItem label="设备类型">
-          <Select
-            v-model:value="activeType"
-            :options="deviceTypeOptions"
-            class="filter-input"
-            placeholder="请选择"
-            @change="handleTabChange"
-          />
-        </FormItem>
         <FormItem label="ID">
           <Input
             v-model:value="filters.id"
@@ -502,91 +524,131 @@ onMounted(async () => {
       </Form>
     </template>
 
-    <template #toolbar>
-      <!-- 表格 -->
-      <TableToolbar
-        :size="tableSize"
-        @column-setting="openColumnSetting"
-        @export="exportCsv"
-        @refresh="handleRefresh"
-        @toggle-density="toggleDensity"
-      />
+    <template #tabs>
+      <div class="device-tabs">
+        <Tabs
+          v-model:active-key="activeType"
+          class="device-tabs__nav"
+          @change="handleTabChange"
+        >
+          <Tabs.TabPane
+            v-for="tab in typeTabs"
+            :key="tab.key"
+            :tab="tab.label"
+          />
+        </Tabs>
+        <TableToolbar
+          :size="tableSize"
+          @column-setting="openColumnSetting"
+          @export="exportCsv"
+          @refresh="handleRefresh"
+          @toggle-density="toggleDensity"
+        />
+      </div>
     </template>
 
-        <Table
-          :columns="columns"
-          :data-source="rows"
-          :loading="loading"
-          :pagination="pagination"
-          :row-selection="rowSelection"
-          :scroll="{ x: 1450 }"
-          row-key="id"
-          :size="tableSize"
-          @change="handleTableChange"
-        >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'alarmstate'">
-              <Tag :color="stateColor[record.alarmstate] || 'default'">
-                {{ $t(`powerstation.enum.alarmstate.${record.alarmstate}`) }}
-              </Tag>
-            </template>
-            <template v-else-if="column.key === 'usagestatus'">
-              {{ $t(`powerstation.enum.usagestatus.${record.usagestatus}`) }}
-            </template>
-            <template v-else-if="column.key === 'offlinetime'">
-              {{ record.alarmstate === 'Offline' ? record.offlinetime : '' }}
-            </template>
-            <template v-else-if="column.key === 'operation'">
-              <Button size="small" type="link" @click="handleEdit(record)">
-                {{ $t('powerstation.button.edit') }}
-              </Button>
-              <Button danger size="small" type="link" @click="handleDelete(record)">
-                {{ $t('powerstation.button.delete') }}
-              </Button>
-              <Button
-                v-if="record.dynamictype === 'Inverter'"
-                size="small"
-                type="link"
-                @click="handleStringConfig(record)"
-              >
-                {{ $t('powerstation.list.stringConfig') }}
-              </Button>
-            </template>
-          </template>
-        </Table>
-
-      <Modal v-model:open="columnSettingOpen" :width="420" title="列设置">
-        <p class="text-muted-foreground mb-3 text-sm">
-          勾选需要在表格中展示的列，操作列为固定列。
-        </p>
-        <CheckboxGroup v-model:value="draftKeys">
-          <div class="flex flex-col gap-3">
-            <Checkbox
-              v-for="item in OPTIONAL_COLUMNS"
-              :key="item.key"
-              :value="item.key"
-            >
-              {{ item.label }}
-            </Checkbox>
-          </div>
-        </CheckboxGroup>
-
-        <template #footer>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <Button class="!px-0" type="link" @click="resetColumnSetting">
-              恢复默认
-            </Button>
-            <div class="flex items-center gap-2">
-              <Button @click="columnSettingOpen = false">取消</Button>
-              <Button type="primary" @click="applyColumnSetting">确定</Button>
-            </div>
-          </div>
+    <Table
+      :columns="columns"
+      :data-source="rows"
+      :loading="loading"
+      :pagination="pagination"
+      :row-selection="rowSelection"
+      :scroll="{ x: 1302 }"
+      :size="tableSize"
+      row-key="id"
+      @change="handleTableChange"
+    >
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'alarmstate'">
+          <Tag :color="stateColor[record.alarmstate] || 'default'">
+            {{ $t(`powerstation.enum.alarmstate.${record.alarmstate}`) }}
+          </Tag>
         </template>
-      </Modal>
+        <template v-else-if="column.key === 'usagestatus'">
+          {{ $t(`powerstation.enum.usagestatus.${record.usagestatus}`) }}
+        </template>
+        <template v-else-if="column.key === 'operation'">
+          <Button size="small" type="link" @click="handleEdit(record)">
+            {{ $t('powerstation.button.edit') }}
+          </Button>
+          <Button
+            v-if="record.title === '逆变器'"
+            size="small"
+            type="link"
+            @click="handleStringConfig(record)"
+          >
+            {{ $t('powerstation.list.stringConfig') }}
+          </Button>
+          <Button danger size="small" type="link" @click="handleDelete(record)">
+            {{ $t('powerstation.button.delete') }}
+          </Button>
+        </template>
+      </template>
+    </Table>
+
+    <Modal v-model:open="columnSettingOpen" :width="420" title="列设置">
+      <p class="text-muted-foreground mb-3 text-sm">
+        勾选需要在表格中展示的列，操作列为固定列。
+      </p>
+      <CheckboxGroup v-model:value="draftKeys">
+        <div class="flex flex-col gap-3">
+          <Checkbox
+            v-for="item in OPTIONAL_COLUMNS"
+            :key="item.key"
+            :value="item.key"
+          >
+            {{ item.label }}
+          </Checkbox>
+        </div>
+      </CheckboxGroup>
+
+      <template #footer>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <Button class="!px-0" type="link" @click="resetColumnSetting">
+            恢复默认
+          </Button>
+          <div class="flex items-center gap-2">
+            <Button @click="columnSettingOpen = false">取消</Button>
+            <Button type="primary" @click="applyColumnSetting">确定</Button>
+          </div>
+        </div>
+      </template>
+    </Modal>
   </OamTablePageLayout>
 </template>
 
 <style scoped>
+.device-tabs {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0 16px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.device-tabs__nav {
+  flex: 1;
+  min-width: 0;
+}
+
+.device-tabs :deep(.ant-tabs-nav) {
+  margin: 0;
+}
+
+.device-tabs :deep(.ant-tabs-nav::before) {
+  border-bottom: none;
+}
+
+.device-tabs :deep(.ant-tabs-tab) {
+  padding: 14px 0;
+}
+
+.device-tabs :deep(.table-toolbar) {
+  flex: none;
+  min-height: 0;
+  margin-bottom: 0;
+}
+
 .filter-form {
   display: flex;
   flex-wrap: wrap;
@@ -625,3 +687,6 @@ onMounted(async () => {
   }
 }
 </style>
+
+
+
