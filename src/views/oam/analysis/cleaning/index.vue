@@ -36,6 +36,7 @@ import {
   Table,
   TabPane,
   Tabs,
+  Tag,
   Tooltip,
   Tree,
 } from 'ant-design-vue';
@@ -181,23 +182,15 @@ watch(treeKeyword, () => {
 
 /* ---------------------------------------------------------------- 汇总 */
 
-function humanUnit(value: number, suffix: string) {
-  const number = Number(value ?? 0);
-  if (number >= 1e7) {
-    return { unit: `G${suffix}`, value: (number / 1e6).toFixed(2) };
-  }
-  if (number >= 1e4) {
-    return { unit: `M${suffix}`, value: (number / 1e3).toFixed(2) };
-  }
-  return { unit: `k${suffix}`, value: number.toFixed(2) };
-}
-
 
 /* ---------------------------------------------------------------- 地区电站表格 */
 const regionRows = ref<AnalysisApi.CleaningRow[]>([]);
+/** 当前地区全部「建议清洗」电站（用于清洗建议汇总，非当前分页） */
+const regionAggRows = ref<AnalysisApi.CleaningRow[]>([]);
 const regionTotal = ref(0);
 const regionLoading = ref(false);
 const tablePage = reactive({ current: 1, pageSize: 10 });
+const regionTab = ref<'suggestion' | 'table'>('suggestion');
 const stationKeyword = ref('');
 const appliedStationKeyword = ref('');
 const sortState = reactive<{ key: string; order: 'ascend' | 'descend' }>({
@@ -205,19 +198,11 @@ const sortState = reactive<{ key: string; order: 'ascend' | 'descend' }>({
   order: 'descend',
 });
 
-const regionStats = computed(() => {
-  const list = regionRows.value;
-  const capacity = list.reduce((sum, row) => sum + Number(row.installcapacity ?? 0), 0);
-  const loss = list.reduce((sum, row) => sum + Number(row.lossEnergyTotal ?? 0), 0);
-  const pollute = list.length
-    ? list.reduce((sum, row) => sum + Number(row.pollute ?? 0), 0) / list.length
-    : 0;
-  return {
-    capacity: humanUnit(capacity, 'Wp'),
-    loss: humanUnit(loss, 'Wh'),
-    pollute: (pollute * 100).toFixed(0),
-  };
-});
+const regionSuggestRows = computed(() =>
+  regionAggRows.value.filter((row) => isSuggested(row)),
+);
+
+const regionSuggestTotal = computed(() => regionSuggestRows.value.length);
 
 function recoverEnergyOf(row: {
   installcapacity?: number;
@@ -234,31 +219,119 @@ function recoverIncomeOf(row: {
   return recoverEnergyOf(row) * Number(row.priceEnergy ?? 0);
 }
 
-const regionRecoverTotal = computed(() =>
-  regionRows.value.reduce((sum, row) => sum + recoverIncomeOf(row), 0),
+function isSuggested(row: {
+  siteUuid?: string;
+  suggestCleaned?: string;
+}) {
+  return (
+    recommendedSites.value.has(String(row.siteUuid)) ||
+    String(row.suggestCleaned) === 'true'
+  );
+}
+
+const regionPolluteValue = computed(() => {
+  const rows = regionSuggestRows.value;
+  return rows.length
+    ? rows.reduce((sum, row) => sum + Number(row.pollute ?? 0), 0) / rows.length
+    : 0;
+});
+
+const regionSuggestionDeadline = computed(() =>
+  dayjs().add(7, 'day').format('YYYY-MM-DD'),
 );
 
+const regionSuggestionRecoverEnergy = computed(() =>
+  regionSuggestRows.value.reduce((sum, row) => sum + recoverEnergyOf(row), 0),
+);
+
+const regionSuggestionRecoverIncome = computed(() =>
+  regionSuggestRows.value.reduce((sum, row) => sum + recoverIncomeOf(row), 0),
+);
+
+const regionSuggestionCleanCost = computed(() =>
+  regionSuggestRows.value.reduce(
+    (sum, row) => sum + Number(row.priceTotalClean ?? 0),
+    0,
+  ),
+);
+
+const regionLastCleanTime = computed(() => {
+  const values = regionSuggestRows.value
+    .map((row) => String(row.lastCleanTime ?? ''))
+    .filter(Boolean)
+    .sort();
+  return values.at(-1)?.slice(0, 10) ?? '-';
+});
+
+const regionSuggestionRecommended = computed(() => regionSuggestTotal.value > 0);
+
+const regionSuggestionLevel = computed(() =>
+  regionPolluteValue.value >= 0.1 ? '高' : '中',
+);
+
+const regionSuggestionText = computed(() => {
+  const percent = (regionPolluteValue.value * 100).toFixed(0);
+  if (!regionSuggestionRecommended.value) {
+    return `当前区域平均污染度 ${percent}%，暂无建议清洗的电站。建议持续关注污染度变化，达到清洗条件后再安排。`;
+  }
+  return `当前区域平均污染度 ${percent}%，共 ${regionSuggestTotal.value} 个电站建议安排清洗。建议在 ${regionSuggestionDeadline.value} 前完成，预计未来 30 天可挽回约 ${formatInt(regionSuggestionRecoverEnergy.value)} kWh 发电量，折合电费 ${formatInt(regionSuggestionRecoverIncome.value)} 元。`;
+});
+
+const regionSuggestionMetrics = computed(() => [
+  {
+    label: '当前污染度',
+    unit: '%',
+    value: (regionPolluteValue.value * 100).toFixed(0),
+  },
+  {
+    label: '建议清洗时间',
+    unit: '',
+    value: regionSuggestionRecommended.value
+      ? `${regionSuggestionDeadline.value} 前`
+      : '暂不需要',
+  },
+  {
+    label: '上次清洗时间',
+    unit: '',
+    value: regionLastCleanTime.value,
+  },
+  {
+    label: '清洗成本',
+    unit: '元',
+    value: formatInt(regionSuggestionCleanCost.value),
+  },
+  {
+    label: '预计挽回发电量',
+    unit: 'kWh',
+    value: formatInt(regionSuggestionRecoverEnergy.value),
+  },
+  {
+    label: '预计挽回损失电费',
+    unit: '元',
+    value: formatInt(regionSuggestionRecoverIncome.value),
+  },
+]);
 const regionColumns: TableColumnsType<AnalysisApi.CleaningRow> = [
   {
     dataIndex: 'siteName',
     key: 'siteName',
     sorter: true,
     title: '电站名称',
-    width: 180,
+    width: 155,
   },
   {
     dataIndex: 'provincecitydistrict',
     ellipsis: true,
     key: 'provincecitydistrict',
     title: '所在地区',
-    width: 140,
+    width: 100,
   },
   {
     dataIndex: 'installcapacity',
     key: 'installcapacity',
     sorter: true,
     title: '装机容量 (kWp)',
-    width: 95,
+    width: 85,
   },
   {
     align: 'center',
@@ -266,7 +339,7 @@ const regionColumns: TableColumnsType<AnalysisApi.CleaningRow> = [
     key: 'pollute',
     sorter: true,
     title: '电站污染度',
-    width: 110,
+    width: 105,
   },
   {
     dataIndex: 'lastCleanTime',
@@ -279,13 +352,19 @@ const regionColumns: TableColumnsType<AnalysisApi.CleaningRow> = [
     dataIndex: 'priceTotalClean',
     key: 'priceTotalClean',
     title: '清洗成本 (元)',
-    width: 110,
+    width: 90,
   },
   {
     align: 'right',
     key: 'recoverIncome',
     title: '预计挽回损失 (元)',
-    width: 115,
+    width: 105,
+  },
+  {
+    align: 'center',
+    key: 'suggestStatus',
+    title: '是否建议清洗',
+    width: 118,
   },
   {
     align: 'center',
@@ -506,7 +585,7 @@ function sortParams() {
 async function loadRegionRows() {
   regionLoading.value = true;
   try {
-    const body = await getCleaningAreaPage({
+    const query = {
       current: tablePage.current,
       date: YESTERDAY.format('YYYY-MM-DD'),
       pageSize: tablePage.pageSize,
@@ -514,9 +593,22 @@ async function loadRegionRows() {
       siteName: appliedStationKeyword.value,
       suggestOnly: 'true',
       ...sortParams(),
-    });
+    };
+    const [body, aggBody] = await Promise.all([
+      getCleaningAreaPage(query),
+      // 建议清洗汇总需要地区全量数据，不受当前分页影响
+      getCleaningAreaPage({
+        current: 1,
+        date: query.date,
+        pageSize: 2000,
+        regionName: regionName.value,
+        siteName: appliedStationKeyword.value,
+        suggestOnly: 'true',
+      }).catch(() => null),
+    ]);
     regionRows.value = body?.data ?? [];
     regionTotal.value = Number(body?.total ?? 0);
+    regionAggRows.value = aggBody?.data ?? [];
   } finally {
     regionLoading.value = false;
   }
@@ -601,6 +693,7 @@ function handleTreeSelect(_keys: any[], info: any) {
   mode.value = 'region';
   selectedSite.value = undefined;
   regionName.value = node.title;
+  regionTab.value = 'suggestion';
   tablePage.current = 1;
   loadRegionRows();
 }
@@ -1101,151 +1194,219 @@ onMounted(async () => {
 
       <section class="cleaning-content">
         <template v-if="mode === 'region'">
-          <div class="suggestion-panel">
-            <div class="suggestion-panel__header">
-              <div class="suggestion-panel__heading">
-                <div class="suggestion-panel__title">
-                  清洗建议
-                  <span class="suggestion-panel__count">{{ regionTotal }}</span>
-                </div>
-                <div class="suggestion-panel__sub">
-                  共 {{ regionTotal }} 个电站，按电站污染度从高到低排序
-                </div>
-              </div>
-              <div class="suggestion-panel__meta">
-                <span>
-                  装机容量
-                  <b>{{ regionStats.capacity.value }} {{ regionStats.capacity.unit }}</b>
-                </span>
-                <span>
-                  累计损失发电量
-                  <b>{{ regionStats.loss.value }} {{ regionStats.loss.unit }}</b>
-                </span>
-                <span>
-                  平均污染度
-                  <b>{{ regionStats.pollute }}%</b>
-                </span>
-              </div>
-            </div>
-
-            <div class="suggestion-tip">
-              预计可挽回损失电费
-              <b>{{ formatInt(regionRecoverTotal) }} 元</b>
-              ，建议优先处理污染度较高的电站。
-            </div>
-
-            <div class="suggestion-toolbar">
-              <Form class="table-filter" layout="inline" @submit.prevent>
-                <FormItem label="电站名称">
-                  <Input
-                    v-model:value="stationKeyword"
-                    allow-clear
-                    class="w-[220px]"
-                    placeholder="请输入查询"
-                    @press-enter="applyStationSearch"
-                  />
-                </FormItem>
-                <div class="filter-actions">
-                  <Button @click="resetStationSearch">重 置</Button>
-                  <Button type="primary" @click="applyStationSearch"
-                    >查 询</Button
-                  >
-                </div>
-              </Form>
-              <div class="table-toolbar">
-                <Tooltip title="导出清洗建议">
-                  <Button
-                    :loading="excelLoading"
-                    size="small"
-                    type="text"
-                    @click="exportExcel"
-                  >
-                    <DownloadIcon class="size-4" />
-                  </Button>
-                </Tooltip>
-                <Tooltip title="刷新">
-                  <Button
-                    size="small"
-                    type="text"
-                    @click="handleRegionRefresh"
-                  >
-                    <RotateCw class="size-4" />
-                  </Button>
-                </Tooltip>
-              </div>
-            </div>
-
-            <Table
-              :columns="regionColumns"
-              :data-source="regionRows"
-              :loading="regionLoading"
-              :pagination="{
-                current: tablePage.current,
-                pageSize: tablePage.pageSize,
-                pageSizeOptions: ['10', '20', '50', '100', '200', '500'],
-                showSizeChanger: true,
-                showTotal: (total: number) => `共 ${total} 条`,
-                total: regionTotal,
-              }"
-              :scroll="{ x: 1000, y: regionTableHeight }"
-              class="cleaning-table"
-              row-key="id"
-              size="middle"
-              @change="handleTableChange"
-            >
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'siteName'">
-                  <a
-                    class="site-link"
-                    @click.prevent="
-                      openSite(
-                        record.siteUuid,
-                        record.siteName,
-                        record.suggestCleaned === 'true',
-                      )
-                    "
-                  >
-                    {{ record.siteName }}
-                  </a>
-                </template>
-                <template v-else-if="column.key === 'installcapacity'">
-                  {{ Number(record.installcapacity ?? 0).toFixed(2) }}
-                </template>
-                <template v-else-if="column.key === 'pollute'">
-                  <span class="pollute-cell">
-                    {{ (Number(record.pollute ?? 0) * 100).toFixed(0) }}%
+          <Card :bordered="false" class="detail-card region-detail-card">
+            <Spin :spinning="regionLoading">
+              <div class="detail-title-row">
+                <div class="detail-title-left">
+                  <span class="detail-site-name">{{ regionName || '全国' }}</span>
+                  <span class="region-suggestion-count">
+                    建议清洗电站 {{ regionSuggestTotal }} 个
                   </span>
-                </template>
-                <template v-else-if="column.key === 'lastCleanTime'">
-                  {{ String(record.lastCleanTime ?? '').slice(0, 10) }}
-                </template>
-                <template v-else-if="column.key === 'priceTotalClean'">
-                  {{ Number(record.priceTotalClean ?? 0).toFixed(2) }}
-                </template>
-                <template v-else-if="column.key === 'recoverIncome'">
-                  <span class="recover-income">
-                    {{ formatInt(recoverIncomeOf(record)) }}
-                  </span>
-                </template>
-                <template v-else-if="column.key === 'action'">
-                  <a
-                    class="suggestion-action"
-                    @click.prevent="
-                      openSite(
-                        record.siteUuid,
-                        record.siteName,
-                        record.suggestCleaned === 'true',
-                      )
-                    "
+                </div>
+                <span class="detail-last-clean">
+                  统计日期：{{ YESTERDAY.format('YYYY-MM-DD') }}
+                </span>
+              </div>
+
+              <Tabs v-model:active-key="regionTab" class="detail-tabs">
+                <TabPane key="suggestion" tab="清洗建议">
+                  <div class="suggestion-detail">
+                    <div
+                      class="suggestion-banner"
+                      :class="
+                        regionSuggestionRecommended
+                          ? 'suggestion-banner--warn'
+                          : 'suggestion-banner--safe'
+                      "
+                    >
+                      <div class="suggestion-banner__icon">
+                        <img
+                          v-if="regionSuggestionRecommended"
+                          alt="建议清洗"
+                          src="/oam/cleaning/clean-brush.png"
+                        />
+                        <CircleCheckBig v-else class="size-8" />
+                      </div>
+                      <div class="suggestion-banner__body">
+                        <div class="suggestion-banner__title">
+                          {{
+                            regionSuggestionRecommended
+                              ? '建议安排清洗'
+                              : '暂不建议清洗'
+                          }}
+                        </div>
+                        <div class="suggestion-banner__desc">
+                          {{ regionSuggestionText }}
+                        </div>
+                      </div>
+                      <div class="suggestion-banner__level">
+                        优先级 {{ regionSuggestionLevel }}
+                      </div>
+                    </div>
+
+                    <div class="suggestion-metrics">
+                      <div
+                        v-for="item in regionSuggestionMetrics"
+                        :key="item.label"
+                        class="suggestion-metric"
+                      >
+                        <div class="suggestion-metric__label">
+                          {{ item.label }}
+                        </div>
+                        <div class="suggestion-metric__value">
+                          {{ item.value
+                          }}<span v-if="item.unit">{{
+                            item.unit
+                          }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="suggestion-note">
+                      <div class="suggestion-note__title">建议说明</div>
+                      <ul>
+                        <li>
+                          污染度反映组件表面积灰程度，污染度越高，遮挡损失越大。
+                        </li>
+                        <li>
+                          清洗成本按当前配置的清洗单价 × 装机容量计算，可在配置条中调整。
+                        </li>
+                        <li>
+                          预计挽回收益按未来 30 天、日均 4 小时等效发电测算，仅供参考。
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div class="suggestion-actions">
+                      <Button type="primary" @click="regionTab = 'table'">
+                        查看明细数据
+                      </Button>
+                      <Button @click="openCleanModal">调整清洗成本</Button>
+                    </div>
+                  </div>
+                </TabPane>
+
+                <TabPane key="table" tab="表格">
+                  <div class="region-table-toolbar">
+                    <Form class="table-filter" layout="inline" @submit.prevent>
+                      <FormItem label="电站名称">
+                        <Input
+                          v-model:value="stationKeyword"
+                          allow-clear
+                          class="w-[220px]"
+                          placeholder="请输入查询"
+                          @press-enter="applyStationSearch"
+                        />
+                      </FormItem>
+                      <div class="filter-actions">
+                        <Button @click="resetStationSearch">重 置</Button>
+                        <Button type="primary" @click="applyStationSearch">
+                          查 询
+                        </Button>
+                      </div>
+                    </Form>
+                    <div class="table-toolbar">
+                      <Tooltip title="导出清洗建议">
+                        <Button
+                          :loading="excelLoading"
+                          size="small"
+                          type="text"
+                          @click="exportExcel"
+                        >
+                          <DownloadIcon class="size-4" />
+                        </Button>
+                      </Tooltip>
+                      <Tooltip title="刷新">
+                        <Button
+                          size="small"
+                          type="text"
+                          @click="handleRegionRefresh"
+                        >
+                          <RotateCw class="size-4" />
+                        </Button>
+                      </Tooltip>
+                    </div>
+                  </div>
+
+                  <Table
+                    :columns="regionColumns"
+                    :data-source="regionRows"
+                    :loading="regionLoading"
+                    :pagination="{
+                      current: tablePage.current,
+                      pageSize: tablePage.pageSize,
+                      pageSizeOptions: ['10', '20', '50', '100', '200', '500'],
+                      showSizeChanger: true,
+                      showTotal: (total: number) => `共 ${total} 条`,
+                      total: regionTotal,
+                    }"
+                    :scroll="{ x: 988, y: regionTableHeight }"
+                    class="cleaning-table"
+                    row-key="id"
+                    size="middle"
+                    @change="handleTableChange"
                   >
-                    查看清洗建议
-                  </a>
-                </template>
-              </template>
-            </Table>
-          </div>
+                    <template #bodyCell="{ column, record }">
+                      <template v-if="column.key === 'siteName'">
+                        <a
+                          class="site-link"
+                          @click.prevent="
+                            openSite(
+                              record.siteUuid,
+                              record.siteName,
+                              isSuggested(record),
+                            )
+                          "
+                        >
+                          {{ record.siteName }}
+                        </a>
+                      </template>
+                      <template v-else-if="column.key === 'installcapacity'">
+                        {{ Number(record.installcapacity ?? 0).toFixed(2) }}
+                      </template>
+                      <template v-else-if="column.key === 'pollute'">
+                        <span class="pollute-cell">
+                          {{ (Number(record.pollute ?? 0) * 100).toFixed(0) }}%
+                        </span>
+                      </template>
+                      <template v-else-if="column.key === 'lastCleanTime'">
+                        {{ String(record.lastCleanTime ?? '').slice(0, 10) }}
+                      </template>
+                      <template v-else-if="column.key === 'priceTotalClean'">
+                        {{ Number(record.priceTotalClean ?? 0).toFixed(2) }}
+                      </template>
+                      <template v-else-if="column.key === 'recoverIncome'">
+                        <span class="recover-income">
+                          {{ formatInt(recoverIncomeOf(record)) }}
+                        </span>
+                      </template>
+                      <template v-else-if="column.key === 'suggestStatus'">
+                        <Tag v-if="isSuggested(record)" color="error">
+                          建议清洗
+                        </Tag>
+                        <span v-else class="suggest-none">—</span>
+                      </template>
+                      <template v-else-if="column.key === 'action'">
+                        <a
+                          class="suggestion-action"
+                          @click.prevent="
+                            openSite(
+                              record.siteUuid,
+                              record.siteName,
+                              isSuggested(record),
+                            )
+                          "
+                        >
+                          查看清洗建议
+                        </a>
+                      </template>
+                    </template>
+                  </Table>
+                </TabPane>
+              </Tabs>
+            </Spin>
+          </Card>
         </template>
-
         <template v-else>
           <Card :bordered="false" class="detail-filter-card">
             <Form class="detail-filter" layout="inline" @submit.prevent>
@@ -1902,6 +2063,10 @@ onMounted(async () => {
   white-space: nowrap;
 }
 
+.suggest-none {
+  color: #bfbfbf;
+}
+
 .suggestion-detail {
   display: flex;
   flex-direction: column;
@@ -2468,7 +2633,26 @@ onMounted(async () => {
     width: 20%;
   }
 }
-</style>
+
+.region-detail-card {
+  min-height: calc(100vh - 210px);
+}
+
+.region-suggestion-count {
+  margin-left: 14px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #8c8c8c;
+}
+
+.region-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}</style>
 
 
 
