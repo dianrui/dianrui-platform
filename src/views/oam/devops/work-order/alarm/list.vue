@@ -30,9 +30,6 @@ defineOptions({ name: 'DevOpsWorkOrderAlarmList' });
 
 const router = useRouter();
 
-/** 原站「一键派单」页面（未纳入本次克隆范围，跳转源站真实页面） */
-const DISPATCH_URL = 'https://gfgj.aofeine.com/DevOps/workOrderNew/alarmDispatch';
-
 const stateLabel: Record<string, string> = {
   Complete: '已完成',
   Processing: '处理中',
@@ -354,7 +351,7 @@ function handlePageSizeChange(_: number, size: number) {
 }
 
 function openDispatch() {
-  window.open(DISPATCH_URL, '_blank', 'noopener');
+  router.push('/DevOps/workOrderNew/alarmDispatch');
 }
 
 async function toggleFullscreen() {

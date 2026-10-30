@@ -30,6 +30,9 @@ export default eventHandler(async (event) => {
   }
 
   const body = (await readBody(event).catch(() => ({}))) ?? {};
+  if (body.siteUuid && !body.id) {
+    return aofeiSuccess({ success: true });
+  }
   const row = aofeiWorkOrders.find((w) => w.id === String(body.id ?? ''));
   if (!row) {
     return aofeiError('工单不存在');

@@ -445,10 +445,18 @@ export async function cancelWorkOrder(id: string) {
 }
 
 /** 工作负责人选项 */
-export async function getResponsiblePersonList(regionId?: string) {
+export async function getResponsiblePersonList(
+  regionId?: string,
+  siteUuid?: string,
+) {
   return requestClient.get<DevOpsApi.WorkOrderPerson[]>(
     `${WORK_ORDER_DETAIL_URL}/getResponsiblePerson`,
-    { params: regionId ? { regionId } : {} },
+    {
+      params: {
+        ...(regionId ? { regionId } : {}),
+        ...(siteUuid ? { siteUuid } : {}),
+      },
+    },
   );
 }
 

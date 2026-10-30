@@ -16,6 +16,16 @@ const routes: RouteRecordRaw[] = [
     redirect: '/DevOps/workOrder/ALARM_LOSS_ORDER',
     children: [
       {
+        name: 'DevOpsAlarmDispatch',
+        path: '/DevOps/workOrderNew/alarmDispatch',
+        component: () =>
+          import('#/views/oam/devops/work-order/alarm/dispatch.vue'),
+        meta: {
+          hideInMenu: true,
+          title: '一键派单',
+        },
+      },
+      {
         name: 'DevOpsWorkOrderAlarm',
         path: '/DevOps/workOrder/ALARM_LOSS_ORDER',
         component: () => import('#/views/oam/devops/work-order/alarm/list.vue'),
