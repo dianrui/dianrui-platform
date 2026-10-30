@@ -86,6 +86,47 @@ export namespace AnalysisApi {
     siteUuid: string;
   }
 
+  /** 清洗分析-地区 AI 清洗报告 */
+  export interface CleaningRegionItem {
+    bill: number;
+    capacity: number;
+    cleanBill: number;
+    cleanDateEnd: string;
+    cleanDateStart: string;
+    cleanDesc: string;
+    cleanEnergy: number;
+    cleanServiceHours: number;
+    cost: number;
+    energy: number;
+    profitBill: number;
+    profitEnergy: number;
+    roi: number;
+    serviceHours: number;
+    siteId: number;
+    siteName: string;
+    [key: string]: any;
+  }
+
+  export interface CleaningRegionReport {
+    bill: number;
+    capacity: number;
+    city: null | string;
+    cleanBill: number;
+    cleanEnergy: number;
+    cleanServiceHours: number;
+    cost: number;
+    date: string;
+    energy: number;
+    generalDiagnosticOutline: string;
+    items: CleaningRegionItem[];
+    profitBill: number;
+    profitEnergy: number;
+    province: string;
+    roi: number;
+    serviceHours: number;
+    [key: string]: any;
+  }
+
   /** 清洗分析-组串污染度分组 */
   export interface CleaningStringGroup {
     itemList: Array<{
@@ -303,6 +344,17 @@ export async function getCleaningRecommendations(params?: { date?: string }) {
     return (body.data ?? {}) as Record<string, string>;
   }
   return (body ?? {}) as Record<string, string>;
+}
+
+/** 清洗分析-地区 AI 清洗报告（综合诊断概要 + 清洗建议列表） */
+export async function getCleaningRegionReport(params: {
+  date?: string;
+  province: string;
+}) {
+  return requestClient.get<AnalysisApi.CleaningRegionReport>(
+    '/aofei-weather/ai/getReport/region',
+    { params, responseReturn: 'body' },
+  );
 }
 
 /** 清洗分析-地区汇总（装机容量、损失电量、平均污染度） */

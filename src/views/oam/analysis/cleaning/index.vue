@@ -36,7 +36,6 @@ import {
   Table,
   TabPane,
   Tabs,
-  Tag,
   Tooltip,
   Tree,
 } from 'ant-design-vue';
@@ -45,9 +44,9 @@ import dayjs from 'dayjs';
 import {
   downloadCleaningExcel,
   getAreaSiteTree,
-  getCleaningAreaPage,
   getCleaningDailyPage,
   getCleaningRecommendations,
+  getCleaningRegionReport,
   getCleaningSetting,
   getCleaningStringPage,
   updateCleaningSetting,
@@ -180,205 +179,126 @@ watch(treeKeyword, () => {
   expandedKeys.value = collectExpandable(filteredTree.value);
 });
 
-/* ---------------------------------------------------------------- 汇总 */
+/* ---------------------------------------------------------------- 地区清洗报告 */
+const regionReport = ref<AnalysisApi.CleaningRegionReport | null>(null);
+const regionReportLoading = ref(false);
+const regionReportDate = ref<Dayjs>(YESTERDAY);
 
+const regionItems = computed(() => regionReport.value?.items ?? []);
 
-/* ---------------------------------------------------------------- 地区电站表格 */
-const regionRows = ref<AnalysisApi.CleaningRow[]>([]);
-/** 当前地区全部「建议清洗」电站（用于清洗建议汇总，非当前分页） */
-const regionAggRows = ref<AnalysisApi.CleaningRow[]>([]);
-const regionTotal = ref(0);
-const regionLoading = ref(false);
-const tablePage = reactive({ current: 1, pageSize: 10 });
-const regionTab = ref<'suggestion' | 'table'>('suggestion');
-const stationKeyword = ref('');
-const appliedStationKeyword = ref('');
-const sortState = reactive<{ key: string; order: 'ascend' | 'descend' }>({
-  key: 'pollute',
-  order: 'descend',
-});
+const regionRecommended = computed(() => regionItems.value.length > 0);
 
-const regionSuggestRows = computed(() =>
-  regionAggRows.value.filter((row) => isSuggested(row)),
+const regionSummaryText = computed(() =>
+  regionRecommended.value
+    ? `${regionName.value}共${regionItems.value.length}个电站纳入清洗建议`
+    : '当前区域暂无建议清洗的电站',
 );
 
-const regionSuggestTotal = computed(() => regionSuggestRows.value.length);
-
-function recoverEnergyOf(row: {
-  installcapacity?: number;
-  pollute?: number;
-}) {
-  return Number(row.installcapacity ?? 0) * 4 * 30 * Number(row.pollute ?? 0) * 0.6;
-}
-
-function recoverIncomeOf(row: {
-  installcapacity?: number;
-  pollute?: number;
-  priceEnergy?: number;
-}) {
-  return recoverEnergyOf(row) * Number(row.priceEnergy ?? 0);
-}
-
-function isSuggested(row: {
-  siteUuid?: string;
-  suggestCleaned?: string;
-}) {
-  return (
-    recommendedSites.value.has(String(row.siteUuid)) ||
-    String(row.suggestCleaned) === 'true'
-  );
-}
-
-const regionPolluteValue = computed(() => {
-  const rows = regionSuggestRows.value;
-  return rows.length
-    ? rows.reduce((sum, row) => sum + Number(row.pollute ?? 0), 0) / rows.length
-    : 0;
-});
-
-const regionSuggestionDeadline = computed(() =>
-  dayjs().add(7, 'day').format('YYYY-MM-DD'),
-);
-
-const regionSuggestionRecoverEnergy = computed(() =>
-  regionSuggestRows.value.reduce((sum, row) => sum + recoverEnergyOf(row), 0),
-);
-
-const regionSuggestionRecoverIncome = computed(() =>
-  regionSuggestRows.value.reduce((sum, row) => sum + recoverIncomeOf(row), 0),
-);
-
-const regionSuggestionCleanCost = computed(() =>
-  regionSuggestRows.value.reduce(
-    (sum, row) => sum + Number(row.priceTotalClean ?? 0),
+const regionServiceHours = computed(() =>
+  regionItems.value.reduce(
+    (sum, item) => sum + Number(item.serviceHours ?? 0),
     0,
   ),
 );
 
-const regionLastCleanTime = computed(() => {
-  const values = regionSuggestRows.value
-    .map((row) => String(row.lastCleanTime ?? ''))
-    .filter(Boolean)
-    .sort();
-  return values.at(-1)?.slice(0, 10) ?? '-';
-});
-
-const regionSuggestionRecommended = computed(() => regionSuggestTotal.value > 0);
-
-const regionSuggestionLevel = computed(() =>
-  regionPolluteValue.value >= 0.1 ? '高' : '中',
+const regionCleanServiceHours = computed(() =>
+  regionItems.value.reduce(
+    (sum, item) => sum + Number(item.cleanServiceHours ?? 0),
+    0,
+  ),
 );
 
-const regionSuggestionText = computed(() => {
-  const percent = (regionPolluteValue.value * 100).toFixed(0);
-  if (!regionSuggestionRecommended.value) {
-    return `当前区域平均污染度 ${percent}%，暂无建议清洗的电站。建议持续关注污染度变化，达到清洗条件后再安排。`;
-  }
-  return `当前区域平均污染度 ${percent}%，共 ${regionSuggestTotal.value} 个电站建议安排清洗。建议在 ${regionSuggestionDeadline.value} 前完成，预计未来 30 天可挽回约 ${formatInt(regionSuggestionRecoverEnergy.value)} kWh 发电量，折合电费 ${formatInt(regionSuggestionRecoverIncome.value)} 元。`;
-});
+function formatFixed(value: number | string | undefined, digits = 2) {
+  return Number(value ?? 0).toLocaleString('zh-CN', {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+  });
+}
 
-const regionSuggestionMetrics = computed(() => [
+const regionReportMetrics = computed(() => [
   {
-    label: '当前污染度',
-    unit: '%',
-    value: (regionPolluteValue.value * 100).toFixed(0),
+    icon: 'money',
+    label: '预测清洗成本',
+    value: `${formatFixed(regionReport.value?.cost)}元`,
   },
   {
-    label: '建议清洗时间',
-    unit: '',
-    value: regionSuggestionRecommended.value
-      ? `${regionSuggestionDeadline.value} 前`
-      : '暂不需要',
+    icon: 'zap',
+    label: '清洗前预测满发小时数',
+    value: `${formatFixed(regionServiceHours.value)}h`,
   },
   {
-    label: '上次清洗时间',
-    unit: '',
-    value: regionLastCleanTime.value,
+    icon: 'zap',
+    label: '清洗后预测满发小时数',
+    value: `${formatFixed(regionCleanServiceHours.value)}h`,
   },
   {
-    label: '清洗成本',
-    unit: '元',
-    value: formatInt(regionSuggestionCleanCost.value),
+    icon: 'trend',
+    label: '预测未来15天增益电量',
+    value: `${formatFixed(regionReport.value?.profitEnergy)}kWh`,
   },
   {
-    label: '预计挽回发电量',
-    unit: 'kWh',
-    value: formatInt(regionSuggestionRecoverEnergy.value),
+    icon: 'trend',
+    label: '预测未来15天增益收益',
+    value: `${formatFixed(regionReport.value?.profitBill)}元`,
   },
   {
-    label: '预计挽回损失电费',
-    unit: '元',
-    value: formatInt(regionSuggestionRecoverIncome.value),
+    icon: 'chart',
+    label: '预测投产比',
+    value: `1:${Number(regionReport.value?.roi ?? 0)}`,
   },
 ]);
-const regionColumns: TableColumnsType<AnalysisApi.CleaningRow> = [
+
+const regionOutlineParagraphs = computed(() =>
+  String(regionReport.value?.generalDiagnosticOutline ?? '')
+    .split(/\n+/)
+    .map((text) => text.trim())
+    .filter(Boolean),
+);
+
+
+const regionReportColumns: TableColumnsType<AnalysisApi.CleaningRegionItem> = [
   {
     dataIndex: 'siteName',
-    key: 'siteName',
-    sorter: true,
-    title: '电站名称',
-    width: 155,
-  },
-  {
-    dataIndex: 'provincecitydistrict',
     ellipsis: true,
-    key: 'provincecitydistrict',
-    title: '所在地区',
-    width: 100,
+    key: 'siteName',
+    title: '电站名',
+    width: 260,
   },
   {
-    dataIndex: 'installcapacity',
-    key: 'installcapacity',
-    sorter: true,
-    title: '装机容量 (kWp)',
-    width: 85,
-  },
-  {
-    align: 'center',
-    dataIndex: 'pollute',
-    key: 'pollute',
-    sorter: true,
-    title: '电站污染度',
-    width: 105,
-  },
-  {
-    dataIndex: 'lastCleanTime',
-    key: 'lastCleanTime',
-    sorter: true,
-    title: '上次清洗时间',
+    key: 'cost',
+    title: '预测清洗成本',
     width: 120,
   },
   {
-    dataIndex: 'priceTotalClean',
-    key: 'priceTotalClean',
-    title: '清洗成本 (元)',
-    width: 90,
+    key: 'serviceHours',
+    title: '清洗前预测满发小时数',
+    width: 130,
   },
   {
-    align: 'right',
-    key: 'recoverIncome',
-    title: '预计挽回损失 (元)',
-    width: 105,
+    key: 'cleanServiceHours',
+    title: '清洗后预测满发小时数',
+    width: 130,
   },
   {
-    align: 'center',
-    key: 'suggestStatus',
-    title: '是否建议清洗',
-    width: 118,
+    key: 'profitEnergy',
+    title: '预测未来15天增益电量',
+    width: 140,
   },
   {
-    align: 'center',
-    fixed: 'right',
-    key: 'action',
-    title: '操作',
-    width: 110,
+    key: 'profitBill',
+    title: '预测未来15天增益收益',
+    width: 140,
+  },
+  {
+    key: 'roi',
+    title: '预测投产比',
+    width: 100,
   },
 ];
 
 const detailChartHeight = computed(() =>
   Math.max(windowHeight.value - 548, 300),
 );
-const regionTableHeight = computed(() => Math.max(windowHeight.value - 470, 240));
 const detailTableHeight = computed(() => Math.max(windowHeight.value - 518, 240));
 
 /* ---------------------------------------------------------------- 电站详情 */
@@ -578,39 +498,21 @@ async function loadTree() {
   }
 }
 
-function sortParams() {
-  return { [`${sortState.key}Asc`]: sortState.order === 'ascend' };
-}
-
-async function loadRegionRows() {
-  regionLoading.value = true;
+async function loadRegionReport() {
+  if (!regionName.value) {
+    regionReport.value = null;
+    return;
+  }
+  regionReportLoading.value = true;
   try {
-    const query = {
-      current: tablePage.current,
-      date: YESTERDAY.format('YYYY-MM-DD'),
-      pageSize: tablePage.pageSize,
-      regionName: regionName.value,
-      siteName: appliedStationKeyword.value,
-      suggestOnly: 'true',
-      ...sortParams(),
-    };
-    const [body, aggBody] = await Promise.all([
-      getCleaningAreaPage(query),
-      // 建议清洗汇总需要地区全量数据，不受当前分页影响
-      getCleaningAreaPage({
-        current: 1,
-        date: query.date,
-        pageSize: 2000,
-        regionName: regionName.value,
-        siteName: appliedStationKeyword.value,
-        suggestOnly: 'true',
-      }).catch(() => null),
-    ]);
-    regionRows.value = body?.data ?? [];
-    regionTotal.value = Number(body?.total ?? 0);
-    regionAggRows.value = aggBody?.data ?? [];
+    regionReport.value = await getCleaningRegionReport({
+      date: regionReportDate.value.format('YYYY-MM-DD'),
+      province: regionName.value,
+    });
+  } catch {
+    regionReport.value = null;
   } finally {
-    regionLoading.value = false;
+    regionReportLoading.value = false;
   }
 }
 
@@ -693,9 +595,7 @@ function handleTreeSelect(_keys: any[], info: any) {
   mode.value = 'region';
   selectedSite.value = undefined;
   regionName.value = node.title;
-  regionTab.value = 'suggestion';
-  tablePage.current = 1;
-  loadRegionRows();
+  loadRegionReport();
 }
 
 function openSite(siteUuid: string, siteName: string, suggested?: boolean) {
@@ -711,41 +611,12 @@ function openSite(siteUuid: string, siteName: string, suggested?: boolean) {
   loadSiteDetail();
 }
 
-function applyStationSearch() {
-  appliedStationKeyword.value = stationKeyword.value.trim();
-  tablePage.current = 1;
-  loadRegionRows();
-}
-
-function resetStationSearch() {
-  stationKeyword.value = '';
-  appliedStationKeyword.value = '';
-  tablePage.current = 1;
-  loadRegionRows();
-}
-
-function handleTableChange(pagination: any, _filters: any, sorter: any) {
-  const currentSorter = Array.isArray(sorter) ? sorter[0] : sorter;
-  if (currentSorter?.order) {
-    sortState.key = String(currentSorter.columnKey ?? 'pollute');
-    sortState.order = currentSorter.order;
-  } else {
-    sortState.key = 'pollute';
-    sortState.order = 'descend';
-  }
-  tablePage.current = Number(pagination?.current ?? 1);
-  tablePage.pageSize = Number(pagination?.pageSize ?? 10);
-  loadRegionRows();
-}
-
 async function refreshAll() {
   treeKeyword.value = '';
-  regionName.value = '';
   mode.value = 'region';
   selectedSite.value = undefined;
   selectedKeys.value = [];
-  tablePage.current = 1;
-  await Promise.all([loadTree(), loadRegionRows()]);
+  await Promise.all([loadTree(), loadRegionReport()]);
   message.success('刷新成功');
 }
 
@@ -1080,7 +951,6 @@ async function savePriceSetting() {
     if (mode.value === 'site') {
       await loadSiteDetail();
     }
-    await loadRegionRows();
   } catch {
     message.error('提交失败，请重试！');
   } finally {
@@ -1107,7 +977,6 @@ async function saveCleanSetting() {
     message.success('提交成功');
     cleanModal.open = false;
     await loadSiteDetail();
-    await loadRegionRows();
   } catch {
     message.error('提交失败，请重试！');
   } finally {
@@ -1116,7 +985,7 @@ async function saveCleanSetting() {
 }
 
 onMounted(async () => {
-  await Promise.all([loadTree(), loadRegionRows()]);
+  await loadTree();
 });
 </script>
 
@@ -1194,216 +1063,185 @@ onMounted(async () => {
 
       <section class="cleaning-content">
         <template v-if="mode === 'region'">
+          <div class="region-date-bar">
+            <span class="region-date-label">日期：</span>
+            <DatePicker
+              v-model:value="regionReportDate"
+              :allow-clear="false"
+              class="region-date-picker"
+              format="YYYY-MM-DD"
+              @change="loadRegionReport"
+            />
+          </div>
+
           <Card :bordered="false" class="detail-card region-detail-card">
-            <Spin :spinning="regionLoading">
-              <div class="detail-title-row">
+            <Spin :spinning="regionReportLoading">
+              <div class="detail-title-row region-title-row">
                 <div class="detail-title-left">
-                  <span class="detail-site-name">{{ regionName || '全国' }}</span>
-                  <span class="region-suggestion-count">
-                    建议清洗电站 {{ regionSuggestTotal }} 个
+                  <span class="detail-site-name">
+                    {{ regionName || '地区清洗建议' }}
                   </span>
+                  <Button
+                    class="region-refresh"
+                    size="small"
+                    type="text"
+                    @click="loadRegionReport"
+                  >
+                    <RotateCw class="size-4" />
+                  </Button>
                 </div>
-                <span class="detail-last-clean">
-                  统计日期：{{ YESTERDAY.format('YYYY-MM-DD') }}
-                </span>
               </div>
 
-              <Tabs v-model:active-key="regionTab" class="detail-tabs">
-                <TabPane key="suggestion" tab="清洗建议">
-                  <div class="suggestion-detail">
-                    <div
-                      class="suggestion-banner"
-                      :class="
-                        regionSuggestionRecommended
-                          ? 'suggestion-banner--warn'
-                          : 'suggestion-banner--safe'
-                      "
-                    >
-                      <div class="suggestion-banner__icon">
-                        <img
-                          v-if="regionSuggestionRecommended"
-                          alt="建议清洗"
-                          src="/oam/cleaning/clean-brush.png"
-                        />
-                        <CircleCheckBig v-else class="size-8" />
+              <template v-if="regionName">
+                <Tabs default-active-key="suggestion" class="detail-tabs">
+                  <TabPane key="suggestion" tab="清洗建议">
+                    <div class="report-ai-note">
+                      该建议由 AI 生成，内容仅供参考
+                    </div>
+
+                    <div class="report-panel">
+                      <div class="report-panel__label">
+                        <span class="report-bar"></span>清洗结论
                       </div>
-                      <div class="suggestion-banner__body">
-                        <div class="suggestion-banner__title">
-                          {{
-                            regionSuggestionRecommended
-                              ? '建议安排清洗'
-                              : '暂不建议清洗'
-                          }}
-                        </div>
-                        <div class="suggestion-banner__desc">
-                          {{ regionSuggestionText }}
-                        </div>
+                      <div class="report-conclusion">
+                        <span
+                          class="report-conclusion__status"
+                          :class="regionRecommended ? 'is-clean' : 'is-safe'"
+                        >
+                          {{ regionRecommended ? '建议清洗' : '无需清洗' }}
+                        </span>
+                        <span class="report-conclusion__text">
+                          {{ regionSummaryText }}
+                        </span>
                       </div>
-                      <div class="suggestion-banner__level">
-                        优先级 {{ regionSuggestionLevel }}
+
+                      <div class="report-metrics">
+                        <div
+                          v-for="item in regionReportMetrics"
+                          :key="item.label"
+                          class="report-metric"
+                        >
+                          <div class="report-metric__label">
+                            {{ item.label }}
+                          </div>
+                          <div class="report-metric__value">
+                            {{ item.value }}
+                          </div>
+                          <span class="report-metric__icon">
+                            <svg
+                              v-if="item.icon === 'money'"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.6"
+                              viewBox="0 0 24 24"
+                            >
+                              <circle cx="12" cy="12" r="9" />
+                              <path
+                                d="M9 8l3 4 3-4M12 12v5M9.5 13.5h5M9.5 16h5"
+                              />
+                            </svg>
+                            <svg
+                              v-else-if="item.icon === 'zap'"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-linejoin="round"
+                              stroke-width="1.6"
+                              viewBox="0 0 24 24"
+                            >
+                              <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+                            </svg>
+                            <svg
+                              v-else-if="item.icon === 'trend'"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.6"
+                              viewBox="0 0 24 24"
+                            >
+                              <polyline points="3 17 9 11 13 15 21 7" />
+                              <polyline points="15 7 21 7 21 13" />
+                            </svg>
+                            <svg
+                              v-else
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.6"
+                              viewBox="0 0 24 24"
+                            >
+                              <path d="M3 20h18M6 20v-9M12 20V5M18 20v-6" />
+                            </svg>
+                          </span>
+                        </div>
                       </div>
                     </div>
 
-                    <div class="suggestion-metrics">
+                    <div class="report-panel report-outline">
+                      <div class="report-panel__title">
+                        <span class="report-bar report-bar--blue"></span>
+                        综合诊断概要
+                      </div>
                       <div
-                        v-for="item in regionSuggestionMetrics"
-                        :key="item.label"
-                        class="suggestion-metric"
+                        v-if="regionOutlineParagraphs.length"
+                        class="report-outline__body"
                       >
-                        <div class="suggestion-metric__label">
-                          {{ item.label }}
-                        </div>
-                        <div class="suggestion-metric__value">
-                          {{ item.value
-                          }}<span v-if="item.unit">{{
-                            item.unit
-                          }}</span>
-                        </div>
+                        <p
+                          v-for="(paragraph, index) in regionOutlineParagraphs"
+                          :key="index"
+                        >
+                          {{ paragraph }}
+                        </p>
                       </div>
+                      <Empty
+                        v-else
+                        :image="Empty.PRESENTED_IMAGE_SIMPLE"
+                        description="暂无诊断概要"
+                      />
                     </div>
 
-                    <div class="suggestion-note">
-                      <div class="suggestion-note__title">建议说明</div>
-                      <ul>
-                        <li>
-                          污染度反映组件表面积灰程度，污染度越高，遮挡损失越大。
-                        </li>
-                        <li>
-                          清洗成本按当前配置的清洗单价 × 装机容量计算，可在配置条中调整。
-                        </li>
-                        <li>
-                          预计挽回收益按未来 30 天、日均 4 小时等效发电测算，仅供参考。
-                        </li>
-                      </ul>
-                    </div>
-
-                    <div class="suggestion-actions">
-                      <Button type="primary" @click="regionTab = 'table'">
-                        查看明细数据
-                      </Button>
-                      <Button @click="openCleanModal">调整清洗成本</Button>
-                    </div>
-                  </div>
-                </TabPane>
-
-                <TabPane key="table" tab="表格">
-                  <div class="region-table-toolbar">
-                    <Form class="table-filter" layout="inline" @submit.prevent>
-                      <FormItem label="电站名称">
-                        <Input
-                          v-model:value="stationKeyword"
-                          allow-clear
-                          class="w-[220px]"
-                          placeholder="请输入查询"
-                          @press-enter="applyStationSearch"
-                        />
-                      </FormItem>
-                      <div class="filter-actions">
-                        <Button @click="resetStationSearch">重 置</Button>
-                        <Button type="primary" @click="applyStationSearch">
-                          查 询
-                        </Button>
+                    <div class="report-list">
+                      <div class="report-list__title">
+                        {{ regionName }}电站清洗建议列表
                       </div>
-                    </Form>
-                    <div class="table-toolbar">
-                      <Tooltip title="导出清洗建议">
-                        <Button
-                          :loading="excelLoading"
-                          size="small"
-                          type="text"
-                          @click="exportExcel"
-                        >
-                          <DownloadIcon class="size-4" />
-                        </Button>
-                      </Tooltip>
-                      <Tooltip title="刷新">
-                        <Button
-                          size="small"
-                          type="text"
-                          @click="handleRegionRefresh"
-                        >
-                          <RotateCw class="size-4" />
-                        </Button>
-                      </Tooltip>
+                      <Table
+                        :columns="regionReportColumns"
+                        :data-source="regionItems"
+                        :pagination="false"
+                        :scroll="{ x: 980 }"
+                        class="cleaning-table report-list__table"
+                        row-key="siteId"
+                        size="middle"
+                      >
+                        <template #bodyCell="{ column, record }">
+                          <template v-if="column.key === 'cost'">
+                            {{ formatFixed(record.cost) }}元
+                          </template>
+                          <template v-else-if="column.key === 'serviceHours'">
+                            {{ formatFixed(record.serviceHours) }}h
+                          </template>
+                          <template
+                            v-else-if="column.key === 'cleanServiceHours'"
+                          >
+                            {{ formatFixed(record.cleanServiceHours) }}h
+                          </template>
+                          <template v-else-if="column.key === 'profitEnergy'">
+                            {{ formatFixed(record.profitEnergy) }}kWh
+                          </template>
+                          <template v-else-if="column.key === 'profitBill'">
+                            {{ formatFixed(record.profitBill) }}元
+                          </template>
+                          <template v-else-if="column.key === 'roi'">
+                            1:{{ Number(record.roi ?? 0) }}
+                          </template>
+                        </template>
+                      </Table>
                     </div>
-                  </div>
-
-                  <Table
-                    :columns="regionColumns"
-                    :data-source="regionRows"
-                    :loading="regionLoading"
-                    :pagination="{
-                      current: tablePage.current,
-                      pageSize: tablePage.pageSize,
-                      pageSizeOptions: ['10', '20', '50', '100', '200', '500'],
-                      showSizeChanger: true,
-                      showTotal: (total: number) => `共 ${total} 条`,
-                      total: regionTotal,
-                    }"
-                    :scroll="{ x: 988, y: regionTableHeight }"
-                    class="cleaning-table"
-                    row-key="id"
-                    size="middle"
-                    @change="handleTableChange"
-                  >
-                    <template #bodyCell="{ column, record }">
-                      <template v-if="column.key === 'siteName'">
-                        <a
-                          class="site-link"
-                          @click.prevent="
-                            openSite(
-                              record.siteUuid,
-                              record.siteName,
-                              isSuggested(record),
-                            )
-                          "
-                        >
-                          {{ record.siteName }}
-                        </a>
-                      </template>
-                      <template v-else-if="column.key === 'installcapacity'">
-                        {{ Number(record.installcapacity ?? 0).toFixed(2) }}
-                      </template>
-                      <template v-else-if="column.key === 'pollute'">
-                        <span class="pollute-cell">
-                          {{ (Number(record.pollute ?? 0) * 100).toFixed(0) }}%
-                        </span>
-                      </template>
-                      <template v-else-if="column.key === 'lastCleanTime'">
-                        {{ String(record.lastCleanTime ?? '').slice(0, 10) }}
-                      </template>
-                      <template v-else-if="column.key === 'priceTotalClean'">
-                        {{ Number(record.priceTotalClean ?? 0).toFixed(2) }}
-                      </template>
-                      <template v-else-if="column.key === 'recoverIncome'">
-                        <span class="recover-income">
-                          {{ formatInt(recoverIncomeOf(record)) }}
-                        </span>
-                      </template>
-                      <template v-else-if="column.key === 'suggestStatus'">
-                        <Tag v-if="isSuggested(record)" color="error">
-                          建议清洗
-                        </Tag>
-                        <span v-else class="suggest-none">—</span>
-                      </template>
-                      <template v-else-if="column.key === 'action'">
-                        <a
-                          class="suggestion-action"
-                          @click.prevent="
-                            openSite(
-                              record.siteUuid,
-                              record.siteName,
-                              isSuggested(record),
-                            )
-                          "
-                        >
-                          查看清洗建议
-                        </a>
-                      </template>
-                    </template>
-                  </Table>
-                </TabPane>
-              </Tabs>
+                  </TabPane>
+                </Tabs>
+              </template>
+              <Empty
+                v-else
+                :image="Empty.PRESENTED_IMAGE_SIMPLE"
+                description="请选择左侧省份或城市查看清洗建议"
+              />
             </Spin>
           </Card>
         </template>
@@ -2634,24 +2472,200 @@ onMounted(async () => {
   }
 }
 
+.region-date-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 24px;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.region-date-label {
+  font-size: 14px;
+  color: #333;
+  white-space: nowrap;
+}
+
+.region-date-picker {
+  width: 246px;
+}
+
 .region-detail-card {
-  min-height: calc(100vh - 210px);
+  min-height: calc(100vh - 260px);
 }
 
-.region-suggestion-count {
-  margin-left: 14px;
+.region-detail-card :deep(.ant-card-body) {
+  padding: 20px 24px 24px;
+}
+
+.region-title-row {
+  margin: 0 0 4px;
+}
+
+.region-refresh {
+  margin-left: 2px;
+  color: #1677ff;
+}
+
+.report-ai-note {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  color: #999;
+}
+
+.report-panel {
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+}
+
+.report-panel__label,
+.report-panel__title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.report-panel__label {
   font-size: 13px;
-  font-weight: 400;
-  color: #8c8c8c;
+  color: #666;
 }
 
-.region-table-toolbar {
+.report-panel__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #333;
+}
+
+.report-bar {
+  width: 3px;
+  height: 14px;
+  background: #d9d9d9;
+  border-radius: 2px;
+}
+
+.report-bar--blue {
+  height: 16px;
+  background: #1677ff;
+}
+
+.report-conclusion {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: baseline;
+  margin-bottom: 18px;
+}
+
+.report-conclusion__status {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.report-conclusion__status.is-clean {
+  color: #1677ff;
+}
+
+.report-conclusion__status.is-safe {
+  color: #10b981;
+}
+
+.report-conclusion__text {
+  font-size: 14px;
+  color: #666;
+}
+
+.report-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+.report-metric {
+  position: relative;
+  padding: 14px 16px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+}
+
+.report-metric__label {
+  padding-right: 30px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: #999;
+}
+
+.report-metric__value {
+  padding-right: 30px;
+  font-size: 20px;
+  font-weight: 600;
+  color: #333;
+  word-break: break-all;
+}
+
+.report-metric__icon {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  color: #999;
+  border: 1px solid #eee;
+  border-radius: 50%;
+}
+
+.report-metric__icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.report-outline__body p {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: #555;
+  white-space: pre-wrap;
+}
+
+.report-outline__body p:last-child {
+  margin-bottom: 0;
+}
+
+.report-list {
+  margin-top: 8px;
+}
+
+.report-list__title {
+  margin: 20px 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.report-list__table :deep(.ant-table-thead > tr > th) {
+  background: #fafafa;
+}
+
+@media (max-width: 1200px) {
+  .report-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .report-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .region-date-picker {
+    width: 100%;
+  }
 }</style>
 
 
