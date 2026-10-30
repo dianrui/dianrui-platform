@@ -34,6 +34,34 @@ type EchartsUIType = typeof EchartsUI | undefined;
 
 type EchartsThemeType = 'dark' | 'light' | null;
 
+function hideLineSymbols(options: EChartsOption): EChartsOption {
+  const normalizeSeries = (series: any): any => {
+    if (Array.isArray(series)) {
+      return series.map((item) => normalizeSeries(item));
+    }
+    if (!series || typeof series !== 'object') {
+      return series;
+    }
+    if (series.type === 'line') {
+      return {
+        ...series,
+        showSymbol: false,
+        symbol: 'none',
+      };
+    }
+    return series;
+  };
+
+  if (!options.series) {
+    return options;
+  }
+
+  return {
+    ...options,
+    series: normalizeSeries(options.series),
+  };
+}
+
 function useEcharts(chartRef: Ref<EchartsUIType>) {
   let chartInstance: echarts.ECharts | null = null;
   let cacheOptions: EChartsOption = {};
@@ -91,9 +119,9 @@ function useEcharts(chartRef: Ref<EchartsUIType>) {
     if (!unref(isActiveRef)) {
       return Promise.resolve(null);
     }
-    cacheOptions = options;
+    cacheOptions = hideLineSymbols(options);
     const currentOptions = {
-      ...options,
+      ...hideLineSymbols(options),
       ...getOptions.value,
     };
     return new Promise((resolve) => {
@@ -141,7 +169,7 @@ function useEcharts(chartRef: Ref<EchartsUIType>) {
 
         // 合并你原有的全局配置（比如 backgroundColor）
         const finalOption = {
-          ...option,
+          ...hideLineSymbols(option),
           ...getOptions.value,
         };
 
