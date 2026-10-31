@@ -169,6 +169,24 @@ export namespace AnalysisApi {
     sn: string;
   }
 
+  /** 清洗分析-单站组串污染度（dayMppt/pv/detail） */
+  export interface CleaningPvStringItem {
+    achievementRate: string;
+    cleanType: string;
+    cleanTypeDesc: string;
+    id: string;
+    pvIndex: string;
+    pollute: number;
+    stringPolluteLevel?: number | string;
+    [key: string]: any;
+  }
+
+  export interface CleaningPvGroup {
+    itemList: CleaningPvStringItem[];
+    name: string;
+    sn: string;
+  }
+
   /** 异常组串分析行 */
   export interface UnusualStringRow {
     siteName: string;
@@ -484,6 +502,20 @@ export async function updateCleaningSetting(data: {
   month: string;
 }) {
   return requestClient.post('/aofei-power-station/powerStationPollute/updateSetting', data);
+}
+
+/** 清洗分析-组串污染度（返回原始 body，保留 total）
+ *  原站「组串」页签使用 dayMppt/pv/detail，按逆变器分组。
+ */
+export async function getCleaningPvDetail(params: {
+  endDate: string;
+  siteUuid: string;
+  startDate: string;
+}) {
+  return requestClient.get<AnalysisApi.PageBody<AnalysisApi.CleaningPvGroup>>(
+    '/aofei-power-station/dayMppt/pv/detail',
+    { params, responseReturn: 'body' },
+  );
 }
 
 /** 清洗分析-组串污染度（返回原始 body，保留 total） */

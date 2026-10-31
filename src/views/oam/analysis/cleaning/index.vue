@@ -44,11 +44,11 @@ import {
   downloadCleaningExcel,
   getAreaSiteTree,
   getCleaningDailyPage,
+  getCleaningPvDetail,
   getCleaningRecommendations,
   getCleaningRegionReport,
   getCleaningSetting,
   getCleaningSiteReport,
-  getCleaningStringPage,
   updateCleaningSetting,
 } from '#/api/oam/analysis';
 
@@ -327,7 +327,7 @@ const showChartLabels = computed(
   () => showLabels.value && windowWidth.value > 900,
 );
 const setting = ref<AnalysisApi.CleaningSetting>();
-const stringGroups = ref<AnalysisApi.CleaningStringGroup[]>([]);
+const stringGroups = ref<AnalysisApi.CleaningPvGroup[]>([]);
 const stringLoading = ref(false);
 const detailChartRef = ref<EchartsUIType>();
 const { renderEcharts } = useEcharts(detailChartRef);
@@ -483,6 +483,21 @@ const stringLevelStyle: Record<
   '4': { bgColor: '#B6FCB3', color: '#166534', pvColor: '#16A326' },
 };
 
+/** dayMppt/pv/detail 不返回污染等级，按原站色阶用污染度折算 */
+function stringPolluteLevelOf(pollute: number | string | undefined) {
+  const percent = Math.round(Number(pollute ?? 0) * 100);
+  if (percent >= 30) {
+    return '0';
+  }
+  if (percent >= 20) {
+    return '1';
+  }
+  if (percent >= 18) {
+    return '2';
+  }
+  return '4';
+}
+
 function formatMoney(value: number | string | undefined) {
   return Number(value ?? 0).toFixed(2);
 }
@@ -546,12 +561,10 @@ async function loadSiteDetail() {
         }),
         // month 不传，由后端返回当前月配置（传 yyyy-MM 会被判为参数有误）
         getCleaningSetting({ siteUuid: site.siteUuid }),
-        getCleaningStringPage({
-          current: 1,
-          endTime,
-          pageSize: 9999,
+        getCleaningPvDetail({
+          endDate: endTime,
           siteUuid: site.siteUuid,
-          startTime,
+          startDate: endTime,
         }),
         getCleaningSiteReport({
           date: YESTERDAY.format('YYYY-MM-DD'),
@@ -587,7 +600,15 @@ async function loadSiteDetail() {
     };
     stringGroups.value =
       stringResult.status === 'fulfilled'
-        ? (stringResult.value?.data ?? [])
+        ? (stringResult.value?.data ?? []).map((group) => ({
+            ...group,
+            itemList: [...(group.itemList ?? [])]
+              .sort((a, b) => Number(b.pollute ?? 0) - Number(a.pollute ?? 0))
+              .map((item) => ({
+                ...item,
+                stringPolluteLevel: stringPolluteLevelOf(item.pollute),
+              })),
+          }))
         : [];
     await nextTick();
     renderChart();
@@ -2350,17 +2371,17 @@ onMounted(async () => {
 }
 
 .string-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
   align-content: flex-start;
   width: 100%;
   padding: 16px 8px 0;
 }
 
 .string-card {
-  width: calc(33.333% - 11px);
-  margin-bottom: 16px;
+  width: 100%;
+  margin-bottom: 0;
 }
 
 .string-card :deep(.ant-card-head) {
@@ -2392,7 +2413,7 @@ onMounted(async () => {
 }
 
 .string-item {
-  width: calc(100% / 6);
+  width: 25%;
   padding: 8px 0;
   line-height: 20px;
   text-align: center;
@@ -2478,8 +2499,12 @@ onMounted(async () => {
     width: 100% !important;
   }
 
+  .string-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .string-item {
-    width: 20%;
+    width: 25%;
   }
 }
 
@@ -2523,8 +2548,12 @@ onMounted(async () => {
     min-width: 100%;
   }
 
+  .string-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .string-item {
-    width: 20%;
+    width: 25%;
   }
 }
 
