@@ -161,11 +161,6 @@ const analysis = ref<StringAnalysisDetailData>();
 const analysisLoading = ref(false);
 /** 右侧内容容器（桌面端独立滚动），切站后回到顶部 */
 const contentRef = ref<HTMLDivElement>();
-/** 当前展示的数据来自回退批次时的批次文案（空表示就是所选批次） */
-const fallbackBatchLabel = ref('');
-
-/** 所选批次没有该电站的组串明细时，最多回溯几个批次 */
-const FALLBACK_BATCH_LIMIT = 4;
 
 let analysisSeq = 0;
 
@@ -183,11 +178,6 @@ const batchOptions = computed(() =>
     label: `${item.countStartTime}至${item.countEndTime}`,
     value: item.id,
   })),
-);
-
-const batchLabel = computed(
-  () =>
-    batchOptions.value.find((item) => item.value === batchId.value)?.label ?? '',
 );
 
 const levelOptions = computed(() =>
@@ -490,7 +480,8 @@ async function loadBatches() {
   try {
     const list = await getStringHealthBatchList();
     batches.value = (list ?? []).filter((item) => item?.id !== undefined);
-    batchId.value = batches.value[0]?.id;
+    // 原站默认不选批次，批次参数为空，展示全部批次的最新统计
+    batchId.value = undefined;
   } catch {
     batches.value = [];
     batchId.value = undefined;
@@ -499,9 +490,8 @@ async function loadBatches() {
 
 async function loadAnalysis() {
   const site = selectedSite.value;
-  if (!site.uuid || batchId.value === undefined) {
+  if (!site.uuid) {
     analysis.value = undefined;
-    fallbackBatchLabel.value = '';
     return;
   }
   const seq = ++analysisSeq;
@@ -510,53 +500,24 @@ async function loadAnalysis() {
   try {
     // 必须带当前运维可行性，否则切换「等待恢复型/无法处理型」后下方列表不变化；
     // 未选健康等级时只传类型即可（该参数不能为空）
-    let data = (
+    const data = (
       await getStringAnalysisDetail({
         current: 1,
         pageSize: 9999,
         siteUuid: site.uuid,
-        stringHealthBatchId: batchId.value,
+        // 原站未选批次时传空字符串，而不是不带该参数
+        stringHealthBatchId: batchId.value ?? '',
         stringHealthLevelList: levelList,
       })
     )?.data;
     if (seq !== analysisSeq) {
       return;
     }
-
-    // 批次是按天增量跑的，新批次里可能只有少数电站在管组串明细
-    // （totalQuantity = 0）。此时右侧 KPI 全为 0、逆变器整块消失，看起来就像
-    // 「点了电站但右侧没数据」，所以回溯最近几个批次，找到第一个有明细的批次兜底。
-    let fallbackLabel = '';
-    if (data && num(data.totalQuantity) === 0) {
-      const candidates = batches.value
-        .filter((item) => String(item.id) !== String(batchId.value))
-        .slice(0, FALLBACK_BATCH_LIMIT);
-      for (const candidate of candidates) {
-        const alt = await getStringAnalysisDetail({
-          current: 1,
-          pageSize: 9999,
-          siteUuid: site.uuid,
-          stringHealthBatchId: candidate.id,
-          stringHealthLevelList: levelList,
-        });
-        if (seq !== analysisSeq) {
-          return;
-        }
-        if (num(alt?.data?.totalQuantity) > 0) {
-          data = alt?.data;
-          fallbackLabel = `${candidate.countStartTime}至${candidate.countEndTime}`;
-          break;
-        }
-      }
-    }
-
     analysis.value = data ?? undefined;
-    fallbackBatchLabel.value = fallbackLabel;
     contentRef.value?.scrollTo?.({ top: 0 });
   } catch {
     if (seq === analysisSeq) {
       analysis.value = undefined;
-      fallbackBatchLabel.value = '';
     }
   } finally {
     if (seq === analysisSeq) {
@@ -572,19 +533,12 @@ function selectSite(node: AnalysisTreeNode) {
 }
 
 async function loadTree() {
-  if (batchId.value === undefined) {
-    treeBody.value = undefined;
-    selectedKeys.value = [];
-    selectedSite.value = { name: '', uuid: '' };
-    analysis.value = undefined;
-    return;
-  }
   treeLoading.value = true;
   try {
     const body = await getStringAnalysisAreaTree({
       areaLevel: 2,
       pvTypeList: activeType.value,
-      stringHealthBatchId: batchId.value,
+      stringHealthBatchId: batchId.value ?? '',
       stringHealthLevelList: levelParam(),
     });
     treeBody.value = body;
@@ -593,7 +547,7 @@ async function loadTree() {
     const current = selectedSite.value.uuid
       ? findStationByKey(nodes, selectedSite.value.uuid)
       : undefined;
-    const next = current ?? findStation(nodes, true) ?? findStation(nodes, false);
+    const next = current ?? findStation(nodes, false);
     if (next) {
       selectSite(next);
     } else {
@@ -853,17 +807,12 @@ onMounted(async () => {
               </Button>
             </div>
 
-            <div
-              v-if="fallbackBatchLabel"
-              class="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-700"
-            >
-              所选批次（{{ batchLabel }}）暂无该电站的组串明细，当前展示
-              {{ fallbackBatchLabel }} 批次的数据；如需严格按所选批次查看，可在左侧切换批次。
-            </div>
-
             <div v-if="pvSections.length" class="mt-3 flex flex-col gap-4">
               <section v-for="section in pvSections" :key="section.key">
-                <div class="mb-2 text-sm font-semibold">
+                <div
+                  v-if="pvSections.length > 1"
+                  class="mb-2 text-sm font-semibold"
+                >
                   {{ section.title }}
                 </div>
                 <div
@@ -890,17 +839,17 @@ onMounted(async () => {
                         <Settings class="size-4" />
                       </Button>
                     </template>
-                    <div class="grid grid-cols-3 gap-1.5 2xl:grid-cols-4">
+                    <div class="grid grid-cols-3 gap-0.5 xl:grid-cols-4 2xl:grid-cols-5">
                       <div
                         v-for="item in inverter.items"
                         :key="item.id ?? item.pvIndex"
-                        class="rounded-md border p-1.5 text-center"
+                        class="rounded-md border p-0.5 text-center"
                         :style="chipStyle(item)"
                       >
                         <div class="text-xs opacity-80">
                           {{ item.pvIndex }}
                         </div>
-                        <div class="text-lg font-semibold">
+                        <div class="text-[15px] font-semibold leading-5">
                           {{ formatScore(item.stringHealthScore) }}
                         </div>
                         <div class="text-xs opacity-80">
