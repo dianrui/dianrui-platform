@@ -86,6 +86,35 @@ export namespace AnalysisApi {
     siteUuid: string;
   }
 
+  /** 清洗分析-单站 AI 清洗报告 */
+  export interface CleaningSiteConclusion {
+    bill: number;
+    cleanBill: number;
+    cleanDateEnd: string;
+    cleanDateStart: string;
+    cleanDesc: string;
+    cleanEnergy: number;
+    cleanServiceHours: number;
+    cost: number;
+    energy: number;
+    profitBill: number;
+    profitEnergy: number;
+    remark: string;
+    roi: number;
+    serviceHours: number;
+    [key: string]: any;
+  }
+
+  export interface CleaningSiteReport {
+    conclusion: CleaningSiteConclusion;
+    date: string;
+    diagnosisDetails: string;
+    generalDiagnosticOutline: string;
+    response: any;
+    review: string;
+    [key: string]: any;
+  }
+
   /** 清洗分析-地区 AI 清洗报告 */
   export interface CleaningRegionItem {
     bill: number;
@@ -354,6 +383,17 @@ export async function getCleaningRegionReport(params: {
 }) {
   return requestClient.get<AnalysisApi.CleaningRegionReport>(
     '/aofei-weather/ai/getReport/region',
+    { params, responseReturn: 'body' },
+  );
+}
+
+/** 清洗分析-单站 AI 清洗报告（结论、诊断详情、综合评述） */
+export async function getCleaningSiteReport(params: {
+  date?: string;
+  siteUuid: string;
+}) {
+  return requestClient.get<AnalysisApi.CleaningSiteReport>(
+    '/aofei-weather/ai/getReport',
     { params, responseReturn: 'body' },
   );
 }

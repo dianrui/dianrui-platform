@@ -11,7 +11,6 @@ import { useWindowSize } from '@vueuse/core';
 import { Page } from '@vben/common-ui';
 import {
   CircleAlert,
-  CircleCheckBig,
   Download as DownloadIcon,
   Pencil,
   RotateCw,
@@ -48,9 +47,13 @@ import {
   getCleaningRecommendations,
   getCleaningRegionReport,
   getCleaningSetting,
+  getCleaningSiteReport,
   getCleaningStringPage,
   updateCleaningSetting,
 } from '#/api/oam/analysis';
+
+import ReportMetricIcon from './report-metric-icon.vue';
+import { renderReportMarkdown } from './render-markdown';
 
 defineOptions({ name: 'PowerPlantCleaningAnalysis' });
 
@@ -260,10 +263,7 @@ const regionReportMetrics = computed(() => [
 ]);
 
 const regionOutlineParagraphs = computed(() =>
-  String(regionReport.value?.generalDiagnosticOutline ?? '')
-    .split(/\n+/)
-    .map((text) => text.trim())
-    .filter(Boolean),
+  splitParagraphs(regionReport.value?.generalDiagnosticOutline),
 );
 
 
@@ -318,6 +318,7 @@ const detailDateRange = ref<[Dayjs, Dayjs]>([
   YESTERDAY,
 ]);
 const detailRows = ref<AnalysisApi.CleaningDailyRow[]>([]);
+const siteReport = ref<AnalysisApi.CleaningSiteReport | null>(null);
 const detailLoading = ref(false);
 const detailTab = ref('suggestion');
 const detailChartMetric = ref<'generation' | 'loss'>('loss');
@@ -342,76 +343,70 @@ const cleanUnitPrice = computed(() => {
     : 0;
 });
 
-const suggestionPollute = computed(() =>
-  Number(latestDetailRow.value?.pollute ?? 0),
-);
-const suggestionRecommended = computed(() =>
-  Boolean(selectedSite.value?.suggested),
-);
-const suggestionLevel = computed(() => {
-  if (!suggestionRecommended.value) {
-    return '低';
-  }
-  return suggestionPollute.value >= 0.1 ? '高' : '中';
-});
-const suggestionRecoverEnergy = computed(() => {
-  const capacity = Number(
-    setting.value?.installCapacity ??
-      latestDetailRow.value?.installcapacity ??
-      0,
-  );
-  return capacity * 4 * 30 * suggestionPollute.value * 0.6;
-});
-const suggestionRecoverIncome = computed(
-  () =>
-    suggestionRecoverEnergy.value * Number(setting.value?.priceEnergy ?? 0),
-);
-const suggestionDeadline = computed(() =>
-  dayjs().add(7, 'day').format('YYYY-MM-DD'),
-);
-const suggestionText = computed(() => {
-  const percent = (suggestionPollute.value * 100).toFixed(0);
-  if (suggestionRecommended.value) {
-    return `当前污染度 ${percent}%，系统评估建议安排清洗。建议在 ${suggestionDeadline.value} 前完成，预计未来 30 天可挽回约 ${formatInt(suggestionRecoverEnergy.value)} kWh 发电量，折合电费 ${formatInt(suggestionRecoverIncome.value)} 元。`;
-  }
-  return `当前污染度 ${percent}%，系统评估暂不建议清洗。建议持续关注污染度变化，达到清洗条件后再安排，避免过度清洗增加成本。`;
-});
-const suggestionMetrics = computed(() => [
-  {
-    label: '当前污染度',
-    unit: '%',
-    value: (suggestionPollute.value * 100).toFixed(0),
-  },
-  {
-    label: '建议清洗时间',
-    unit: '',
-    value: suggestionRecommended.value ? `${suggestionDeadline.value} 前` : '暂不需要',
-  },
-  {
-    label: '上次清洗时间',
-    unit: '',
-    value: latestDetailRow.value?.lastCleanTime?.slice(0, 10) ?? '-',
-  },
-  {
-    label: '清洗成本',
-    unit: '元',
-    value: formatMoney(setting.value?.priceTotalClean),
-  },
-  {
-    label: '预计挽回发电量',
-    unit: 'kWh',
-    value: formatInt(suggestionRecoverEnergy.value),
-  },
-  {
-    label: '预计挽回损失电费',
-    unit: '元',
-    value: formatInt(suggestionRecoverIncome.value),
-  },
-]);
-
-function formatInt(value: number | string | undefined) {
-  return Math.round(Number(value ?? 0)).toLocaleString('zh-CN');
+function splitParagraphs(text?: string) {
+  return String(text ?? '')
+    .split(/\n+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
+
+const siteConclusion = computed(() => siteReport.value?.conclusion);
+
+const siteRecommended = computed(
+  () => siteConclusion.value?.cleanDesc === '建议清洗',
+);
+
+const siteCleanDateText = computed(() => {
+  const start = siteConclusion.value?.cleanDateStart;
+  const end = siteConclusion.value?.cleanDateEnd;
+  return start && end ? `${start} 至 ${end}` : '--';
+});
+
+const siteReportMetrics = computed(() => {
+  const conclusion = siteConclusion.value;
+  return [
+    {
+      icon: 'money',
+      label: '预测清洗成本',
+      value: `${formatFixed(conclusion?.cost)}元`,
+    },
+    {
+      icon: 'zap',
+      label: '清洗前预测满发小时数',
+      value: `${formatFixed(conclusion?.serviceHours)}h`,
+    },
+    {
+      icon: 'zap',
+      label: '清洗后预测满发小时数',
+      value: `${formatFixed(conclusion?.cleanServiceHours)}h`,
+    },
+    {
+      icon: 'trend',
+      label: '预测未来15天增益电量',
+      value: `${formatFixed(conclusion?.profitEnergy)}kWh`,
+    },
+    {
+      icon: 'trend',
+      label: '预测未来15天增益收益',
+      value: `${formatFixed(conclusion?.profitBill)}元`,
+    },
+    {
+      icon: 'chart',
+      label: '预测投产比',
+      value: `1:${Number(conclusion?.roi ?? 0)}`,
+    },
+  ];
+});
+
+const siteOutlineParagraphs = computed(() =>
+  splitParagraphs(siteReport.value?.generalDiagnosticOutline),
+);
+
+const siteDiagnosisHtml = computed(() =>
+  renderReportMarkdown(siteReport.value?.diagnosisDetails ?? ''),
+);
+
+const siteReview = computed(() => siteReport.value?.review ?? '');
 
 const detailColumns: TableColumnsType<AnalysisApi.CleaningDailyRow> = [
   {
@@ -540,24 +535,32 @@ async function loadSiteDetail() {
   const endTime = (end ?? YESTERDAY).format('YYYY-MM-DD');
   try {
     // 逐日趋势用 dayMppt/site/page（powerStationPollute/page/site 对该账号恒返回空）
-    const [dailyResult, settingResult, stringResult] = await Promise.allSettled([
-      getCleaningDailyPage({
-        current: 1,
-        endDate: endTime,
-        pageSize: 9999,
-        siteUuid: site.siteUuid,
-        startDate: startTime,
-      }),
-      // month 不传，由后端返回当前月配置（传 yyyy-MM 会被判为参数有误）
-      getCleaningSetting({ siteUuid: site.siteUuid }),
-      getCleaningStringPage({
-        current: 1,
-        endTime,
-        pageSize: 9999,
-        siteUuid: site.siteUuid,
-        startTime,
-      }),
-    ]);
+    const [dailyResult, settingResult, stringResult, reportResult] =
+      await Promise.allSettled([
+        getCleaningDailyPage({
+          current: 1,
+          endDate: endTime,
+          pageSize: 9999,
+          siteUuid: site.siteUuid,
+          startDate: startTime,
+        }),
+        // month 不传，由后端返回当前月配置（传 yyyy-MM 会被判为参数有误）
+        getCleaningSetting({ siteUuid: site.siteUuid }),
+        getCleaningStringPage({
+          current: 1,
+          endTime,
+          pageSize: 9999,
+          siteUuid: site.siteUuid,
+          startTime,
+        }),
+        getCleaningSiteReport({
+          date: YESTERDAY.format('YYYY-MM-DD'),
+          siteUuid: site.siteUuid,
+        }),
+      ]);
+
+    siteReport.value =
+      reportResult.status === 'fulfilled' ? (reportResult.value ?? null) : null;
 
     const dailyRows =
       dailyResult.status === 'fulfilled' ? (dailyResult.value?.data ?? []) : [];
@@ -1345,81 +1348,118 @@ onMounted(async () => {
 
 
                 <TabPane key="suggestion" tab="清洗建议">
-                  <div class="suggestion-detail">
-                    <div
-                      class="suggestion-banner"
-                      :class="
-                        suggestionRecommended
-                          ? 'suggestion-banner--warn'
-                          : 'suggestion-banner--safe'
-                      "
-                    >
-                      <div class="suggestion-banner__icon">
-                        <img
-                          v-if="suggestionRecommended"
-                          alt="建议清洗"
-                          src="/oam/cleaning/clean-brush.png"
-                        />
-                        <CircleCheckBig v-else class="size-8" />
-                      </div>
-                      <div class="suggestion-banner__body">
-                        <div class="suggestion-banner__title">
-                          {{
-                            suggestionRecommended
-                              ? '建议安排清洗'
-                              : '暂不建议清洗'
-                          }}
-                        </div>
-                        <div class="suggestion-banner__desc">
-                          {{ suggestionText }}
-                        </div>
-                      </div>
-                      <div class="suggestion-banner__level">
-                        优先级 {{ suggestionLevel }}
-                      </div>
-                    </div>
-
-                    <div class="suggestion-metrics">
-                      <div
-                        v-for="item in suggestionMetrics"
-                        :key="item.label"
-                        class="suggestion-metric"
-                      >
-                        <div class="suggestion-metric__label">
-                          {{ item.label }}
-                        </div>
-                        <div class="suggestion-metric__value">
-                          {{ item.value
-                          }}<span v-if="item.unit">{{
-                            item.unit
-                          }}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="suggestion-note">
-                      <div class="suggestion-note__title">建议说明</div>
-                      <ul>
-                        <li>
-                          污染度反映组件表面积灰程度，污染度越高，遮挡损失越大。
-                        </li>
-                        <li>
-                          清洗成本按当前配置的清洗单价 × 装机容量计算，可在配置条中调整。
-                        </li>
-                        <li>
-                          预计挽回收益按未来 30 天、日均 4 小时等效发电测算，仅供参考。
-                        </li>
-                      </ul>
-                    </div>
-
-                    <div class="suggestion-actions">
-                      <Button type="primary" @click="detailTab = 'chart'">
-                        查看污染度曲线
-                      </Button>
-                      <Button @click="openCleanModal">调整清洗成本</Button>
-                      <Button @click="detailTab = 'table'">查看明细数据</Button>
-                    </div>
+                  <div class="report-ai-note">
+                    该建议由 AI 生成，内容仅供参考
                   </div>
+
+                  <template v-if="siteReport">
+                    <div class="report-panel">
+                      <div class="report-panel__label">
+                        <span class="report-bar"></span>清洗结论
+                      </div>
+                      <div
+                        class="report-conclusion report-conclusion--with-date"
+                      >
+                        <div class="report-conclusion__main">
+                          <span
+                            class="report-conclusion__status"
+                            :class="siteRecommended ? 'is-clean' : 'is-safe'"
+                          >
+                            {{ siteConclusion?.cleanDesc || '无需清洗' }}
+                          </span>
+                          <span class="report-conclusion__text">
+                            {{ siteConclusion?.remark }}
+                          </span>
+                        </div>
+                        <div class="report-clean-date">
+                          <div class="report-clean-date__label">
+                            建议清洗日期
+                          </div>
+                          <div class="report-clean-date__value">
+                            {{ siteCleanDateText }}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="report-metrics">
+                        <div
+                          v-for="item in siteReportMetrics"
+                          :key="item.label"
+                          class="report-metric"
+                        >
+                          <div class="report-metric__label">
+                            {{ item.label }}
+                          </div>
+                          <div class="report-metric__value">
+                            {{ item.value }}
+                          </div>
+                          <span class="report-metric__icon">
+                            <ReportMetricIcon :type="item.icon" />
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="report-panel report-outline">
+                      <div class="report-panel__title">
+                        <span class="report-bar report-bar--blue"></span>
+                        综合诊断概要
+                      </div>
+                      <div
+                        v-if="siteOutlineParagraphs.length"
+                        class="report-outline__body"
+                      >
+                        <p
+                          v-for="(paragraph, index) in siteOutlineParagraphs"
+                          :key="index"
+                        >
+                          {{ paragraph }}
+                        </p>
+                      </div>
+                      <Empty
+                        v-else
+                        :image="Empty.PRESENTED_IMAGE_SIMPLE"
+                        description="暂无诊断概要"
+                      />
+                    </div>
+
+                    <div class="report-panel report-diagnosis">
+                      <div class="report-panel__title">
+                        <span class="report-bar report-bar--blue"></span>
+                        诊断详情
+                      </div>
+                      <div
+                        v-if="siteDiagnosisHtml"
+                        class="report-md"
+                        v-html="siteDiagnosisHtml"
+                      ></div>
+                      <Empty
+                        v-else
+                        :image="Empty.PRESENTED_IMAGE_SIMPLE"
+                        description="暂无诊断详情"
+                      />
+                    </div>
+
+                    <div class="report-panel report-review">
+                      <div class="report-panel__title">
+                        <span class="report-bar report-bar--blue"></span>
+                        综合评述
+                      </div>
+                      <p v-if="siteReview" class="report-review__text">
+                        {{ siteReview }}
+                      </p>
+                      <Empty
+                        v-else
+                        :image="Empty.PRESENTED_IMAGE_SIMPLE"
+                        description="暂无综合评述"
+                      />
+                    </div>
+                  </template>
+                  <Empty
+                    v-else
+                    :image="Empty.PRESENTED_IMAGE_SIMPLE"
+                    description="暂无清洗报告"
+                  />
                 </TabPane>
 
                 <TabPane key="chart" tab="曲线">
@@ -2592,6 +2632,113 @@ onMounted(async () => {
 .report-conclusion__text {
   font-size: 14px;
   color: #666;
+}
+
+.report-conclusion--with-date {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.report-conclusion__main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.report-clean-date {
+  flex-shrink: 0;
+  min-width: 210px;
+  padding: 10px 16px;
+  text-align: center;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+}
+
+.report-clean-date__label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: #999;
+}
+
+.report-clean-date__value {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+}
+
+.report-md {
+  overflow-x: auto;
+}
+
+.report-md :deep(h4) {
+  margin: 22px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #333;
+}
+
+.report-md :deep(h4:first-child) {
+  margin-top: 0;
+}
+
+.report-md :deep(p) {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: #555;
+}
+
+.report-md :deep(ul) {
+  padding-left: 20px;
+  margin: 0 0 14px;
+}
+
+.report-md :deep(li) {
+  font-size: 14px;
+  line-height: 1.9;
+  color: #555;
+}
+
+.report-md :deep(code) {
+  padding: 1px 4px;
+  font-size: 13px;
+  background: #f5f5f5;
+  border-radius: 3px;
+}
+
+.report-md :deep(.report-md-table) {
+  width: 100%;
+  margin: 8px 0 18px;
+  font-size: 13px;
+  border-collapse: collapse;
+}
+
+.report-md :deep(.report-md-table th),
+.report-md :deep(.report-md-table td) {
+  padding: 8px 12px;
+  text-align: left;
+  border: 1px solid #eee;
+  white-space: nowrap;
+}
+
+.report-md :deep(.report-md-table th) {
+  font-weight: 600;
+  color: #333;
+  background: #fafafa;
+}
+
+.report-md :deep(.report-md-table td) {
+  color: #555;
+}
+
+.report-review__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.9;
+  color: #555;
 }
 
 .report-metrics {
