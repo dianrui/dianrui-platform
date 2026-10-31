@@ -63,6 +63,9 @@
 
 ## 接口
 
+> 真实接口路径、请求参数、响应字段、历史数据口径与分析维度，见
+> [power-plant-cleaning-analysis-api.md](./power-plant-cleaning-analysis-api.md)（2026-10-31 抓包验证）。
+
 均为运维 mock（`apps/backend-mock/api/aofei-power-station/powerStationPollute/`）：
 
 | 方法 | 路径 | 说明 |
