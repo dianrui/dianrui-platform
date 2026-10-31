@@ -348,6 +348,7 @@ export async function getCleaningRecommendations(params?: { date?: string }) {
 
 /** 清洗分析-地区 AI 清洗报告（综合诊断概要 + 清洗建议列表） */
 export async function getCleaningRegionReport(params: {
+  city?: string;
   date?: string;
   province: string;
 }) {

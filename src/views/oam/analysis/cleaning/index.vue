@@ -60,6 +60,7 @@ interface RegionNode {
   isStation: boolean;
   key: string;
   mustCount?: number;
+  province: string;
   suggestCleaned?: boolean;
   suggestCount?: number;
   title: string;
@@ -78,6 +79,8 @@ const selectedKeys = ref<string[]>([]);
 const treeKeyword = ref('');
 const treeLoading = ref(false);
 const regionName = ref('');
+const regionProvince = ref('');
+const regionCity = ref('');
 const mode = ref<'region' | 'site'>('region');
 const selectedSite = ref<{
   siteName: string;
@@ -93,10 +96,13 @@ const selectedSite = ref<{
 function toRegionNodes(
   nodes: AnalysisApi.AreaSiteNode[],
   suggested: Set<string>,
+  parentProvince = '',
 ): RegionNode[] {
   return nodes.map((node) => {
+    // 顶级节点即省份；市/区县沿用父级省份，供地区清洗报告传参
+    const province = parentProvince || node.regionname;
     const children = node.children?.length
-      ? toRegionNodes(node.children, suggested)
+      ? toRegionNodes(node.children, suggested, province)
       : [];
     const isStation = children.length === 0;
     const suggestCount = isStation
@@ -110,6 +116,7 @@ function toRegionNodes(
       isStation,
       key: node.uuid,
       mustCount: Number(node.mustCount ?? 0),
+      province,
       suggestCleaned: suggestCount > 0,
       suggestCount,
       title: node.regionname,
@@ -185,6 +192,10 @@ const regionReportLoading = ref(false);
 const regionReportDate = ref<Dayjs>(YESTERDAY);
 
 const regionItems = computed(() => regionReport.value?.items ?? []);
+
+const regionDisplayName = computed(() =>
+  [regionProvince.value, regionCity.value].filter(Boolean).join(' '),
+);
 
 const regionRecommended = computed(() => regionItems.value.length > 0);
 
@@ -499,15 +510,16 @@ async function loadTree() {
 }
 
 async function loadRegionReport() {
-  if (!regionName.value) {
+  if (!regionProvince.value) {
     regionReport.value = null;
     return;
   }
   regionReportLoading.value = true;
   try {
     regionReport.value = await getCleaningRegionReport({
+      city: regionCity.value || undefined,
       date: regionReportDate.value.format('YYYY-MM-DD'),
-      province: regionName.value,
+      province: regionProvince.value,
     });
   } catch {
     regionReport.value = null;
@@ -595,6 +607,10 @@ function handleTreeSelect(_keys: any[], info: any) {
   mode.value = 'region';
   selectedSite.value = undefined;
   regionName.value = node.title;
+  regionProvince.value = node.province || node.title;
+  // 顶级节点是省份；其余非电站节点为市/区县，需要同时传省份
+  regionCity.value =
+    node.province && node.province !== node.title ? node.title : '';
   loadRegionReport();
 }
 
@@ -1079,7 +1095,7 @@ onMounted(async () => {
               <div class="detail-title-row region-title-row">
                 <div class="detail-title-left">
                   <span class="detail-site-name">
-                    {{ regionName || '地区清洗建议' }}
+                    {{ regionDisplayName || '地区清洗建议' }}
                   </span>
                   <Button
                     class="region-refresh"
